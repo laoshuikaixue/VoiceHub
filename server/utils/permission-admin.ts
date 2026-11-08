@@ -97,7 +97,13 @@ export async function loadPermissionHolderRows(
   executor: Pick<typeof db, 'select'> = db
 ): Promise<PermissionHolderRow[]> {
   const query = executor
-    .select({ id: users.id, role: users.role, permissions: users.permissions })
+    .select({
+      id: users.id,
+      role: users.role,
+      permissions: users.permissions,
+      username: users.username,
+      name: users.name
+    })
     .from(users)
     .where(eq(users.status, 'active'))
   return query
@@ -255,6 +261,7 @@ export async function buildPermissionMatrix() {
 
   const rows = await loadPermissionHolderRows()
   const holders = collectCodeHolders(rows, templates)
+  const rowById = new Map(rows.map((row) => [row.id, row]))
   const roleCounts = await db
     .select({ role: users.role, count: count() })
     .from(users)
@@ -282,6 +289,16 @@ export async function buildPermissionMatrix() {
     customizedRoles: configuredRoles,
     codeHolders: Object.fromEntries(
       Object.entries(holders).map(([code, ids]) => [code, ids.length])
+    ),
+    // 持有者完整名单（用户名/昵称不脱敏，仅后台权限矩阵可见）
+    codeHolderUsers: Object.fromEntries(
+      Object.entries(holders).map(([code, ids]) => [
+        code,
+        ids.map((id) => {
+          const row = rowById.get(id)
+          return { id, username: row?.username ?? '', name: row?.name ?? null, role: row?.role ?? 'USER' }
+        })
+      ])
     ),
     explicitGrantUsers: rows.filter(
       (row) => row.permissions !== null && row.permissions !== undefined
