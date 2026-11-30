@@ -13,6 +13,9 @@ import { SERVER_ERROR_CODES, SUBMISSION_NOTE_STATUS } from '~~/server/config/con
 import { getServerDate } from '~~/server/utils/serverTime'
 import { validatePlayDateString } from '~~/server/utils/play-slot'
 import { getClientIP } from '~~/server/utils/ip-utils'
+import { isValidStorageKey } from '~~/server/utils/storage/song-storage'
+import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
+import { deleteStoredSongObject } from '~~/server/utils/storage/objects'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -44,6 +47,7 @@ export default defineEventHandler(async (event) => {
       musicId,
       cover,
       playUrl,
+      storageKey,
       preferredPlayTimeId,
       durationSeconds
     } = body
@@ -100,6 +104,15 @@ export default defineEventHandler(async (event) => {
     if (body.selectionToken) updateData.musicSourceData = (await import('~~/server/utils/music-source-plugins/resolver')).readSelection(body.selectionToken, user.id, body.musicPlatform, body.musicId)
     if (body.cover !== undefined) updateData.cover = body.cover || null
     if (body.playUrl !== undefined) updateData.playUrl = body.playUrl || null
+    // 存储对象优先于直链：写入 key 时清空 playUrl，读接口按存储配置动态换链
+    if (body.storageKey !== undefined) {
+      const nextStorageKey = typeof body.storageKey === 'string' ? body.storageKey.trim() : ''
+      if (nextStorageKey && !isValidStorageKey(nextStorageKey)) {
+        throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '存储对象 key 格式无效')
+      }
+      updateData.storageKey = nextStorageKey || null
+      if (nextStorageKey) updateData.playUrl = null
+    }
     if (durationSeconds !== undefined) updateData.durationSeconds = durationSeconds ?? null
 
     // 处理投稿人
@@ -241,6 +254,16 @@ export default defineEventHandler(async (event) => {
       return result[0]
     })
 
+    // 替换了存储对象时清理旧对象（best-effort，不阻断更新结果）
+    if (
+      existingSong.storageKey &&
+      updateData.storageKey !== undefined &&
+      updateData.storageKey !== existingSong.storageKey
+    ) {
+      const storageConfig = await loadSongStorageConfig()
+      if (storageConfig) await deleteStoredSongObject(storageConfig, existingSong.storageKey)
+    }
+
     // 处理联合投稿人
     if ('collaborators' in body && Array.isArray(body.collaborators)) {
       // 获取现有联合投稿人
@@ -340,6 +363,7 @@ export default defineEventHandler(async (event) => {
         musicId: songs.musicId,
         cover: songs.cover,
         playUrl: songs.playUrl,
+        storageKey: songs.storageKey,
         durationSeconds: songs.durationSeconds,
         submissionNote: songs.submissionNote,
         submissionNotePublic: songs.submissionNotePublic,

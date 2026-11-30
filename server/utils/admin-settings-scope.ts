@@ -22,6 +22,28 @@ export const ADMIN_SETTINGS_SCOPES = {
     read: ['music-source:read', 'system-settings:read'], write: ['music-source:write', 'system-settings:write'],
     fields: ['enabledPlatforms', 'platformOrder']
   },
+  // 歌曲存储（S3 兼容对象存储）：凭据只经本模块读写，SecretKey 以掩码返回
+  storage: {
+    read: ['storage:read'], write: ['storage:write'],
+    fields: [
+      'songStorageEnabled',
+      'songStorageProvider',
+      'songStorageAccessMode',
+      'songStorageAccountId',
+      'songStorageEndpoint',
+      'songStorageRegion',
+      'songStorageBucket',
+      'songStorageAccessKey',
+      'songStorageSecretKey',
+      'songStoragePublicBaseUrl',
+      'songStoragePathPrefix',
+      'songStorageMaxFileSizeMb',
+      'songStorageAllowedExtensions',
+      'songStoragePresignPutExpiresSeconds',
+      'songStorageSignedUrlTtlSeconds',
+      'songStorageSignedContentType'
+    ]
+  },
   // 日志管理：API 访问日志级别与数据库日志保留天数，仅超级管理员
   logging: {
     read: [PRIV_LOGS], write: [PRIV_LOGS],

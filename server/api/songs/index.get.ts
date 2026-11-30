@@ -3,7 +3,7 @@ import { createError, defineEventHandler, getQuery } from 'h3'
 import type { H3Event } from 'h3'
 import { client } from '~/drizzle/db'
 import { formatDateTime } from '~/utils/timeUtils'
-import { getServerTimestamp } from '~~/server/utils/serverTime'
+import { getServerDate, getServerTimestamp } from '~~/server/utils/serverTime'
 import { SUBMISSION_NOTE_STATUS } from '~~/server/config/constants'
 import {
   maskSongsInfo,
@@ -12,6 +12,8 @@ import {
   type MaskableSong
 } from '~~/server/utils/studentMask'
 import { formatDisambiguatedName, NAME_DISAMBIGUATION_CTES } from '~~/server/utils/userDisplayName'
+import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
+import { resolveSongPlayUrl } from '~~/server/utils/storage/song-storage'
 
 interface SongResponse extends MaskableSong {
   id: number
@@ -34,6 +36,7 @@ interface SongResponse extends MaskableSong {
   cardCodeId?: number | null
   durationSeconds?: number | null
   playUrl: string | null
+  storageKey?: string | null
   requesterGrade: string | null
   requesterClass: string | null
   replayRequested: boolean
@@ -599,6 +602,7 @@ export default defineEventHandler(async (event) => {
         s."cardCodeId",
         s."durationSeconds",
         s."playUrl",
+        s."storageKey",
         s."submissionNote",
         s."submissionNotePublic",
         s."submissionAnonymous",
@@ -726,6 +730,9 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const storageConfig = await loadSongStorageConfig()
+    const storageNow = getServerDate()
+
     const formattedSongs: SongResponse[] = baseRows.map((row: any) => {
       const collaborators = Array.isArray(row.collaborators)
         ? row.collaborators.map((collaborator: any) => ({
@@ -794,7 +801,12 @@ export default defineEventHandler(async (event) => {
         musicId: row.musicId || null,
         cardCodeId: row.cardCodeId ? Number(row.cardCodeId) : null,
         durationSeconds: row.durationSeconds ? Number(row.durationSeconds) : null,
-        playUrl: row.playUrl || null,
+        playUrl: resolveSongPlayUrl(
+          { playUrl: row.playUrl, storageKey: row.storageKey },
+          storageConfig,
+          { now: storageNow }
+        ),
+        ...(isAdmin ? { storageKey: row.storageKey || null } : {}),
         replayRequested: user ? row.replayRequested === true : false,
         replayRequestCount,
         isReplay: replayRequestCount > 0,

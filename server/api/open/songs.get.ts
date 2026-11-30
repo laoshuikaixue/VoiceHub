@@ -8,6 +8,9 @@ import {
   formatDisambiguatedNameFromMap
 } from '~~/server/utils/userDisplayName'
 import { applySubmissionAnonymity, maskSongInfo, type MaskableSong } from '~~/server/utils/studentMask'
+import { getServerDate } from '~~/server/utils/serverTime'
+import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
+import { resolveSongPlayUrl } from '~~/server/utils/storage/song-storage'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -81,6 +84,7 @@ export default defineEventHandler(async (event) => {
         updatedAt: songs.updatedAt,
         cover: songs.cover,
         playUrl: songs.playUrl,
+        storageKey: songs.storageKey,
         musicPlatform: songs.musicPlatform,
         musicId: songs.musicId,
         durationSeconds: songs.durationSeconds,
@@ -167,6 +171,9 @@ export default defineEventHandler(async (event) => {
     // 仅在读用户参与重名统计
     const nameToUsers = buildNameToUsersMap(allUsers)
 
+    const storageConfig = await loadSongStorageConfig()
+    const storageNow = getServerDate()
+
     // 转换数据格式
     let formattedSongs = songsData.map((song) => {
       // 投稿人姓名按在读同名用户做消歧
@@ -192,7 +199,11 @@ export default defineEventHandler(async (event) => {
         musicPlatform: song.musicPlatform || null,
         musicId: song.musicId || null,
         durationSeconds: song.durationSeconds || null,
-        playUrl: song.playUrl || null,
+        playUrl: resolveSongPlayUrl(
+          { playUrl: song.playUrl, storageKey: song.storageKey },
+          storageConfig,
+          { now: storageNow }
+        ),
         preferredPlayTimeId: song.preferredPlayTimeId,
         submissionAnonymous: song.submissionAnonymous === true
       }

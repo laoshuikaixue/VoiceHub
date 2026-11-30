@@ -836,6 +836,7 @@ export const pages = {
       semesters: 'Semester Management',
       blacklist: 'Blacklist Management',
       'site-config': 'Site Configuration',
+      storage: 'Storage',
       'music-source': 'Music Source Control',
       database: 'Database Operations',
       'api-keys': 'API Key Management',
@@ -2280,6 +2281,7 @@ export const admin = {
       cardCodes: 'Request Cards',
       musicSource: 'Music Source',
       siteConfig: 'Site Config',
+      storage: 'Storage',
       database: 'Database',
       systemBoard: 'System Board',
       permissions: 'Permissions',
@@ -2340,6 +2342,7 @@ export const admin = {
       notifications: 'Notifications',
       smtp: 'Mail Service',
       astrbot: 'Bot push',
+      storage: 'Storage',
       'music-source': 'Built-in sources',
       'email-templates': 'Email Templates',
       system: 'System Status',
@@ -6035,5 +6038,9 @@ export const serverErrors = {
   PERMISSION_LAST_SUPER_ADMIN_PROTECTED: 'At least one active super administrator account must remain',
   PERMISSION_SUPER_ADMIN_LIMIT_REACHED: 'At most {0} super administrator accounts are allowed',
   PERMISSION_SUPER_ADMIN_OPERATOR_REQUIRED: 'Only an existing super administrator can change super administrator status',
+  SONG_STORAGE_NOT_CONFIGURED: 'Song storage is not configured',
+  SONG_STORAGE_FILE_TOO_LARGE: 'File exceeds the {0} MB limit',
+  SONG_STORAGE_TYPE_NOT_ALLOWED: 'File type not allowed; allowed extensions: {0}',
+  SONG_STORAGE_PROVIDER_UNSUPPORTED: 'Unsupported storage provider',
   SYSTEM_BOARD_FAILED: 'System board data is unavailable. Please retry later.'
 } as const

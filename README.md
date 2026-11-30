@@ -1040,6 +1040,7 @@ VoiceHub/
 │       ├── pluginResolver.ts   # 插件音源搜索、歌词与媒体解析接入
 │       ├── pluginPlatform.ts # 插件音源平台键、插件 ID 与音质映射（LX Music / MusicFree）
 │       ├── platforms.ts       # 平台元数据共享（白名单/显示名/图标）
+│       ├── playbackSource.ts  # 歌曲可播来源判定与自定义直链读取（唯一权威）
 │       ├── playerLayout.ts    # 播放器布局模式与自由拖拽坐标解析
 │       ├── blacklist.ts       # 歌曲类型黑名单候选值共享（语种/曲风）
 │       ├── sentryUpstreamMusicErrors.ts # Sentry 上游音源错误过滤
@@ -1219,6 +1220,9 @@ VoiceHub/
 │   │   │   │   ├── top-songs.get.ts # 热门歌曲统计
 │   │   │   │   ├── trends.get.ts    # 趋势分析
 │   │   │   │   └── user-engagement.get.ts # 用户参与度统计
+│   │   │   ├── storage/             # 歌曲存储API（S3 兼容对象存储）
+│   │   │   │   ├── presign.post.ts  # 签发浏览器直传预签名
+│   │   │   │   └── test.post.ts     # 存储配置一键自检
 │   │   │   ├── system-settings/     # 系统设置API
 │   │   │   │   ├── [scope].ts       # 按模块隔离的配置读取与更新
 │   │   │   │   ├── env-oauth-import.post.ts # 导入环境变量OAuth配置
@@ -1589,6 +1593,15 @@ VoiceHub/
 │   │   ├── sequence-sync.ts # 自增序列同步工具
 │   │   ├── siteUtils.ts    # 站点工具函数
 │   │   ├── step-up.ts        # 敏感操作二次验证窗口与场景白名单
+│   │   ├── storage/         # 歌曲存储（S3 兼容对象存储）
+│   │   │   ├── objects.ts   # 服务端对象删除（best-effort）
+│   │   │   ├── presets.ts   # 厂商预设与端点/公网地址模板
+│   │   │   ├── provider.ts  # 配置解析与校验
+│   │   │   ├── s3-presign.ts # SigV4 预签名引擎（path/virtual 寻址）
+│   │   │   ├── self-check.ts # 一键自检（上传/读取/删除/公网/CORS）
+│   │   │   ├── settings.ts  # 从 SystemSettings 读取存储配置
+│   │   │   ├── song-storage.ts # key 生成与播放地址解析
+│   │   │   └── types.ts     # 类型定义
 │   │   ├── studentMask.ts  # 学生隐私工具
 │   │   ├── submissionLimit.ts # 投稿限额工具
 │   │   ├── submission-restriction-policy.ts # 重复投稿限制模式判定

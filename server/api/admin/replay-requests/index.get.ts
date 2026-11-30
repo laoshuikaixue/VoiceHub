@@ -1,6 +1,9 @@
 import { db, songs, songReplayRequests, users } from '~/drizzle/db'
 import { desc, eq, sql, and } from 'drizzle-orm'
 import { buildNameToUsersMap, formatDisambiguatedNameFromMap } from '~~/server/utils/userDisplayName'
+import { getServerDate } from '~~/server/utils/serverTime'
+import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
+import { resolveSongPlayUrl } from '~~/server/utils/storage/song-storage'
 
 export default defineEventHandler(async (event) => {
   // 获取查询参数
@@ -38,6 +41,7 @@ export default defineEventHandler(async (event) => {
         preferredPlayDate: songs.preferredPlayDate,
         cover: songs.cover,
         playUrl: songs.playUrl,
+        storageKey: songs.storageKey,
         musicPlatform: songs.musicPlatform,
         musicId: songs.musicId,
         durationSeconds: songs.durationSeconds,
@@ -128,12 +132,20 @@ export default defineEventHandler(async (event) => {
     })
   })
 
+  const storageConfig = await loadSongStorageConfig()
+  const storageNow = getServerDate()
+
   return requests.map((item) => {
     const requestDetails = detailsMap.get(item.song.id) || []
     const latestRequest = requestDetails[0]
 
     return {
       ...item.song,
+      playUrl: resolveSongPlayUrl(
+        { playUrl: item.song.playUrl, storageKey: item.song.storageKey },
+        storageConfig,
+        { now: storageNow }
+      ),
       requesterId: latestRequest?.userId || null,
       preferredPlayTimeId: latestRequest?.preferredPlayTimeId ?? item.song.preferredPlayTimeId ?? null,
       // 重播申请不包含期望播出日期，不沿用原始投稿那个已过期的日期

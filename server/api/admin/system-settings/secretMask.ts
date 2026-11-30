@@ -10,7 +10,8 @@ const SECRET_FIELDS = [
   ['googleClientSecret', SECRET_FIELD_MASK],
   ['aggregateOAuthAppKey', SECRET_FIELD_MASK],
   ['customOAuthClientSecret', SECRET_FIELD_MASK],
-  ['turnstileSecretKey', SECRET_FIELD_MASK]
+  ['turnstileSecretKey', SECRET_FIELD_MASK],
+  ['songStorageSecretKey', SECRET_FIELD_MASK]
 ]
 
 export const maskSystemSettingsSecrets = <T extends Record<string, any>>(settings: T): T => {
@@ -28,7 +29,9 @@ export const maskSystemSettingsSecrets = <T extends Record<string, any>>(setting
     customOAuthClientSecret: settings.customOAuthClientSecret
       ? SECRET_FIELD_MASK
       : settings.customOAuthClientSecret,
-    turnstileSecretKey: settings.turnstileSecretKey ? SECRET_FIELD_MASK : settings.turnstileSecretKey
+    turnstileSecretKey: settings.turnstileSecretKey ? SECRET_FIELD_MASK : settings.turnstileSecretKey,
+    // 歌曲存储 SecretKey 与备份 S3 一致按掩码返回；AccessKey 不是机密，保持明文
+    songStorageSecretKey: settings.songStorageSecretKey ? SECRET_FIELD_MASK : settings.songStorageSecretKey
   }
   // 备份目的地的 S3 secretKey / WebDAV password / Telegram botToken 整段存在 autoBackupConfig 里，
   // 无法逐字段掩码；去敏后的配置由专用接口 backup/auto-config.get 按超级管理员返回

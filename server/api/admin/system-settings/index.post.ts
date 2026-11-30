@@ -42,6 +42,18 @@ import {
 import { ASTRBOT_PLATFORMS } from '~~/server/utils/astrbot-platforms'
 import { ESA_CAPTCHA_ENDPOINTS, parseEsaCaptchaScenes } from '~/utils/esaCaptcha'
 import { invalidScopeFields, isAdminSettingsScope, pickScopeSettings } from '~~/server/utils/admin-settings-scope'
+import { assertSafeOutboundUrl } from '~~/server/utils/outbound-url'
+import { isStorageProviderKey } from '~~/server/utils/storage/presets'
+import { resolveStorageEndpointUrl, validateStorageConfig } from '~~/server/utils/storage/provider'
+import {
+  SONG_STORAGE_PUT_EXPIRES_MAX,
+  SONG_STORAGE_PUT_EXPIRES_MIN,
+  SONG_STORAGE_SIGNED_TTL_MAX,
+  SONG_STORAGE_SIGNED_TTL_MIN,
+  mapSongStorageSettings,
+  normalizeStoragePathPrefix,
+  parseAllowedExtensions
+} from '~~/server/utils/storage/song-storage'
 
 /**
  * 解析数据库中存储的平台数组（历史脏数据/异常写入时回退默认值）
@@ -994,6 +1006,108 @@ export default defineEventHandler(async (event) => {
       if (!token || (!isAstrbotPullMode(mode) && !baseUrl)) {
         throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS,
           isAstrbotPullMode(mode) ? '请先配置机器人令牌' : '请先配置机器人服务地址和令牌')
+      }
+    }
+
+    // 歌曲存储配置（S3 兼容对象存储）：类型、取值范围与启用时的合并校验
+    const submittedStorageFields = Object.keys(body || {}).filter((field) => field.startsWith('songStorage'))
+    if (submittedStorageFields.length > 0) {
+      for (const field of [
+        'songStorageEndpoint',
+        'songStorageAccountId',
+        'songStorageRegion',
+        'songStorageBucket',
+        'songStorageAccessKey',
+        'songStoragePublicBaseUrl'
+      ]) {
+        if (body[field] === undefined) continue
+        if (body[field] !== null && typeof body[field] !== 'string') {
+          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, `${field} 必须是字符串或 null`)
+        }
+        const value = typeof body[field] === 'string' ? body[field].trim() : ''
+        updateData[field] = value || null
+      }
+
+      // 密钥留空或回传掩码表示保留原值
+      if (body.songStorageSecretKey !== undefined && body.songStorageSecretKey !== SECRET_FIELD_MASK) {
+        if (body.songStorageSecretKey !== null && typeof body.songStorageSecretKey !== 'string') {
+          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, 'songStorageSecretKey 必须是字符串或 null')
+        }
+        const value = typeof body.songStorageSecretKey === 'string' ? body.songStorageSecretKey.trim() : ''
+        updateData.songStorageSecretKey = value || null
+      }
+
+      if (body.songStorageEnabled !== undefined) {
+        if (typeof body.songStorageEnabled !== 'boolean') {
+          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, 'songStorageEnabled 必须是布尔值')
+        }
+        updateData.songStorageEnabled = body.songStorageEnabled
+      }
+      if (body.songStorageSignedContentType !== undefined) {
+        if (typeof body.songStorageSignedContentType !== 'boolean') {
+          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, 'songStorageSignedContentType 必须是布尔值')
+        }
+        updateData.songStorageSignedContentType = body.songStorageSignedContentType
+      }
+
+      if (body.songStorageProvider !== undefined) {
+        const provider = typeof body.songStorageProvider === 'string' ? body.songStorageProvider.trim() : ''
+        if (!isStorageProviderKey(provider)) {
+          throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_PROVIDER_UNSUPPORTED, '不支持的存储厂商')
+        }
+        updateData.songStorageProvider = provider
+      }
+      if (body.songStorageAccessMode !== undefined) {
+        if (body.songStorageAccessMode !== 'public' && body.songStorageAccessMode !== 'private') {
+          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, 'songStorageAccessMode 必须是 public 或 private')
+        }
+        updateData.songStorageAccessMode = body.songStorageAccessMode
+      }
+      if (body.songStoragePathPrefix !== undefined) {
+        try {
+          updateData.songStoragePathPrefix = normalizeStoragePathPrefix(body.songStoragePathPrefix)
+        } catch (error: any) {
+          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, error?.message || '存储路径前缀不合法')
+        }
+      }
+      if (body.songStorageAllowedExtensions !== undefined) {
+        if (typeof body.songStorageAllowedExtensions !== 'string') {
+          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, 'songStorageAllowedExtensions 必须是逗号分隔的字符串')
+        }
+        updateData.songStorageAllowedExtensions = parseAllowedExtensions(body.songStorageAllowedExtensions).join(',')
+      }
+
+      for (const [field, min, max] of [
+        ['songStorageMaxFileSizeMb', 1, 5120],
+        ['songStoragePresignPutExpiresSeconds', SONG_STORAGE_PUT_EXPIRES_MIN, SONG_STORAGE_PUT_EXPIRES_MAX],
+        ['songStorageSignedUrlTtlSeconds', SONG_STORAGE_SIGNED_TTL_MIN, SONG_STORAGE_SIGNED_TTL_MAX]
+      ] as Array<[string, number, number]>) {
+        if (body[field] === undefined) continue
+        const value = Number(body[field])
+        if (!Number.isInteger(value) || value < min || value > max) {
+          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, `${field} 必须是 ${min}-${max} 的整数`)
+        }
+        updateData[field] = value
+      }
+
+      // 交叉校验：提交值与已持久化值合并后判定，启用时配置必须完整且目标地址安全
+      const mergedStorageRow = { ...(settings as any), ...updateData }
+      const storageRuntime = mapSongStorageSettings(mergedStorageRow)
+      if (mergedStorageRow.songStorageEnabled === true) {
+        const storageErrors = validateStorageConfig(storageRuntime.config)
+        if (storageErrors.length > 0) {
+          throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, storageErrors[0])
+        }
+        let storageEndpoint = ''
+        try {
+          storageEndpoint = resolveStorageEndpointUrl(storageRuntime.config)
+        } catch (error: any) {
+          throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, error?.message || '存储端点无效')
+        }
+        await assertSafeOutboundUrl(storageEndpoint, '存储端点')
+      }
+      if (storageRuntime.config.publicBaseUrl) {
+        await assertSafeOutboundUrl(storageRuntime.config.publicBaseUrl, '公网访问地址')
       }
     }
 

@@ -3,6 +3,7 @@ import { songs, users } from '~/drizzle/schema'
 import { and, eq, or } from 'drizzle-orm'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
+import { isValidStorageKey } from '~~/server/utils/storage/song-storage'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -31,6 +32,7 @@ export default defineEventHandler(async (event) => {
       musicId,
       cover,
       playUrl,
+      storageKey,
       durationSeconds,
       preferredPlayTimeId
     } = body
@@ -46,6 +48,12 @@ export default defineEventHandler(async (event) => {
       if (!Number.isFinite(d) || d < 30 || d > 3600) {
         throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, 'Invalid song duration (30s–1h)')
       }
+    }
+
+    // 存储对象 key：合法时作为播放来源，此时不再保存直链
+    const nextStorageKey = typeof storageKey === 'string' ? storageKey.trim() : ''
+    if (nextStorageKey && !isValidStorageKey(nextStorageKey)) {
+      throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '存储对象 key 格式无效')
     }
 
     // 查找投稿人用户
@@ -104,7 +112,8 @@ export default defineEventHandler(async (event) => {
         musicSourceData,
         durationSeconds: durationSeconds ? Number(durationSeconds) : null,
         cover: cover || null,
-        playUrl: playUrl || null
+        playUrl: nextStorageKey ? null : (playUrl || null),
+        storageKey: nextStorageKey || null
       })
       .returning()
 

@@ -3,6 +3,8 @@ import { db } from '~/drizzle/db'
 import { schedules, songs, votes, requestTimes } from '~/drizzle/schema'
 import { eq, sql } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
+import { deleteStoredSongObject } from '~~/server/utils/storage/objects'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -18,6 +20,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     let deletedSongSnapshot: { title?: string; artist?: string } | null = null
+    let deletedStorageKey: string | null = null
 
     // 使用事务确保删除操作的原子性
     const result = await db.transaction(async (tx) => {
@@ -33,6 +36,7 @@ export default defineEventHandler(async (event) => {
       }
 
       console.log(`开始删除歌曲: ${song.title} (ID: ${body.songId})`)
+      deletedStorageKey = song.storageKey || null
 
       // 删除歌曲的所有投票
       const deletedVotes = await tx.delete(votes).where(eq(votes.songId, body.songId))
@@ -74,6 +78,12 @@ export default defineEventHandler(async (event) => {
         deletedSchedules: true
       }
     })
+
+    // 删除歌曲后清理存储对象（best-effort，失败不影响删除结果）
+    if (deletedStorageKey) {
+      const storageConfig = await loadSongStorageConfig()
+      if (storageConfig) await deleteStoredSongObject(storageConfig, deletedStorageKey)
+    }
 
     await recordAdminAudit(event, 'song.delete', {
       targetType: 'song',

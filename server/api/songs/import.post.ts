@@ -160,7 +160,8 @@ export default defineEventHandler(async (event) => {
       semester: currentSemesterName,
       preferredPlayTimeId: null, // 重置偏好时间
       cover: song.cover,
-      playUrl: song.playUrl,
+      playUrl: song.storageKey ? null : song.playUrl,
+      storageKey: song.storageKey || null,
       musicPlatform: song.musicPlatform,
       musicId: song.musicId,
       musicSourceData: song.musicSourceData,

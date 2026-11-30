@@ -11,6 +11,9 @@ import { maskPublicScheduleData,
 import { verifyUserAuth } from '../../utils/auth'
 import { formatDisambiguatedName, NAME_DISAMBIGUATION_CTES } from '~~/server/utils/userDisplayName'
 import { parseScheduleDateQuery } from '~~/server/utils/schedule-date-query'
+import { getServerDate } from '~~/server/utils/serverTime'
+import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
+import { resolveSongPlayUrl } from '~~/server/utils/storage/song-storage'
 
 const isSchemaCompatibilityError = (error: unknown) => {
   const value = error as { code?: string; cause?: { code?: string } } | null
@@ -281,6 +284,7 @@ export default defineEventHandler(async (event) => {
         s."musicId",
         s."durationSeconds",
         s."playUrl",
+        s."storageKey",
         s.semester,
         s."requesterId",
         s."cardCodeId" IS NOT NULL AS "usedCardCode",
@@ -332,6 +336,8 @@ export default defineEventHandler(async (event) => {
 
     const rows = await client.unsafe(schedulesQuery, params)
     const shouldHideStudentInfo = rows[0]?.hideStudentInfo ?? true
+    const storageConfig = await loadSongStorageConfig()
+    const storageNow = getServerDate()
 
     const formattedSchedules = rows.map((row: any) => {
       const collaborators = Array.isArray(row.collaborators)
@@ -432,7 +438,11 @@ export default defineEventHandler(async (event) => {
           musicPlatform: row.musicPlatform || null,
           musicId: row.musicId || null,
           durationSeconds: row.durationSeconds || null,
-          playUrl: row.playUrl || null,
+          playUrl: resolveSongPlayUrl(
+            { playUrl: row.playUrl, storageKey: row.storageKey },
+            storageConfig,
+            { now: storageNow }
+          ),
           semester: row.semester || null,
           requestedAt: row.createdAt ? formatDateTime(row.createdAt) : null,
           hasSubmissionNote: canViewSubmissionNote,

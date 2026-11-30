@@ -133,6 +133,23 @@ export const SYSTEM_SETTINGS_DEFAULTS = {
   platformOrder: JSON.stringify([...MUSIC_SOURCE_PLATFORMS]),
   // 角色权限模板：null 表示使用 app/utils/admin-permissions 内置默认模板
   rolePermissionTemplates: null,
+  // 歌曲存储（S3 兼容对象存储）
+  songStorageEnabled: false,
+  songStorageProvider: 'custom-s3',
+  songStorageAccessMode: 'public',
+  songStorageAccountId: null,
+  songStorageEndpoint: null,
+  songStorageRegion: null,
+  songStorageBucket: null,
+  songStorageAccessKey: null,
+  songStorageSecretKey: null,
+  songStoragePublicBaseUrl: null,
+  songStoragePathPrefix: 'songs',
+  songStorageMaxFileSizeMb: 100,
+  songStorageAllowedExtensions: 'mp3,m4a,flac,wav,ogg,aac',
+  songStoragePresignPutExpiresSeconds: 900,
+  songStorageSignedUrlTtlSeconds: 43200,
+  songStorageSignedContentType: true,
   // 日志管理：API 访问日志级别与数据库日志保留天数（0 = 永久保留）
   apiLogLevel: DEFAULT_API_LOG_LEVEL,
   apiLogRetentionDays: DEFAULT_API_LOG_RETENTION_DAYS,

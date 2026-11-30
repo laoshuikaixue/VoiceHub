@@ -814,6 +814,7 @@ export const pages = {
       semesters: '学期管理',
       blacklist: '黑名单管理',
       'site-config': '站点配置',
+      storage: '存储配置',
       'music-source': '音源控制',
       database: '数据库操作',
       'api-keys': 'API密钥管理',
@@ -2225,6 +2226,7 @@ export const admin = {
       cardCodes: '点歌券管理',
       musicSource: '音源控制',
       siteConfig: '站点配置',
+      storage: '存储配置',
       database: '数据库操作',
       systemBoard: '系统看板',
       permissions: '权限矩阵',
@@ -2285,6 +2287,7 @@ export const admin = {
       notifications: '通知',
       smtp: '推送服务',
       astrbot: '机器人推送',
+      storage: '存储配置',
       'music-source': '内置音源',
       'email-templates': '邮件模板',
       system: '系统状态',
@@ -5829,5 +5832,9 @@ export const serverErrors = {
   PERMISSION_LAST_SUPER_ADMIN_PROTECTED: '必须保留至少一个活跃的超级管理员账号',
   PERMISSION_SUPER_ADMIN_LIMIT_REACHED: '超级管理员账号最多 {0} 个',
   PERMISSION_SUPER_ADMIN_OPERATOR_REQUIRED: '超级管理员身份只能由现有超级管理员变更',
+  SONG_STORAGE_NOT_CONFIGURED: '歌曲存储未配置或配置不完整',
+  SONG_STORAGE_FILE_TOO_LARGE: '文件大小超过 {0} MB 上限',
+  SONG_STORAGE_TYPE_NOT_ALLOWED: '不支持的文件类型，允许的扩展名：{0}',
+  SONG_STORAGE_PROVIDER_UNSUPPORTED: '不支持该存储厂商',
   SYSTEM_BOARD_FAILED: '系统看板数据异常，请稍后重试'
 } as const

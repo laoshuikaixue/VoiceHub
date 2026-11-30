@@ -156,6 +156,10 @@ export const ADMIN_ROUTE_RULES: readonly AdminRouteRule[] = [
   { p: 'backup/**', m: GET_METHODS, any: ['backup:read'] },
   { p: 'backup/*', m: WRITE_METHODS, any: ['backup:write'] },
   { p: 'backup/**', m: WRITE_METHODS, any: ['backup:write'] },
+
+  // 歌曲存储（S3 兼容对象存储）
+  { p: 'storage/presign', m: WRITE_METHODS, any: ['songs:write'] },
+  { p: 'storage/test', m: WRITE_METHODS, any: ['storage:write'] },
   { p: 'db-status', m: GET_METHODS, any: ['database:read'] },
   { p: 'database/performance', m: GET_METHODS, any: ['database:read'] },
   { p: 'database/pool-status', m: GET_METHODS, any: ['database:read'] },

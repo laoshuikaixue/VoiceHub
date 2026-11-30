@@ -15,6 +15,9 @@ import {
   formatDisambiguatedNameFromMap
 } from '~~/server/utils/userDisplayName'
 import { parseScheduleDateQuery } from '~~/server/utils/schedule-date-query'
+import { getServerDate } from '~~/server/utils/serverTime'
+import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
+import { resolveSongPlayUrl } from '~~/server/utils/storage/song-storage'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -68,6 +71,7 @@ export default defineEventHandler(async (event) => {
         songMusicId: songs.musicId,
         songDurationSeconds: songs.durationSeconds,
         songPlayUrl: songs.playUrl,
+        songStorageKey: songs.storageKey,
         songCardCodeId: songs.cardCodeId,
         songSubmissionNote: songs.submissionNote,
         songSubmissionNotePublic: songs.submissionNotePublic,
@@ -249,6 +253,9 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const storageConfig = await loadSongStorageConfig()
+    const storageNow = getServerDate()
+
     // 格式化响应数据
     const formattedSchedules = schedulesData.map((schedule) => {
       const dateOnly = schedule.playDate
@@ -328,7 +335,11 @@ export default defineEventHandler(async (event) => {
             musicPlatform: schedule.songMusicPlatform || null,
             musicId: schedule.songMusicId || null,
             durationSeconds: schedule.songDurationSeconds || null,
-            playUrl: schedule.songPlayUrl || null,
+            playUrl: resolveSongPlayUrl(
+              { playUrl: schedule.songPlayUrl, storageKey: schedule.songStorageKey },
+              storageConfig,
+              { now: storageNow }
+            ),
             semester: schedule.songSemester || null,
             createdAt: schedule.songCreatedAt,
             submissionNote: hasReplayMeta ? replayMeta.submissionNote : null,
