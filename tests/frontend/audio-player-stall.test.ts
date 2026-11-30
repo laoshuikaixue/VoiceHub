@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 import vm from 'node:vm'
 import { nextTick, ref, shallowRef, watch } from 'vue'
-import { isPreviewClipDuration } from '../../app/utils/preview-duration.ts'
+import { isPreviewClipDuration, normalizeDurationSeconds } from '../../app/utils/preview-duration.ts'
 
 const require = createRequire(import.meta.url)
 const { parse, compileScript } = require('vue/compiler-sfc')
@@ -112,6 +112,8 @@ test('超时进入错误恢复后仍计入连续失败保护', async () => {
     window: { location: { href: 'https://voicehub.example/', origin: 'https://voicehub.example' }, $showNotification() {} },
     isFallbackHandling: ref(false), navigator: { onLine: true }, MediaError: { MEDIA_ERR_DECODE: 3, MEDIA_ERR_SRC_NOT_SUPPORTED: 4 },
     trySwitchPlaybackSource: async () => { switches++; return false },
+    retryDirectPlayUrlOnce: async () => false,
+    isRetryingDirectPlay: false,
     props: { isPlaylistMode: true }, control: { playMode: ref('order') },
     consecutiveSkipCount: failures, MAX_CONSECUTIVE_SKIP: 3,
     audioPlayerLocale: ref({ consecutiveFailures: '连续失败' }),
@@ -145,16 +147,16 @@ function previewFixture(t) {
   const context = load([
     'getPreviewSongKey', 'sourceRecoveryEpoch', 'badDurationFixTask', 'previewWarnedSongKey',
     'invalidateSourceRecovery', 'isSourceRecoveryCurrent', 'getCurrentFailedSource', 'buildFallbackResolveOptions',
-    'trySwitchPlaybackSource', 'normalizeSongDurationSeconds', 'isPreviewAudio', 'notifyPreviewOnly',
+    'trySwitchPlaybackSource', 'isPreviewAudio', 'notifyPreviewOnly',
     'PREVIEW_RECHECK_TIMEOUT_MS', 'notifyIfStillPreview', 'BAD_DURATION_FIX_TIMEOUT_MS',
     'maybeSwitchForBadDuration', 'handleLoaded'
   ], {
     activeSong, audioPlayer, control, watch, nextTick,
     isFallbackHandling: ref(false), isClosing: ref(false), isClosed: ref(false),
-    failedPlaybackSources: ref([]), lastOpenedFallbackSongId: ref(null),
+    failedPlaybackSources: ref([]), lastOpenedFallbackSongId: ref(null), retriedDirectPlayKeys: new Set(),
     enhanced: { resetRetryState() {} }, resetNeteaseScrobbleState() {},
     isBilibiliSong: () => false, getQuality: () => 8, getCachedMusicUrlSource: () => 'preview-source',
-    isInvalidTencentAudio: () => false, isPreviewClipDuration,
+    isInvalidTencentAudio: () => false, isPreviewClipDuration, normalizeDurationSeconds,
     PLATFORM_AUTHORIZED_PLATFORMS: ['tencent', 'netease', 'netease-podcast', 'migu'],
     audioPlayerLocale: ref({ previewOnly: '仅试听' }),
     window: { $showNotification: (...args) => notices.push(args) },
