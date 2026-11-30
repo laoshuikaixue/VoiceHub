@@ -11,14 +11,12 @@ export function parseOrganizationLabel(value: unknown): string | null {
 export function organizationLabels(source?: Record<string, unknown> | null) {
   const zh = parseOrganizationLabel(source?.organizationLabelZh) || '班级'
   const en = parseOrganizationLabel(source?.organizationLabelEn) || 'Class'
-  const lower = en.replace(/^\p{Lu}/u, first => first.toLowerCase())
-  const plural = (word: string) =>
-    /[^aeiou]y$/i.test(word) ? `${word.slice(0, -1)}ies` : /(?:s|x|z|ch|sh)$/i.test(word) ? `${word}es` : `${word}s`
-  return { zh, en, lower, plural: plural(en), pluralLower: plural(lower) }
+  const lower = en.toLowerCase()
+  return { zh, en, lower }
 }
 
 type Labels = ReturnType<typeof organizationLabels>
-const tokenPattern = /⟪org\.(zh|en|lower|plural|pluralLower)⟫/g
+const tokenPattern = /⟪org\.(zh|en|lower)⟫/g
 
 export function applyOrganizationLabels<T>(value: T, labels: Labels): T {
   if (typeof value === 'string') {

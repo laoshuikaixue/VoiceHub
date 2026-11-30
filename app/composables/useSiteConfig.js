@@ -140,6 +140,7 @@ export const useSiteConfig = () => {
       console.error('获取站点配置失败:', error)
 
       // 使用默认配置
+      organizationLabelConfig.value = {}
       siteConfig.value = {
         siteTitle: '校园广播站点歌系统',
         siteLogoUrl: '/favicon.ico',

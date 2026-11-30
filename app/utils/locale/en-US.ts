@@ -1088,9 +1088,9 @@ export const pages = {
       selectGrade: 'Select grade',
       selectClass: 'Select ⟪org.lower⟫',
       selectGradeFirst: 'Select grade first',
-      classHint: 'Optional. Only existing grades and ⟪org.pluralLower⟫ can be selected',
+      classHint: 'Optional. Only existing grade and ⟪org.lower⟫ options can be selected',
       noClassHint: 'No grade/⟪org.lower⟫ options yet. You can skip this.',
-      classHintRequired: 'Required. Only existing grades and ⟪org.pluralLower⟫ can be selected',
+      classHintRequired: 'Required. Only existing grade and ⟪org.lower⟫ options can be selected',
       noClassHintRequired:
         'No grade/⟪org.lower⟫ options yet. Ask an admin to configure them before registering',
       setPassword: 'Set Password',
@@ -2660,7 +2660,7 @@ export const admin = {
     batchTitle: 'Batch Generate',
     batchGradePlaceholder: 'Separate grades with commas, e.g. Senior 1,Senior 2,Senior 3',
     batchClassPlaceholder:
-      'Separate ⟪org.pluralLower⟫ with commas; number ranges supported, e.g. ⟪org.en⟫ 1,⟪org.en⟫ 2 or 1-10',
+      'Enter ⟪org.lower⟫ options separated by commas; number ranges supported, e.g. ⟪org.en⟫ 1,⟪org.en⟫ 2 or 1-10',
     batchButton: 'Generate',
     batchResult: (added: number, skipped: number) =>
       `Added ${added} item(s)${skipped > 0 ? `, skipped ${skipped} existing` : ''}`,
@@ -2679,15 +2679,15 @@ export const admin = {
     guideBatchLine1:
       'Batch: separate multiple grades with commas, e.g. "Senior 1,Senior 2,Senior 3"',
     guideBatchLine2:
-      '⟪org.plural⟫ support commas and number ranges, e.g. "1-10" generates ⟪org.en⟫ 1 through ⟪org.en⟫ 10',
+      'For ⟪org.en⟫, use commas and number ranges, e.g. "1-10" generates ⟪org.en⟫ 1 through ⟪org.en⟫ 10',
     guideDedup:
       'Duplicate combinations are skipped automatically; deleting a config does not affect existing users',
-    classCount: (count: number) => `${count} ${count === 1 ? '⟪org.lower⟫' : '⟪org.pluralLower⟫'}`,
+    classCount: (count: number) => `${count} ⟪org.lower⟫ option${count === 1 ? '' : 's'}`,
     personCount: (count: number) => `${count} users`,
     deleteGradeButton: 'Delete Grade',
     deleteGradeTitle: 'Delete Entire Grade',
     deleteGradeMessage: (grade: string, count: number) =>
-      `Delete all ${count} ⟪org.pluralLower⟫ under "${grade}"? It only affects the option list, not existing user data.`,
+      `Delete all ${count} ⟪org.lower⟫ options under "${grade}"? It only affects the option list, not existing user data.`,
     deleteGradeSuccess: 'Grade configuration deleted',
     addSuccess: 'Item added',
     addFailed: 'Failed to add',
@@ -4326,7 +4326,7 @@ export const admin = {
     selectGradePlaceholder: 'Select grade',
     selectClassPlaceholder: 'Select ⟪org.lower⟫',
     add: 'Add',
-    noClassSelected: 'No ⟪org.pluralLower⟫ selected',
+    noClassSelected: 'No ⟪org.lower⟫ options selected',
     userSearchPlaceholder: 'Search and select users (name, username, or ID)...',
     searchResults: (count: number) => `Search Results (${count})`,
     selected: 'Selected',
@@ -4353,7 +4353,7 @@ export const admin = {
       all: 'All users',
       grade: (grade: string) => `Grade ${grade}`,
       class: (grade: string, className: string) => `Grade ${grade} · ⟪org.en⟫: ${className}`,
-      multiClass: (count: number) => `${count} ⟪org.pluralLower⟫`,
+      multiClass: (count: number) => `${count} ⟪org.lower⟫ options`,
       specificUsers: (count: number) => `${count} users selected`,
       selectGrade: 'Select a grade',
       selectClass: 'Select a ⟪org.lower⟫',
@@ -4372,7 +4372,7 @@ export const admin = {
       all: 'All Users',
       grade: 'By Grade',
       class: 'By ⟪org.en⟫',
-      multiClass: 'Multiple ⟪org.plural⟫',
+      multiClass: 'Multiple ⟪org.en⟫ Options',
       specificUsers: 'Specific Users'
     },
     history: {
@@ -5184,7 +5184,7 @@ export const admin = {
         allGrades: 'All Grades',
         unsetGrade: 'No Grade',
         class: '⟪org.en⟫',
-        allClasses: 'All ⟪org.plural⟫',
+        allClasses: 'All ⟪org.en⟫ Options',
         unsetClass: 'No ⟪org.en⟫',
         role: 'Role',
         allRoles: 'All Roles',
@@ -5243,11 +5243,11 @@ export const admin = {
     },
     batchUpdateModal: {
       title: 'Batch Update Student Info',
-      desc: 'Quickly adjust grades, ⟪org.pluralLower⟫, or batch-edit student info with Excel',
+      desc: 'Quickly adjust grades, ⟪org.lower⟫ options, or batch-edit student info with Excel',
       updateTypes: {
         gradeOnly: {
           title: 'Grade Only',
-          desc: 'Batch update selected students’ grades while keeping ⟪org.pluralLower⟫ unchanged'
+          desc: 'Batch update selected students’ grades while keeping ⟪org.lower⟫ options unchanged'
         },
         excelBatch: {
           title: 'Excel Batch Update',
@@ -5273,7 +5273,7 @@ export const admin = {
         currentClass: 'Current ⟪org.en⟫',
         accountStatus: 'Account Status',
         allGrades: 'All Grades',
-        allClasses: 'All ⟪org.plural⟫',
+        allClasses: 'All ⟪org.en⟫ Options',
         allStatuses: 'All Statuses',
         selectUsers: (selected: number, total: number) => `Select Users (${selected}/${total})`,
         clearSelection: 'Clear Selection',
@@ -5302,7 +5302,7 @@ export const admin = {
         currentGrade: 'Current Grade',
         currentClass: 'Current ⟪org.en⟫',
         allGrades: 'All Grades',
-        allClasses: 'All ⟪org.plural⟫',
+        allClasses: 'All ⟪org.en⟫ Options',
         selectUsers: (selected: number, total: number) => `Select Admins (${selected}/${total})`,
         clearSelection: 'Clear Selection',
         selectAll: 'Select All Current',

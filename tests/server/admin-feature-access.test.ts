@@ -114,7 +114,8 @@ function settingsRuntime() {
     enablePlayTimeSelection: true, playSlotRequired: false, enableRequestTimeLimitation: true,
     forceBlockAllRequests: false, enabledPlatforms: '["netease"]', platformOrder: '["netease"]',
     sameSongRestrictionHours: 3, enableSubmissionRestriction: true,
-    apiLogLevel: 'all', apiLogRetentionDays: 90, auditLogRetentionDays: 180
+    apiLogLevel: 'all', apiLogRetentionDays: 90, auditLogRetentionDays: 180,
+    organizationLabelZh: '学院', organizationLabelEn: 'Department'
   }
   let writes = 0
   let invalidations = 0
@@ -151,9 +152,32 @@ function settingsRuntime() {
   const writeSettings = handler('server/api/admin/system-settings/index.post.ts', deps)
   const scoped = handler('server/api/admin/system-settings/[scope].ts', { ...deps, readSettings, writeSettings })
   const call = (scope: string, method: string, codes: string[], body?: any) => scoped({ scope, method, body, context: { user: { perms: role(...codes) } } })
-  return { call, settings: () => settings, writes: () => writes, audits: () => audits,
+  const callGeneral = (codes: string[], body: any) => writeSettings({ method: 'POST', body, context: { user: { perms: role(...codes) } } })
+  return { call, callGeneral, settings: () => settings, writes: () => writes, audits: () => audits,
     invalidations: () => invalidations, recoveryRevocations: () => recoveryRevocations }
 }
+
+test('实际设置处理器仅允许超级管理员保存、清空组织显示名称', async () => {
+  const runtime = settingsRuntime()
+  const saved = await runtime.callGeneral(['*'], { organizationLabelZh: '  部门  ', organizationLabelEn: ' Student Class ' })
+  assert.equal(saved.organizationLabelZh, '部门')
+  assert.equal(saved.organizationLabelEn, 'Student Class')
+  assert.equal(runtime.writes(), 1)
+
+  await assert.rejects(
+    runtime.callGeneral(['system-settings:write'], { organizationLabelZh: '班级' }),
+    { statusCode: 403 }
+  )
+  for (const body of [{ organizationLabelZh: '<script>' }, { organizationLabelEn: null }, { organizationLabelEn: '长'.repeat(25) }]) {
+    await assert.rejects(runtime.callGeneral(['*'], body), { statusCode: 400 })
+  }
+  assert.equal(runtime.writes(), 1, '拒绝的提交不得落库')
+
+  const cleared = await runtime.callGeneral(['*'], { organizationLabelZh: ' ', organizationLabelEn: '' })
+  assert.equal(cleared.organizationLabelZh, '')
+  assert.equal(cleared.organizationLabelEn, '')
+  assert.equal(runtime.writes(), 2)
+})
 
 test('机器人配置提交仅在绑定相关值变动时作废旧票据', async () => {
   const runtime = settingsRuntime()
