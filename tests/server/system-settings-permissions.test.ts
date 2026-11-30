@@ -61,6 +61,7 @@ const MUST_BE_SUPER_ADMIN = [
   /^enabledThemes$/,
   /^siteTitle$/,
   /^siteDescription$/,
+  /^broadcastEnhancedSafety$/,
   /^siteLogoUrl$/,
   /^schoolLogo/,
   /^(icpNumber|gonganNumber|showBeianIcon)$/,

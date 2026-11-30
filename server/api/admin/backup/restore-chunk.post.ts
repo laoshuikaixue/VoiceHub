@@ -36,6 +36,8 @@ import { omitMaskedSystemSettingsSecrets } from '~~/server/api/admin/system-sett
 import { restoreAstrbotBindings } from '~~/server/utils/astrbot-backup'
 import { createApiError } from '~~/server/utils/apiError'
 import { clearDefaultPlayTime } from '~~/server/utils/play-time-default'
+import { readBroadcastPolicyBackup } from '~~/server/utils/play-slot'
+import { prepareBroadcastSafetyChange } from '~~/server/services/broadcastPlayback'
 import { validateThemeConfig } from '~~/server/utils/theme-config'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { normalizeScheduleVisibilitySettings } from '~~/server/utils/system-settings-defaults'
@@ -677,7 +679,7 @@ export default defineEventHandler(async (event) => {
           }
 
           case 'playTimes': {
-            const playTimeData: any = {}
+            const playTimeData: any = readBroadcastPolicyBackup(record)
             const playTimeFields = ['name', 'startTime', 'endTime', 'description', 'weekdays']
             playTimeFields.forEach((field) => {
               if (record.hasOwnProperty(field)) {
@@ -886,6 +888,7 @@ export default defineEventHandler(async (event) => {
               'siteTitle',
               ...ORGANIZATION_LABEL_FIELDS,
               'siteLogoUrl',
+              'broadcastEnhancedSafety',
               'schoolLogoHomeUrl',
               'schoolLogoPrintUrl',
               'siteDescription',
@@ -1023,6 +1026,13 @@ export default defineEventHandler(async (event) => {
             for (const field of ['scheduleDaysBefore', 'scheduleDaysAfter']) {
               if (Object.prototype.hasOwnProperty.call(systemSettingsData, field) && (systemSettingsData[field] !== null && (!Number.isInteger(systemSettingsData[field]) || systemSettingsData[field] < 1 || systemSettingsData[field] > 730))) {
                 throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, `${field} 必须是 1-730 的正整数`)
+              }
+            }
+            if (Object.hasOwn(systemSettingsData, 'broadcastEnhancedSafety')) {
+              if (hasAdminPermission(user, 'system-settings:secrets') && typeof systemSettingsData.broadcastEnhancedSafety === 'boolean') {
+                await prepareBroadcastSafetyChange(tx, systemSettingsData.broadcastEnhancedSafety)
+              } else {
+                delete systemSettingsData.broadcastEnhancedSafety
               }
             }
             systemSettingsData = normalizeScheduleVisibilitySettings(systemSettingsData)

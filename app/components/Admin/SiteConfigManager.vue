@@ -610,6 +610,16 @@
           <Shield :size="16" class="text-error" /> {{ locale.securityPrivacy }}
         </h3>
         <div class="space-y-4">
+          <label class="flex items-center justify-between gap-4 p-3 rounded-xl border border-border-secondary bg-bg-primary-50">
+            <span>
+              <span class="block text-xs font-bold text-text-primary">{{ locale.broadcastEnhancedSafety }}</span>
+              <span class="block text-[10px] text-text-tertiary mt-0.5 leading-relaxed">{{ locale.broadcastEnhancedSafetyDesc }}</span>
+            </span>
+            <input type="checkbox" role="switch" :checked="formData.broadcastEnhancedSafety"
+              :disabled="!configLoaded || !can('system-settings:write')"
+              class="w-5 h-5 shrink-0 rounded border-border-secondary bg-bg-secondary cursor-pointer"
+              @click.prevent="broadcastSafetyChoice = !formData.broadcastEnhancedSafety" />
+          </label>
           <div class="rounded-xl border border-border-secondary bg-bg-primary-50">
             <div class="flex items-center justify-between p-3">
               <div class="pr-4">
@@ -1099,6 +1109,10 @@
       <!-- OAuth 第三方登录配置 -->
       <OAuthConfigManager v-if="canManageSensitiveSettings" v-model="formData" class="lg:col-span-2" />
     </fieldset>
+    <ConfirmDialog :show="broadcastSafetyChoice !== null"
+      :title="broadcastSafetyChoice ? locale.broadcastEnhancedSafetyEnable : locale.broadcastEnhancedSafetyDisable"
+      :message="broadcastSafetyChoice ? locale.broadcastEnhancedSafetyEnableWarning : locale.broadcastEnhancedSafetyDisableWarning"
+      type="warning" @close="broadcastSafetyChoice = null" @confirm="confirmBroadcastSafety" />
   </div>
 </template>
 
@@ -1124,6 +1138,7 @@ import {
 } from '@lucide/vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import CustomSelect from '~/components/UI/Common/CustomSelect.vue'
+import ConfirmDialog from '~/components/UI/ConfirmDialog.vue'
 import AppDatePicker from '~/components/UI/Common/AppDatePicker.vue'
 import EsaCaptchaWidget from '~/components/Auth/EsaCaptchaWidget.vue'
 import { useToast } from '~/composables/useToast'
@@ -1156,6 +1171,7 @@ const canManageSensitiveSettings = computed(() => can('system-settings:secrets')
 const canManageOrganizationLabels = computed(() => can(PRIV_ORGANIZATION_LABEL))
 const defaultOrganizationLabels = organizationLabels()
 const configLoaded = ref(false)
+const broadcastSafetyChoice = ref(null)
 const { localize: localizeServerError } = useServerErrors()
 const themeOptions = computed(() => THEMES.map((value) => ({ value, label: themeLocale.value?.[value] || value })))
 
@@ -1433,6 +1449,7 @@ watch([esaTestSceneId, esaTestReady], () => {
 })
 
 const formData = ref({
+  broadcastEnhancedSafety: true,
   siteTitle: '',
   organizationLabelZh: '',
   organizationLabelEn: '',
@@ -1528,6 +1545,13 @@ const formData = ref({
   enabledThemes: [...THEMES]
 })
 
+function confirmBroadcastSafety() {
+  if (broadcastSafetyChoice.value !== null && canManageSensitiveSettings.value && can('system-settings:write')) {
+    formData.value.broadcastEnhancedSafety = broadcastSafetyChoice.value
+  }
+  broadcastSafetyChoice.value = null
+}
+
 const originalData = ref({})
 
 // 当前限额类型和值的快捷访问
@@ -1606,6 +1630,7 @@ const loadConfig = async () => {
     const schoolLogoHome = splitThemeLogoUrl(data.schoolLogoHomeUrl)
     formData.value = {
       siteTitle: data.siteTitle || '',
+      broadcastEnhancedSafety: data.broadcastEnhancedSafety !== false,
       organizationLabelZh: data.organizationLabelZh || '',
       organizationLabelEn: data.organizationLabelEn || '',
       siteLogoUrl: data.siteLogoUrl || '',
@@ -1776,6 +1801,9 @@ const saveConfig = async () => {
     for (const field of ORGANIZATION_LABEL_FIELDS) {
       if (!canManageOrganizationLabels.value || configToSave[field] === originalData.value?.[field]) delete requestPayload[field]
     }
+    if (configToSave.broadcastEnhancedSafety === originalData.value?.broadcastEnhancedSafety) {
+      delete requestPayload.broadcastEnhancedSafety
+    }
     delete requestPayload.schoolLogoHomeDarkUrl
     delete requestPayload.schoolLogoHomeLightUrl
     // 关闭开关时不提交该键：库里遗留的超限值不应让整表单被接口拒绝
@@ -1812,6 +1840,7 @@ const saveConfig = async () => {
     formData.value = {
       ...formData.value,
       siteTitle: configToSave.siteTitle,
+      broadcastEnhancedSafety: savedSettings?.broadcastEnhancedSafety ?? formData.value.broadcastEnhancedSafety,
       organizationLabelZh: savedSettings?.organizationLabelZh ?? formData.value.organizationLabelZh,
       organizationLabelEn: savedSettings?.organizationLabelEn ?? formData.value.organizationLabelEn,
       siteLogoUrl: configToSave.siteLogoUrl,
