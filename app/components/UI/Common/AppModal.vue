@@ -51,16 +51,16 @@
 </template>
 
 <script>
-// 模块级弹窗栈，多个实例共享以计算层级
-const modalStack = []
-</script>
-
-<script setup>
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import Icon from '~/components/UI/Icon.vue'
 import { useFocusTrap } from '~/composables/useFocusTrap'
 import { useLocale } from '~/utils/locale'
 
+// 模块级弹窗栈，多个实例共享以计算层级
+const modalStack = []
+</script>
+
+<script setup>
 const props = defineProps({
   show: { type: Boolean, default: false },
   title: { type: String, default: '' },
