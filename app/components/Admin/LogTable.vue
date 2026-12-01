@@ -3,7 +3,7 @@
     <div class="overflow-x-auto">
       <table class="w-full text-left">
         <thead>
-          <tr class="border-b border-border-secondary text-[10px] font-black uppercase tracking-widest text-text-disabled">
+          <tr class="border-b border-border-secondary text-xs font-bold uppercase tracking-wider text-text-disabled">
             <th v-for="column in columns" :key="column" class="px-4 py-3 whitespace-nowrap">{{ column }}</th>
           </tr>
         </thead>
