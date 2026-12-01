@@ -696,7 +696,7 @@
                   />
                   <p
                     v-if="userForm.role === 'SUPER_ADMIN'"
-                    class="text-[10px] text-warning leading-relaxed"
+                    class="text-xs text-warning leading-relaxed"
                   >
                     {{ formatMessage(locale.form.superAdminHint, superAdminLimit) }}
                   </p>
@@ -1587,7 +1587,6 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
-  X,
   ArrowRight,
   History,
   AlertCircle,
@@ -1636,7 +1635,7 @@ import { extractErrorCode, useServerErrors } from '~/composables/useLocaleText'
 import { getOAuthProviderName, getAggregateOAuthLoginTypeName, getProviderDisplayName } from '~/utils/oauth'
 import { GRADE_ORDER } from '~/utils/gradeClassWeights'
 import { isArchivedStatus } from '~/utils/user-archive'
-import { formatDateTime, getBeijingTime, getRelativeTimeParts } from '~/utils/timeUtils'
+import { formatDateTime, getBeijingTime, getRelativeTimeParts, parseUtcTimestamp } from '~/utils/timeUtils'
 
 const { admin, common, currentLocale } = useLocale()
 const locale = computed(() => admin.value?.userManager || {})
@@ -2097,7 +2096,7 @@ const formatDate = (dateString) => {
   if (parts.unit === 'minutes') return formatMessage(timeLocale.minutesAgo, parts.value)
   if (parts.unit === 'hours') return formatMessage(timeLocale.hoursAgo, parts.value)
   if (parts.value < 7) return formatMessage(timeLocale.daysAgo, parts.value)
-  return formatDateTime(new Date(dateString), 'YYYY/M/D')
+  return formatDateTime(parseUtcTimestamp(dateString), 'YYYY/M/D')
 }
 
 const getRoleClass = (role) => {
