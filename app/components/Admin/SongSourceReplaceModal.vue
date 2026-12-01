@@ -286,7 +286,32 @@
                 {{ t('sourceReplace.selectHint') }}
               </p>
             </div>
-            <div class="flex items-center justify-end gap-3 shrink-0">
+            <div class="flex flex-wrap items-center gap-3 shrink-0">
+              <button
+                v-if="allowReplaceTitleArtist"
+                type="button"
+                :aria-pressed="replaceTitleArtist"
+                :disabled="applying"
+                class="flex items-center gap-2 px-3 py-2.5 text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                :class="
+                  replaceTitleArtist
+                    ? 'text-primary'
+                    : 'text-text-tertiary hover:text-text-secondary'
+                "
+                @click="replaceTitleArtist = !replaceTitleArtist"
+              >
+                <span
+                  class="w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0"
+                  :class="
+                    replaceTitleArtist
+                      ? 'bg-primary border-primary text-text-primary'
+                      : 'border-border-tertiary'
+                  "
+                >
+                  <Check v-if="replaceTitleArtist" :size="10" />
+                </span>
+                {{ t('sourceReplace.replaceTitleArtist') }}
+              </button>
               <button
                 class="px-4 py-2.5 text-xs font-bold text-text-tertiary transition-colors hover:text-text-secondary sm:px-5"
                 @click="closeModal"
@@ -302,6 +327,23 @@
                 <ArrowLeftRight v-else :size="14" />
                 {{ applying ? t('sourceReplace.applying') : t('sourceReplace.apply') }}
               </button>
+              <div class="flex items-center gap-3 ml-auto">
+                <button
+                  class="px-5 py-2.5 text-xs font-bold text-text-tertiary hover:text-text-secondary"
+                  @click="closeModal"
+                >
+                  {{ t('sourceReplace.cancel') }}
+                </button>
+                <button
+                  :disabled="!selected || applying"
+                  class="px-6 py-2.5 bg-primary-hover hover:bg-primary text-text-primary text-xs font-black rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                  @click="applySelection"
+                >
+                  <Loader2 v-if="applying" :size="14" class="animate-spin" />
+                  <ArrowLeftRight v-else :size="14" />
+                  {{ applying ? t('sourceReplace.applying') : t('sourceReplace.apply') }}
+                </button>
+              </div>
             </div>
       </div>
     </template>
@@ -346,6 +388,10 @@ const props = defineProps({
   song: {
     type: Object,
     default: () => ({})
+  },
+  allowReplaceTitleArtist: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -375,6 +421,7 @@ const autoSearchPending = ref(false)
 const selectedKey = ref('')
 const selectedPageIndex = ref(0)
 const applying = ref(false)
+const replaceTitleArtist = ref(false)
 
 const platformResults = ref({})
 const platformStates = ref({})
@@ -769,7 +816,9 @@ const applySelection = async () => {
       musicId,
       cover: cover || '',
       durationSeconds: durationSeconds || null,
-      selectionToken: isPluginPlatform(item.musicPlatform) ? item.selectionToken || '' : ''
+      selectionToken: isPluginPlatform(item.musicPlatform) ? item.selectionToken || '' : '',
+      title: props.allowReplaceTitleArtist && replaceTitleArtist.value ? item.title : null,
+      artist: props.allowReplaceTitleArtist && replaceTitleArtist.value ? item.artist : null
     })
   } finally {
     applying.value = false
@@ -786,6 +835,7 @@ const resetState = () => {
   selectedKey.value = ''
   selectedPageIndex.value = 0
   applying.value = false
+  replaceTitleArtist.value = false
   platformResults.value = {}
   platformStates.value = {}
   platformErrors.value = {}

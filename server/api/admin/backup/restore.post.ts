@@ -1,7 +1,12 @@
+import { normalizeSubmittedTemplates } from '~~/server/utils/permission-admin'
+import { hasAdminPermission, normalizePermissionTokens, PRIV_ORGANIZATION_LABEL } from '~~/app/utils/admin-permissions'
+import { ORGANIZATION_LABEL_FIELDS, parseOrganizationLabel } from '~/utils/organization-labels'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { defineEventHandler, readBody, readMultipartFormData } from 'h3'
 import { db } from '~/drizzle/db'
 import { pluginClearOrder, restorePluginRecord } from '~~/server/utils/music-source-plugins/backup'
 import {
+  adminAuditLogs,
   apiKeyPermissions,
   apiKeys,
   apiLogs,
@@ -46,12 +51,8 @@ import { restoreCardCodeAssignmentRecord, syncRestoredCardCodeAssignment } from 
 
 export default defineEventHandler(async (event) => {
   try {
-    // 验证管理员权限
     const user = event.context.user
     if (!user) throw createApiError(401, SERVER_ERROR_CODES.AUTH_UNAUTHORIZED, '需要登录')
-    if (user.role !== 'SUPER_ADMIN') {
-      throw createApiError(403, SERVER_ERROR_CODES.COMMON_INSUFFICIENT_PERMISSION, '只有超级管理员可以恢复备份')
-    }
 
     let backupData: any
     let mode = 'merge'
@@ -176,6 +177,7 @@ export default defineEventHandler(async (event) => {
       console.log('清空现有数据...')
       try {
         if (shouldOverwriteSuperAdmin) {
+          await db.delete(adminAuditLogs)
           await db.delete(apiLogs)
           await db.delete(apiKeyPermissions)
           await db.delete(apiKeys)
@@ -260,6 +262,7 @@ export default defineEventHandler(async (event) => {
             await db.delete(users)
           }
 
+          await db.delete(adminAuditLogs)
           await db.delete(collaborationLogs)
           await db.delete(songCollaborators)
           await db.delete(songReplayRequests)
@@ -302,6 +305,7 @@ export default defineEventHandler(async (event) => {
       'userIdentities',
       'emailTemplates',
       'userStatusLogs',
+      'adminAuditLogs',
       'songBlacklist',
       'cardCodes',
       'songs',
@@ -381,7 +385,8 @@ export default defineEventHandler(async (event) => {
                             'remark',
                             'avatarProvider',
                             'avatarProviderUserId',
-                            'legalConsentVersion'
+                            'legalConsentVersion',
+                            'permissions'
                           ]
 
                           // 处理日期字段
@@ -409,6 +414,9 @@ export default defineEventHandler(async (event) => {
                                 } else {
                                   userData[field] = record[field]
                                 }
+                              } else if (field === 'permissions') {
+                                // 仅接受权限码数组，非法值按「跟随角色模板」丢弃
+                                userData[field] = Array.isArray(record[field]) ? normalizePermissionTokens(record[field]) : null
                               } else {
                                 userData[field] = record[field]
                               }
@@ -1208,6 +1216,16 @@ export default defineEventHandler(async (event) => {
                         break
 
                       case 'systemSettings':
+                        if (hasAdminPermission(user, PRIV_ORGANIZATION_LABEL)) {
+                          for (const field of ORGANIZATION_LABEL_FIELDS) {
+                            if (!Object.hasOwn(record, field)) continue
+                            const label = parseOrganizationLabel(record[field])
+                            if (label !== null) record[field] = label
+                            else delete record[field]
+                          }
+                        } else {
+                          for (const field of ORGANIZATION_LABEL_FIELDS) delete record[field]
+                        }
                         // 动态构建系统设置数据，自动跳过不存在的字段
                         let systemSettingsData: any = {}
                         const systemSettingsFields = [
@@ -1219,6 +1237,7 @@ export default defineEventHandler(async (event) => {
                           'accentColor',
                           'telemetryEnabled',
                           'siteTitle',
+                          ...ORGANIZATION_LABEL_FIELDS,
                           'siteLogoUrl',
                           'schoolLogoHomeUrl',
                           'schoolLogoPrintUrl',
@@ -1331,13 +1350,18 @@ export default defineEventHandler(async (event) => {
                           'legalConsentUpdatedDate',
                           'legalConsentDocuments',
                           'enabledPlatforms',
-                          'platformOrder'
+                          'platformOrder',
+                          'rolePermissionTemplates',
+                          'apiLogLevel',
+                          'apiLogRetentionDays',
+                          'auditLogRetentionDays'
                         ]
 
                         // 只添加备份数据中存在的字段
                         systemSettingsFields.forEach((field) => {
                           if (record.hasOwnProperty(field)) {
-                            systemSettingsData[field] = record[field]
+                            systemSettingsData[field] = field === 'rolePermissionTemplates' && record[field] !== null
+                              ? normalizeSubmittedTemplates(record[field]) : record[field]
                           }
                         })
                         if (Object.prototype.hasOwnProperty.call(systemSettingsData, 'defaultTheme') || Object.prototype.hasOwnProperty.call(systemSettingsData, 'enabledThemes')) {
@@ -2550,6 +2574,31 @@ export default defineEventHandler(async (event) => {
                         await tx.insert(apiLogs).values(apiLogData)
                         break
 
+                      case 'adminAuditLogs': {
+                        // 审计日志无外键，按快照恢复；id 不写回，避免影响序列
+                        const auditAction =
+                          typeof record.action === 'string' ? record.action.slice(0, 80) : ''
+                        if (!auditAction) break
+                        await tx.insert(adminAuditLogs).values({
+                          actorId: Number.isInteger(record.actorId) ? record.actorId : null,
+                          actorName: record.actorName || null,
+                          action: auditAction,
+                          targetType: record.targetType
+                            ? String(record.targetType).slice(0, 50)
+                            : null,
+                          targetId:
+                            record.targetId !== null && record.targetId !== undefined
+                              ? String(record.targetId).slice(0, 200)
+                              : null,
+                          summary: record.summary || null,
+                          ipAddress: record.ipAddress || null,
+                          userAgent: record.userAgent || null,
+                          result: record.result === 'FAILURE' ? 'FAILURE' : 'SUCCESS',
+                          createdAt: record.createdAt ? new Date(record.createdAt) : getServerDate()
+                        })
+                        break
+                      }
+
                       // 其他表的处理逻辑...
                       default:
                         console.warn(`暂不支持恢复表: ${tableName}`)
@@ -2689,6 +2738,16 @@ export default defineEventHandler(async (event) => {
       restoreResults.details.warnings = restoreResults.details.warnings || []
       restoreResults.details.warnings.push('重载SMTP配置失败')
     }
+
+    await recordAdminAudit(event, 'backup.restore', {
+      targetType: 'backup',
+      summary: {
+        clearExisting,
+        tablesProcessed: restoreResults.details.tablesProcessed,
+        recordsRestored: restoreResults.details.recordsRestored,
+        errorCount: restoreResults.details.errors.length
+      }
+    })
 
     return restoreResults
   } catch (error: any) {

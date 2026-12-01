@@ -418,8 +418,36 @@
     {
       "idx": 59,
       "version": "7",
-      "when": 1793539474764,
-      "tag": "20261101132434_accent-color",
+      "when": 1793448074583,
+      "tag": "20261031120114_add_permission_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1794059064730,
+      "tag": "20261107134424_admin_audit_logs_and_log_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795358003972,
+      "tag": "20261122143323_add_astrbot_binding_ticket_and_reset_grant",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796044770194,
+      "tag": "20261130131930_organization_display_labels",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796134008063,
+      "tag": "20261201140648_accent-color",
       "breakpoints": true
     }
   ]

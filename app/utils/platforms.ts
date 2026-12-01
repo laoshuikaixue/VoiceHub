@@ -43,9 +43,7 @@ export const PLATFORM_NAME_FALLBACK_EN = {
   plugin: 'Source Plugin'
 } as const
 
-/**
- * 获取平台本地化显示名（优先 siteConfig 词典，回退到硬编码值）
- */
+/** 平台标签样式类：内置音源按平台名，其他统一归入插件样式 */
 export const getPlatformTagClass = (platform: string): string =>
   (BUILTIN_PLATFORMS as readonly string[]).includes(platform) ? platform : 'plugin'
 
@@ -59,6 +57,7 @@ export const getPlatformLabel = (
   return plugin?.displayName || getPlatformDisplayName(platform, options.siteConfig, options.currentLocale || 'zh-CN')
 }
 
+/** 获取平台本地化显示名（优先 siteConfig 词典，回退到硬编码值） */
 export const getPlatformDisplayName = (key: string, siteConfig: any, currentLocale: string): string => {
   const nameKey = PLATFORM_NAME_KEYS[key as keyof typeof PLATFORM_NAME_KEYS]
   if (nameKey && siteConfig?.[nameKey]) {

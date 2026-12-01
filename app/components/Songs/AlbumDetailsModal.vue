@@ -105,7 +105,7 @@
               <template v-for="(song, index) in displaySongs" :key="song.songmid">
                 <div
                   v-if="discHeaderAt(index)"
-                  class="flex items-center gap-2 pt-2.5 pb-1 text-[10px] font-black uppercase tracking-widest text-text-tertiary"
+                  class="flex items-center gap-2 pt-2.5 pb-1 text-xs font-bold uppercase tracking-wider text-text-tertiary"
                 >
                   <Icon name="disc" :size="12" />
                   <span>{{ discHeaderAt(index) }}</span>

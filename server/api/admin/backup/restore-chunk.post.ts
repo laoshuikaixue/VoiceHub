@@ -1,7 +1,11 @@
+import { normalizeSubmittedTemplates } from '~~/server/utils/permission-admin'
+import { hasAdminPermission, normalizePermissionTokens, PRIV_ORGANIZATION_LABEL } from '~~/app/utils/admin-permissions'
+import { ORGANIZATION_LABEL_FIELDS, parseOrganizationLabel } from '~/utils/organization-labels'
 import { defineEventHandler, readBody } from 'h3'
 import { db } from '~/drizzle/db'
 import { restorePluginRecord } from '~~/server/utils/music-source-plugins/backup'
 import {
+  adminAuditLogs,
   apiKeyPermissions,
   apiKeys,
   apiLogs,
@@ -38,20 +42,18 @@ import { normalizeScheduleVisibilitySettings } from '~~/server/utils/system-sett
 import { getServerDate } from '~~/server/utils/serverTime'
 import { restoreCardCodeAssignmentRecord, syncRestoredCardCodeAssignment } from '~~/server/utils/card-code-backup'
 import { syncAllSequences } from '~~/server/utils/sequence-sync'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 export default defineEventHandler(async (event) => {
-  // 验证管理员权限
   const user = event.context.user
   if (!user) throw createApiError(401, SERVER_ERROR_CODES.AUTH_UNAUTHORIZED, '需要登录')
-  if (user.role !== 'SUPER_ADMIN') {
-    throw createApiError(403, SERVER_ERROR_CODES.COMMON_INSUFFICIENT_PERMISSION, '只有超级管理员可以恢复备份')
-  }
 
   const body = await readBody(event)
   const {
     tableName,
     records,
     mappings,
+    restoreBatchId,
     mode = 'merge',
     overwriteSuperAdmin = false,
     hasSuperAdminInBackup = false
@@ -148,7 +150,8 @@ export default defineEventHandler(async (event) => {
                 'remark',
                 'avatarProvider',
                 'avatarProviderUserId',
-                'legalConsentVersion'
+                'legalConsentVersion',
+                'permissions'
               ]
               const dateFields = [
                 'createdAt',
@@ -168,6 +171,9 @@ export default defineEventHandler(async (event) => {
                     } else {
                       userData[field] = record[field]
                     }
+                  } else if (field === 'permissions') {
+                    // 仅接受权限码数组，非法值按「跟随角色模板」丢弃
+                    userData[field] = Array.isArray(record[field]) ? normalizePermissionTokens(record[field]) : null
                   } else {
                     userData[field] = record[field]
                   }
@@ -859,6 +865,16 @@ export default defineEventHandler(async (event) => {
           }
 
           case 'systemSettings': {
+            if (hasAdminPermission(user, PRIV_ORGANIZATION_LABEL)) {
+              for (const field of ORGANIZATION_LABEL_FIELDS) {
+                if (!Object.hasOwn(record, field)) continue
+                const label = parseOrganizationLabel(record[field])
+                if (label !== null) record[field] = label
+                else delete record[field]
+              }
+            } else {
+              for (const field of ORGANIZATION_LABEL_FIELDS) delete record[field]
+            }
             let systemSettingsData: any = {}
             const fields = [
               'enablePlayTimeSelection',
@@ -869,6 +885,7 @@ export default defineEventHandler(async (event) => {
               'accentColor',
               'telemetryEnabled',
               'siteTitle',
+              ...ORGANIZATION_LABEL_FIELDS,
               'siteLogoUrl',
               'schoolLogoHomeUrl',
               'schoolLogoPrintUrl',
@@ -981,10 +998,17 @@ export default defineEventHandler(async (event) => {
               'legalConsentUpdatedDate',
               'legalConsentDocuments',
               'enabledPlatforms',
-              'platformOrder'
+              'platformOrder',
+              'rolePermissionTemplates',
+              'apiLogLevel',
+              'apiLogRetentionDays',
+              'auditLogRetentionDays'
             ]
             fields.forEach((field) => {
-              if (record.hasOwnProperty(field)) systemSettingsData[field] = record[field]
+              if (record.hasOwnProperty(field)) {
+                systemSettingsData[field] = field === 'rolePermissionTemplates' && record[field] !== null
+                  ? normalizeSubmittedTemplates(record[field]) : record[field]
+              }
             })
             if (Object.prototype.hasOwnProperty.call(systemSettingsData, 'defaultTheme') || Object.prototype.hasOwnProperty.call(systemSettingsData, 'enabledThemes')) {
               if (!Object.prototype.hasOwnProperty.call(systemSettingsData, 'defaultTheme') || !Object.prototype.hasOwnProperty.call(systemSettingsData, 'enabledThemes')) {
@@ -1910,6 +1934,53 @@ export default defineEventHandler(async (event) => {
             }
             break
           }
+
+          case 'adminAuditLogs': {
+            const auditAction =
+              typeof record.action === 'string' ? record.action.slice(0, 80) : ''
+            if (!auditAction) {
+              stats.warnings.push(`审计日志 ${record.id ?? ''} 缺少动作码，已跳过`)
+              break
+            }
+
+            const auditLogData: any = {
+              actorId: Number.isInteger(record.actorId) ? record.actorId : null,
+              actorName: record.actorName || null,
+              action: auditAction,
+              targetType: record.targetType ? String(record.targetType).slice(0, 50) : null,
+              targetId:
+                record.targetId !== null && record.targetId !== undefined
+                  ? String(record.targetId).slice(0, 200)
+                  : null,
+              summary: record.summary || null,
+              ipAddress: record.ipAddress || null,
+              userAgent: record.userAgent || null,
+              result: record.result === 'FAILURE' ? 'FAILURE' : 'SUCCESS',
+              createdAt: record.createdAt ? new Date(record.createdAt) : getServerDate()
+            }
+
+            if (mode === 'merge') {
+              await tx.insert(adminAuditLogs).values(auditLogData)
+              stats.created++
+            } else if (record.id) {
+              const existingAuditLog = await tx
+                .select({ id: adminAuditLogs.id })
+                .from(adminAuditLogs)
+                .where(eq(adminAuditLogs.id, record.id))
+                .limit(1)
+              if (existingAuditLog.length > 0) {
+                await tx.update(adminAuditLogs).set(auditLogData).where(eq(adminAuditLogs.id, record.id))
+                stats.updated++
+              } else {
+                await tx.insert(adminAuditLogs).values({ ...auditLogData, id: record.id })
+                stats.created++
+              }
+            } else {
+              await tx.insert(adminAuditLogs).values(auditLogData)
+              stats.created++
+            }
+            break
+          }
         }
       })
       stats.processed++
@@ -1935,6 +2006,8 @@ export default defineEventHandler(async (event) => {
           .where(eq(systemSettings.id, restoredSettings[0].id))
         stats.warnings.push('SMTP 未配置，已剥离 registerEmailRequired，避免注册邮箱流程不可用')
       }
+      const { SmtpService } = await import('~~/server/services/smtpService')
+      await SmtpService.getInstance().initializeSmtpConfig(true)
     } catch (settingsError: any) {
       console.error('恢复后设置一致性校验失败:', settingsError)
     }
@@ -1948,6 +2021,21 @@ export default defineEventHandler(async (event) => {
     stats.warnings.push(`自增序列同步失败: ${seqErrorMsg}`)
     console.error('自增序列同步失败:', seqError)
   }
+
+  await recordAdminAudit(event, 'backup.restore-chunk', {
+    targetType: 'backup',
+    targetId: `chunk:${tableName}`,
+    summary: {
+      restoreBatchId,
+      mode,
+      overwriteSuperAdmin: shouldOverwriteSuperAdmin,
+      processed: stats.processed,
+      created: stats.created,
+      updated: stats.updated,
+      errors: stats.errors,
+      warningCount: stats.warnings.length
+    }
+  })
 
   return {
     success: true,

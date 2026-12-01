@@ -17,7 +17,7 @@
           <RotateCcw :size="14" /> {{ locale.reset }}
         </button>
         <button
-          :disabled="loading || saving"
+          :disabled="loading || saving || !configLoaded || !can('system-settings:write')"
           class="flex items-center gap-2 px-8 py-2 bg-primary-hover hover:bg-primary text-text-primary text-xs font-bold rounded-xl shadow-lg shadow-[var(--primary-glow)] transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           @click="saveConfig"
         >
@@ -36,9 +36,9 @@
       <p class="text-text-tertiary text-sm">{{ locale.loading }}</p>
     </div>
 
-    <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <fieldset v-else :disabled="!can('system-settings:write') || !configLoaded" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- 基础信息 -->
-      <section :class="cardClass">
+      <section v-if="canManageSensitiveSettings" :class="cardClass">
         <h3
           class="text-sm font-bold text-text-primary uppercase tracking-wider flex items-center gap-2 border-b border-border-secondary pb-4"
         >
@@ -53,6 +53,16 @@
               :placeholder="locale.siteTitlePlaceholder"
               :class="inputClass"
             />
+          </div>
+          <div v-if="canManageOrganizationLabels" class="space-y-2">
+            <p :class="labelClass">{{ locale.organizationLabel }}</p>
+            <label for="organization-label-zh" class="block text-xs text-text-secondary">{{ locale.organizationLabelZh }}</label>
+            <input id="organization-label-zh" v-model="formData.organizationLabelZh" type="text"
+              :class="inputClass" :maxlength="ORGANIZATION_LABEL_MAX_LENGTH" :placeholder="defaultOrganizationLabels.zh" />
+            <label for="organization-label-en" class="block text-xs text-text-secondary">{{ locale.organizationLabelEn }}</label>
+            <input id="organization-label-en" v-model="formData.organizationLabelEn" type="text"
+              :class="inputClass" :maxlength="ORGANIZATION_LABEL_MAX_LENGTH" :placeholder="defaultOrganizationLabels.en" />
+            <p class="text-xs text-text-tertiary">{{ locale.organizationLabelHint }}</p>
           </div>
           <div>
             <label :class="labelClass">{{ locale.icpNumber }}</label>
@@ -126,7 +136,7 @@
       </section>
 
       <!-- 视觉识别 -->
-      <section :class="cardClass">
+      <section v-if="canManageSensitiveSettings" :class="cardClass">
         <h3
           class="text-sm font-bold text-text-primary uppercase tracking-wider flex items-center gap-2 border-b border-border-secondary pb-4"
         >
@@ -174,7 +184,7 @@
       </section>
 
       <!-- 主题设置 -->
-      <section v-if="isSuperAdmin" :class="cardClass">
+      <section v-if="canManageSensitiveSettings" :class="cardClass">
         <h3 class="text-sm font-bold text-text-primary uppercase tracking-wider flex items-center gap-2 border-b border-border-secondary pb-4">
           <Palette :size="16" class="text-primary" /> {{ locale.themeSettings }}
         </h3>
@@ -262,7 +272,7 @@
       </section>
 
       <!-- 自定义样式 -->
-      <section v-if="isSuperAdmin" :class="cardClass">
+      <section v-if="canManageSensitiveSettings" :class="cardClass">
         <h3
           class="text-sm font-bold text-text-primary uppercase tracking-wider flex items-center gap-2 border-b border-border-secondary pb-4"
         >
@@ -343,7 +353,7 @@
             </div>
 
             <div
-              v-if="formData.enableSubmissionRemarks"
+              v-if="formData.enableSubmissionRemarks && canManageSensitiveSettings"
               class="ml-4 mr-2 mb-2 pl-4 border-l border-border-secondary space-y-2 transition-opacity"
             >
               <div
@@ -632,7 +642,7 @@
       </section>
 
       <!-- 安全与隐私设置 -->
-      <section :class="cardClass">
+      <section v-if="canManageSensitiveSettings" :class="cardClass">
         <h3
           class="text-sm font-bold text-text-primary uppercase tracking-wider flex items-center gap-2 border-b border-border-secondary pb-4"
         >
@@ -1034,6 +1044,7 @@
 
       <!-- 投稿须知 -->
       <section
+        v-if="canManageSensitiveSettings"
         class="lg:col-span-2 bg-bg-secondary-40 border border-border-secondary rounded-2xl p-6 space-y-6"
       >
         <div class="flex items-center justify-between border-b border-border-secondary pb-4">
@@ -1082,7 +1093,7 @@
       </section>
 
       <!-- 登录条款确认 -->
-      <section class="lg:col-span-2 legal-consent-panel">
+      <section v-if="canManageSensitiveSettings" class="lg:col-span-2 legal-consent-panel">
         <div class="legal-consent-header">
           <div class="legal-consent-heading">
             <h3 class="text-sm font-bold text-text-primary flex items-center gap-2"><FileText :size="16" class="text-primary" /> {{ locale.legalConsentTitle }}</h3>
@@ -1125,8 +1136,8 @@
       </section>
 
       <!-- OAuth 第三方登录配置 -->
-      <OAuthConfigManager v-model="formData" class="lg:col-span-2" />
-    </div>
+      <OAuthConfigManager v-if="canManageSensitiveSettings" v-model="formData" class="lg:col-span-2" />
+    </fieldset>
   </div>
 </template>
 
@@ -1169,6 +1180,8 @@ import {
   resolveEsaCaptchaSceneId
 } from '~/utils/esaCaptcha'
 import { usePermissions } from '~/composables/usePermissions'
+import { PRIV_ORGANIZATION_LABEL } from '~/utils/admin-permissions'
+import { ORGANIZATION_LABEL_FIELDS, ORGANIZATION_LABEL_MAX_LENGTH, organizationLabels } from '~/utils/organization-labels'
 import { THEMES, applyAccentColor, normalizeHexColor } from '~/composables/useTheme'
 import { stripSuperAdminOnlySettingFields } from '~/utils/settingsPermissions'
 import { CUSTOM_CSS_MAX_LENGTH, trimCustomCss } from '~/utils/custom-css-policy'
@@ -1177,7 +1190,11 @@ import OAuthConfigManager from './OAuthConfigManager.vue'
 const { showToast: showNotification } = useToast()
 const { refreshSiteConfig, captchaEnabled, captchaProvider, esaCaptchaScenes } = useSiteConfig()
 const { siteConfig: locale, theme: themeLocale } = useLocale()
-const { isSuperAdmin } = usePermissions()
+const { can } = usePermissions()
+const canManageSensitiveSettings = computed(() => can('system-settings:secrets'))
+const canManageOrganizationLabels = computed(() => can(PRIV_ORGANIZATION_LABEL))
+const defaultOrganizationLabels = organizationLabels()
+const configLoaded = ref(false)
 const { localize: localizeServerError } = useServerErrors()
 const themeOptions = computed(() => THEMES.map((value) => ({ value, label: themeLocale.value?.[value] || value })))
 
@@ -1456,6 +1473,8 @@ watch([esaTestSceneId, esaTestReady], () => {
 
 const formData = ref({
   siteTitle: '',
+  organizationLabelZh: '',
+  organizationLabelEn: '',
   siteLogoUrl: '',
   schoolLogoHomeDarkUrl: '',
   schoolLogoHomeLightUrl: '',
@@ -1647,6 +1666,8 @@ const loadConfig = async () => {
     const schoolLogoHome = splitThemeLogoUrl(data.schoolLogoHomeUrl)
     formData.value = {
       siteTitle: data.siteTitle || '',
+      organizationLabelZh: data.organizationLabelZh || '',
+      organizationLabelEn: data.organizationLabelEn || '',
       siteLogoUrl: data.siteLogoUrl || '',
       schoolLogoHomeDarkUrl: schoolLogoHome.dark,
       schoolLogoHomeLightUrl: schoolLogoHome.light,
@@ -1741,6 +1762,7 @@ const loadConfig = async () => {
     }
 
     originalData.value = JSON.parse(JSON.stringify(formData.value))
+    configLoaded.value = true
   } catch (error) {
     console.error('Failed to load site config:', error)
     showNotification(locale.value?.loadFailed || '系统设置加载失败', 'error')
@@ -1751,8 +1773,9 @@ const loadConfig = async () => {
 
 // 保存配置
 const saveConfig = async () => {
+  if (!can('system-settings:write') || !configLoaded.value) return
   try {
-    if (isSuperAdmin.value) {
+    if (canManageSensitiveSettings.value) {
       if (!accentColorValid.value) {
         showNotification(locale.value?.accentColorInvalid || '请输入合法的 HEX 颜色', 'error')
         return
@@ -1804,7 +1827,7 @@ const saveConfig = async () => {
       globalMonthlySubmissionLimit: normalizeGlobalSubmissionLimit(
         formData.value.globalMonthlySubmissionLimit
       ),
-      ...(isSuperAdmin.value
+      ...(canManageSensitiveSettings.value
         ? {
             defaultTheme: formData.value.defaultTheme,
             enabledThemes: JSON.stringify(formData.value.enabledThemes),
@@ -1813,9 +1836,14 @@ const saveConfig = async () => {
         : {})
     }
     // 超管专属字段不提交，避免普通管理员保存整表单被接口拒绝
-    const requestPayload = isSuperAdmin.value
+    const requestPayload = canManageSensitiveSettings.value
       ? { ...configToSave }
       : stripSuperAdminOnlySettingFields(configToSave)
+    for (const field of ORGANIZATION_LABEL_FIELDS) {
+      if (!canManageOrganizationLabels.value || configToSave[field] === originalData.value?.[field]) {
+        Reflect.deleteProperty(requestPayload, field)
+      }
+    }
     delete requestPayload.schoolLogoHomeDarkUrl
     delete requestPayload.schoolLogoHomeLightUrl
     // 关闭开关时不提交该键：库里遗留的超限值不应让整表单被接口拒绝
@@ -1852,6 +1880,8 @@ const saveConfig = async () => {
     formData.value = {
       ...formData.value,
       siteTitle: configToSave.siteTitle,
+      organizationLabelZh: savedSettings?.organizationLabelZh ?? formData.value.organizationLabelZh,
+      organizationLabelEn: savedSettings?.organizationLabelEn ?? formData.value.organizationLabelEn,
       siteLogoUrl: configToSave.siteLogoUrl,
       ...(formData.value.customCssEnabled ? { customCss: customCssDraft } : {}),
       legalConsentUpdatedDate:

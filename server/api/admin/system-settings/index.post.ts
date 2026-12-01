@@ -1,6 +1,8 @@
+import { hasAdminPermission, PRIV_LOGS, PRIV_ORGANIZATION_LABEL } from '~~/app/utils/admin-permissions'
+import { ORGANIZATION_LABEL_FIELDS, parseOrganizationLabel } from '~/utils/organization-labels'
 import { db } from '~/drizzle/db'
-import { systemSettings } from '~/drizzle/schema'
-import { eq } from 'drizzle-orm'
+import { astrbotBindings, astrbotBindTickets, systemSettings } from '~/drizzle/schema'
+import { eq, isNotNull } from 'drizzle-orm'
 import { SMTP_PASSWORD_MASK, SECRET_FIELD_MASK, maskSystemSettingsSecrets } from './secretMask'
 import { findSuperAdminOnlySettingFields, stripSuperAdminOnlySettingFields } from '~/utils/settingsPermissions'
 import { isValidAstrbotWeeklyConfigInput, normalizeAstrbotWeeklyConfig } from '~~/server/utils/astrbot-weekly-config'
@@ -14,17 +16,23 @@ import {
   normalizeAggregateOAuthLoginTypes
 } from '~~/server/utils/oauth-providers'
 import { createApiError } from '~~/server/utils/apiError'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { CUSTOM_CSS_MAX_LENGTH, containsStyleCloser, trimCustomCss } from '~/utils/custom-css-policy'
 import {
   SERVER_ERROR_CODES,
   MUSIC_SOURCE_PLATFORMS,
   DEFAULT_THEMES,
   CAPTCHA_PROVIDERS,
-  ALIYUN_ESA_CAPTCHA_REGIONS
+  ALIYUN_ESA_CAPTCHA_REGIONS,
+  API_LOG_LEVELS,
+  LOG_RETENTION_MAX_DAYS,
+  MIN_API_LOG_RETENTION_DAYS,
+  MIN_AUDIT_LOG_RETENTION_DAYS
 } from '~~/server/config/constants'
 import { parseThemeArray, validateThemeConfig } from '~~/server/utils/theme-config'
 import { fetchGradeClassOptions } from '~~/server/utils/grade-class-options'
 import { normalizeAstrbotBaseUrl } from '~~/server/utils/astrbot-notification'
+import { isAstrbotBindingConfigChange } from '~~/server/utils/astrbot-bind-ticket'
 import {
   ASTRBOT_GROUP_EVENT_KEYS,
   normalizeAstrbotGroupEvents,
@@ -33,6 +41,7 @@ import {
 } from '~~/server/utils/astrbot-group'
 import { ASTRBOT_PLATFORMS } from '~~/server/utils/astrbot-platforms'
 import { ESA_CAPTCHA_ENDPOINTS, parseEsaCaptchaScenes } from '~/utils/esaCaptcha'
+import { invalidScopeFields, isAdminSettingsScope, pickScopeSettings } from '~~/server/utils/admin-settings-scope'
 
 /**
  * 解析数据库中存储的平台数组（历史脏数据/异常写入时回退默认值）
@@ -176,51 +185,52 @@ const validatePlatformArray = (fieldName: string, value: unknown, requireUnique 
 }
 
 export default defineEventHandler(async (event) => {
-  // 检查用户认证和权限
   const user = event.context.user
-
-  if (!user) {
-    throw createError({
-      statusCode: 401,
-      message: '未授权访问'
-    })
-  }
-
-  if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createError({
-      statusCode: 403,
-      message: '只有管理员才能更新系统设置'
-    })
-  }
 
   try {
     const body = await readBody(event)
+    const scope = event.context.adminSettingsScope
+    if (isAdminSettingsScope(scope) && (invalidScopeFields(scope, body).length || !Object.keys(body).length)) {
+      throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '提交了该模块以外的配置字段')
+    }
+    if (body && Object.prototype.hasOwnProperty.call(body, 'rolePermissionTemplates')) {
+      throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '角色权限模板须通过权限矩阵修改')
+    }
 
-    // 用户数据、凭据与出站目标类配置仅超级管理员可修改
-    if (user.role !== 'SUPER_ADMIN') {
+    // 通用配置接口的敏感字段须持有独立权限；模块接口已限定字段范围。
+    if (!isAdminSettingsScope(scope) && !hasAdminPermission(user, 'system-settings:secrets')) {
       const rejectedFields = findSuperAdminOnlySettingFields(body)
       if (rejectedFields.length > 0) {
-        console.warn('[SystemSettings] 普通管理员提交超管专属配置已拒绝:', rejectedFields.join(', '))
-        throw createError({
-          statusCode: 403,
-          message: '只有超级管理员可以修改用户数据与凭据相关的配置'
-        })
+        console.warn('[SystemSettings] 提交未授权敏感配置已拒绝:', rejectedFields.join(', '))
+        throw createApiError(403, SERVER_ERROR_CODES.COMMON_INSUFFICIENT_PERMISSION, '没有修改敏感配置的权限')
       }
     }
 
     // 验证请求体
-    const updateData: any = {}
+    let updateData: any = {}
+    for (const field of ORGANIZATION_LABEL_FIELDS) {
+      if (!body || !Object.hasOwn(body, field)) continue
+      if (!hasAdminPermission(user, PRIV_ORGANIZATION_LABEL)) {
+        throw createApiError(403, SERVER_ERROR_CODES.COMMON_INSUFFICIENT_PERMISSION, '仅超级管理员可修改组织显示名称')
+      }
+      const label = parseOrganizationLabel(body[field])
+      if (label === null) throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '组织显示名称无效')
+      updateData[field] = label
+    }
 
     // 获取当前设置，用于验证依赖配置的完整性
     const settingsResult = await db.select().from(systemSettings).limit(1)
     let settings = settingsResult[0]
 
-    if (
-      body.defaultTheme !== undefined ||
-      body.enabledThemes !== undefined ||
-      body.accentColor !== undefined
-    ) {
-      // 普通管理员提交主题字段已由上方守卫拦截，此处仅处理超级管理员请求
+    // 日志配置变更前原值：这三个字段非凭据，可在审计里记录前后值以便取证
+    const previousLogSettings = {
+      apiLogLevel: settings?.apiLogLevel,
+      apiLogRetentionDays: settings?.apiLogRetentionDays,
+      auditLogRetentionDays: settings?.auditLogRetentionDays
+    }
+
+    if (body.defaultTheme !== undefined || body.enabledThemes !== undefined) {
+      // 敏感配置提交已由上方 system-settings:secrets 守卫拦截
       const enabledThemes = body.enabledThemes !== undefined
         ? validateThemeConfig(body.defaultTheme ?? settings?.defaultTheme ?? 'System', body.enabledThemes)
         : parseThemeArray(settings?.enabledThemes, DEFAULT_THEMES)
@@ -230,7 +240,7 @@ export default defineEventHandler(async (event) => {
       updateData.enabledThemes = JSON.stringify(enabledThemes)
     }
 
-    if (body.accentColor !== undefined && user.role === 'SUPER_ADMIN') {
+    if (body.accentColor !== undefined) {
       const accent = typeof body.accentColor === 'string' ? body.accentColor.trim() : body.accentColor
       if (accent === null || accent === '') {
         updateData.accentColor = null
@@ -1475,6 +1485,49 @@ export default defineEventHandler(async (event) => {
       updateData.enableSubmissionRestriction = true
     }
 
+    // 日志管理：记录级别与保留天数（0 = 永久保留）
+    // 未走 logging 模块接口时同样要求私有码，避免用通用配置权限绕过
+    if (!isAdminSettingsScope(scope)) {
+      const logFields = ['apiLogLevel', 'apiLogRetentionDays', 'auditLogRetentionDays']
+      if (logFields.some((field) => body[field] !== undefined) && !hasAdminPermission(user, PRIV_LOGS)) {
+        throw createApiError(403, SERVER_ERROR_CODES.COMMON_INSUFFICIENT_PERMISSION, '没有修改日志配置的权限')
+      }
+    }
+    if (body.apiLogLevel !== undefined) {
+      if (!(API_LOG_LEVELS as readonly unknown[]).includes(body.apiLogLevel)) {
+        throw createApiError(
+          400,
+          SERVER_ERROR_CODES.SETTINGS_LOG_LEVEL_INVALID,
+          `apiLogLevel 必须是 ${API_LOG_LEVELS.join('、')}`
+        )
+      }
+      updateData.apiLogLevel = body.apiLogLevel
+    }
+    // 保留天数：0 = 永久保留，否则不得低于该类型的下限，防止压到极小后清掉近期日志
+    const retentionMins = {
+      apiLogRetentionDays: MIN_API_LOG_RETENTION_DAYS,
+      auditLogRetentionDays: MIN_AUDIT_LOG_RETENTION_DAYS
+    } as const
+    for (const field of ['apiLogRetentionDays', 'auditLogRetentionDays'] as const) {
+      if (body[field] === undefined) continue
+      const days = body[field]
+      const minDays = retentionMins[field]
+      const valid = Number.isInteger(days) && (days === 0 || (days >= minDays && days <= LOG_RETENTION_MAX_DAYS))
+      if (!valid) {
+        throw createApiError(
+          400,
+          SERVER_ERROR_CODES.SETTINGS_LOG_RETENTION_INVALID,
+          `${field} 必须是 0 或 ${minDays}-${LOG_RETENTION_MAX_DAYS} 的整数`,
+          { params: [minDays, LOG_RETENTION_MAX_DAYS] }
+        )
+      }
+      updateData[field] = days
+    }
+
+    if (isAdminSettingsScope(scope)) {
+      updateData = pickScopeSettings(scope, updateData)
+    }
+
     if (!settings) {
       const newSettingsResult = await db
         .insert(systemSettings)
@@ -1490,12 +1543,24 @@ export default defineEventHandler(async (event) => {
       settings = newSettingsResult[0]
     } else {
       // 如果存在，更新设置
-      const updatedSettingsResult = await db
-        .update(systemSettings)
-        .set(updateData)
-        .where(eq(systemSettings.id, settings.id))
-        .returning()
-      settings = updatedSettingsResult[0]
+      const id = settings.id
+      if (['astrbotToken', 'astrbotEnabled', 'astrbotPlatforms'].some((field) => Object.hasOwn(updateData, field))) {
+        settings = await db.transaction(async (tx) => {
+          const [before] = await tx.select().from(systemSettings).where(eq(systemSettings.id, id)).for('update')
+          const [after] = await tx.update(systemSettings).set(updateData).where(eq(systemSettings.id, id)).returning()
+          if (before && after && isAstrbotBindingConfigChange(before, after)) {
+            await tx.delete(astrbotBindTickets)
+            await tx.update(astrbotBindings).set({ passwordResetGrantId: null })
+              .where(isNotNull(astrbotBindings.passwordResetGrantId))
+          }
+          return after
+        })
+      } else {
+        ;[settings] = await db.update(systemSettings).set(updateData).where(eq(systemSettings.id, id)).returning()
+      }
+    }
+    if (!settings) {
+      throw createApiError(409, SERVER_ERROR_CODES.COMMON_TARGET_NOT_FOUND, '系统配置已变更，请刷新后重试')
     }
 
     if (updateData.telemetryEnabled !== undefined) {
@@ -1507,17 +1572,40 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    try {
-      const { SmtpService } = await import('~~/server/services/smtpService')
-      // 强制刷新：早退检查会导致修改授权码后单例仍持有旧凭据
-      await SmtpService.getInstance().initializeSmtpConfig(true)
-      console.log('[SMTP] SMTP配置已重新加载（更新系统设置）')
-    } catch (smtpError) {
-      console.warn('[SMTP] SMTP配置重载失败:', smtpError)
+    if (Object.keys(updateData).some((field) => field.startsWith('smtp'))) {
+      try {
+        const { SmtpService } = await import('~~/server/services/smtpService')
+        await SmtpService.getInstance().initializeSmtpConfig(true)
+        console.log('[SMTP] SMTP配置已重新加载（更新系统设置）')
+      } catch (smtpError) {
+        console.warn('[SMTP] SMTP配置重载失败:', smtpError)
+      }
     }
 
-    const masked = maskSystemSettingsSecrets(settings)
-    return user.role === 'SUPER_ADMIN' ? masked : stripSuperAdminOnlySettingFields(masked)
+    const { rolePermissionTemplates: _rolePermissionTemplates, ...masked } = maskSystemSettingsSecrets(settings)
+    const logSettingFields = ['apiLogLevel', 'apiLogRetentionDays', 'auditLogRetentionDays'] as const
+    const logSettingsChanged = logSettingFields.filter((field) => field in updateData)
+    await recordAdminAudit(event, 'settings.update', {
+      targetType: 'settings',
+      targetId: settings.id,
+      summary: {
+        scope: isAdminSettingsScope(scope) ? scope : 'general',
+        fields: Object.keys(updateData),
+        // 仅日志配置记录前后值：用于证明保留期是否被人为压低
+        ...(logSettingsChanged.length
+          ? {
+              changes: Object.fromEntries(
+                logSettingsChanged.map((field) => [field, {
+                  from: previousLogSettings[field],
+                  to: updateData[field]
+                }])
+              )
+            }
+          : {})
+      }
+    })
+    if (isAdminSettingsScope(scope)) return pickScopeSettings(scope, masked)
+    return hasAdminPermission(user, 'system-settings:secrets') ? masked : stripSuperAdminOnlySettingFields(masked)
   } catch (error) {
     console.error('更新系统设置失败:', error)
 

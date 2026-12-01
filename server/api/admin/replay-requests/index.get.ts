@@ -4,12 +4,6 @@ import { formatDateTime } from '~/utils/timeUtils'
 import { buildNameToUsersMap, formatDisambiguatedNameFromMap } from '~~/server/utils/userDisplayName'
 
 export default defineEventHandler(async (event) => {
-  // 1. 检查权限
-  const user = event.context.user
-  if (!user || !['SONG_ADMIN', 'ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createError({ statusCode: 403, message: '权限不足' })
-  }
-
   // 获取查询参数
   const query = getQuery(event)
   const status = (query.status as string) || 'PENDING' // PENDING, FULFILLED, REJECTED, ALL

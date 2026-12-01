@@ -89,7 +89,6 @@
             <Icon v-else name="heart" :size="16" :class="[song.voted ? 'fill-current' : '']" />
             {{ song.voted ? locale.liked : locale.likeNow }}
           </button>
-        </div>
       </div>
     </template>
   </AppModal>

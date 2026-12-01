@@ -16,7 +16,7 @@
               v-if="loading"
               class="flex flex-col items-center justify-center py-20 text-text-tertiary"
             >
-              <Icon name="refresh" :size="48" class="animate-spin mb-4 text-primary" />
+              <AppSpinner :size="48" class="mb-4" />
               <p class="font-bold uppercase tracking-wider text-xs">{{ locale.loadingPrograms }}</p>
             </div>
 
@@ -191,12 +191,13 @@ import { useSongs } from '~/composables/useSongs'
 import { useAuth } from '~/composables/useAuth'
 import { useSemesters } from '~/composables/useSemesters'
 import { useLocale } from '~/utils/locale'
-const { songs: songsLocale } = useLocale()
-const locale = computed(() => songsLocale.value?.mediaModals || {})
 import { getCoverThumbUrl } from '~/utils/url'
 import AppModal from '~/components/UI/Common/AppModal.vue'
 import Icon from '~/components/UI/Icon.vue'
+import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import { normalizeForMatch as normalizeString } from '~/utils/song-name-normalize'
+const { songs: songsLocale } = useLocale()
+const locale = computed(() => songsLocale.value?.mediaModals || {})
 
 const props = defineProps({
   show: Boolean,
