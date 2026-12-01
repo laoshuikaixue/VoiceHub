@@ -4,7 +4,7 @@ import { schedules, songs, votes, requestTimes } from '~/drizzle/schema'
 import { eq, sql } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
-import { deleteStoredSongObject } from '~~/server/utils/storage/objects'
+import { deleteSongStorageObjectIfUnreferenced } from '~~/server/utils/storage/objects'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -82,7 +82,7 @@ export default defineEventHandler(async (event) => {
     // 删除歌曲后清理存储对象（best-effort，失败不影响删除结果）
     if (deletedStorageKey) {
       const storageConfig = await loadSongStorageConfig()
-      if (storageConfig) await deleteStoredSongObject(storageConfig, deletedStorageKey)
+      if (storageConfig) await deleteSongStorageObjectIfUnreferenced(storageConfig, deletedStorageKey)
     }
 
     await recordAdminAudit(event, 'song.delete', {

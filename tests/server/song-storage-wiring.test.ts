@@ -59,8 +59,9 @@ test('写接口保存 storageKey，删除歌曲时清理存储对象', () => {
   assert.match(add, /storageKey: nextStorageKey \|\| null/)
   assert.match(update, /isValidStorageKey/)
   assert.match(update, /updateData\.storageKey = nextStorageKey \|\| null/)
-  assert.match(importSource, /storageKey: song\.storageKey \|\| null/)
-  assert.match(remove, /deleteStoredSongObject/)
+  // 外部导入不信任 storageKey（对象不受本部署控制），统一置空
+  assert.match(importSource, /storageKey: null/)
+  assert.match(remove, /deleteSongStorageObjectIfUnreferenced/)
 })
 
 test('系统设置保存时校验存储配置，密钥只返回掩码', () => {
@@ -92,8 +93,8 @@ test('迁移文件与存储端点接线存在', () => {
   assert.match(migration, /storageKey/)
   assert.match(migration, /songStoragePresignPutExpiresSeconds/)
   const presign = read('../../server/api/admin/storage/presign.post.ts')
-  assert.match(presign, /presignStorageUrl/)
-  assert.match(presign, /SONG_STORAGE_TYPE_NOT_ALLOWED/)
+  assert.match(presign, /buildPresignUploadPayload/)
+  assert.match(presign, /StorageConfigError/)
   const testEndpoint = read('../../server/api/admin/storage/test.post.ts')
   assert.match(testEndpoint, /runStorageSelfCheck/)
   assert.match(testEndpoint, /assertSafeOutboundUrl/)

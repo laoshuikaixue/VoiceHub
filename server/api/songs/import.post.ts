@@ -160,8 +160,9 @@ export default defineEventHandler(async (event) => {
       semester: currentSemesterName,
       preferredPlayTimeId: null, // 重置偏好时间
       cover: song.cover,
-      playUrl: song.storageKey ? null : song.playUrl,
-      storageKey: song.storageKey || null,
+      // 导入来源是外部歌曲清单，storageKey 指向的对象不受本部署控制，统一丢弃
+      playUrl: song.playUrl,
+      storageKey: null,
       musicPlatform: song.musicPlatform,
       musicId: song.musicId,
       musicSourceData: song.musicSourceData,

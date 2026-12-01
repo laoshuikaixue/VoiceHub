@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { SERVER_ERROR_CODES } from '../../config/constants.ts'
 import { presignStorageUrl } from './s3-presign.ts'
-import { resolveStorageTarget } from './provider.ts'
+import { StorageConfigError, resolveStorageTarget } from './provider.ts'
 import type { StorageConfig } from './types.ts'
 
 // 歌曲存储配置默认值与取值范围（与 SystemSettings 默认值保持一致）
@@ -19,6 +20,16 @@ export const SONG_STORAGE_KEY_MAX_LENGTH = 512
 
 const STORAGE_KEY_PATTERN = /^[A-Za-z0-9._\-/]+$/
 const EXTENSION_PATTERN = /^[a-z0-9]{1,10}$/
+
+// 上传内容类型由扩展名决定，禁止客户端自选可执行类型
+const AUDIO_MIME_BY_EXTENSION: Record<string, string> = {
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg'
+}
 
 export interface SongStorageSettingsLike {
   songStorageEnabled?: boolean | null
@@ -96,6 +107,101 @@ export function isValidStorageKey(value: unknown): boolean {
   return segments.every((segment) => segment !== '' && segment !== '.' && segment !== '..')
 }
 
+// 对象 key 必须落在当前配置的路径前缀下，避免用 storageKey 指向桶内其它对象
+export function isStorageKeyInPrefix(config: StorageConfig, key: unknown): boolean {
+  const storageKey = trimText(key)
+  if (!isValidStorageKey(storageKey)) return false
+  const prefix = normalizeStoragePathPrefix(config.pathPrefix)
+  return storageKey.startsWith(`${prefix}/`)
+}
+
+export function assertStorageKeyInPrefix(config: StorageConfig, key: unknown): string {
+  const storageKey = trimText(key)
+  if (!isStorageKeyInPrefix(config, storageKey)) {
+    throw new StorageConfigError(SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '存储对象 key 不属于当前存储路径前缀')
+  }
+  return storageKey
+}
+
+// 备份恢复等外部来源的 key 只做格式校验，前缀在播放/删除时按当前配置兜底
+export function sanitizeRestoredStorageKey(value: unknown): string | null {
+  return isValidStorageKey(value) ? trimText(value) : null
+}
+
+export function getStorageAudioContentType(extension: string | null | undefined): string | null {
+  const normalized = normalizeStorageExtension(extension)
+  return normalized ? AUDIO_MIME_BY_EXTENSION[normalized] || null : null
+}
+
+export interface PresignUploadInput {
+  fileName: string
+  fileSize: number
+  now: Date
+}
+
+export interface PresignUploadPayload {
+  url: string
+  method: 'PUT'
+  headers: Record<string, string>
+  key: string
+  expiresIn: number
+  contentType: string
+}
+
+/** 预签名上传载荷：扩展名白名单与大小上限在服务端判定，内容类型由扩展名固定 */
+export function buildPresignUploadPayload(
+  runtime: SongStorageRuntimeConfig,
+  input: PresignUploadInput
+): PresignUploadPayload {
+  const fileName = trimText(input.fileName)
+  if (!fileName) {
+    throw new StorageConfigError(SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '缺少文件名')
+  }
+
+  const extension = normalizeStorageExtension(fileName.split('.').pop())
+  if (!isAllowedStorageExtension(extension, runtime.allowedExtensions)) {
+    throw new StorageConfigError(
+      SERVER_ERROR_CODES.SONG_STORAGE_TYPE_NOT_ALLOWED,
+      `不支持的文件类型：${extension || '未知'}`
+    )
+  }
+
+  const contentType = getStorageAudioContentType(extension)
+  if (!contentType) {
+    throw new StorageConfigError(SERVER_ERROR_CODES.SONG_STORAGE_TYPE_NOT_ALLOWED, '不支持的文件类型')
+  }
+
+  const fileSize = Number(input.fileSize)
+  if (!Number.isFinite(fileSize) || fileSize <= 0) {
+    throw new StorageConfigError(SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '文件大小无效')
+  }
+  if (fileSize > runtime.maxFileSizeMb * 1024 * 1024) {
+    throw new StorageConfigError(
+      SERVER_ERROR_CODES.SONG_STORAGE_FILE_TOO_LARGE,
+      `文件超过大小上限 ${runtime.maxFileSizeMb}MB`
+    )
+  }
+
+  const key = buildSongStorageKey({ config: runtime.config, extension: extension as string, now: input.now })
+  const presigned = presignStorageUrl({
+    method: 'PUT',
+    config: runtime.config,
+    key,
+    expiresIn: runtime.presignPutExpiresSeconds,
+    contentType: runtime.signedContentType ? contentType : null,
+    now: input.now
+  })
+
+  return {
+    url: presigned.url,
+    method: 'PUT',
+    headers: presigned.headers,
+    key,
+    expiresIn: presigned.expiresIn,
+    contentType
+  }
+}
+
 export function buildSongStorageKey(options: {
   config: StorageConfig
   extension: string
@@ -133,6 +239,8 @@ export function resolveSongPlayUrl(
 
   const storageKey = trimText(song?.storageKey)
   if (!storageKey || !config) return null
+  // 防御纵深：库内 key 可能来自备份恢复等外部输入，非法 key 一律不签名
+  if (!isValidStorageKey(storageKey)) return null
 
   try {
     if (config.accessMode === 'public') return buildSongPublicUrl(config, storageKey)

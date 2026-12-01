@@ -27,6 +27,8 @@ export interface StorageSelfCheckOptions {
   origin?: string | null
   signedContentType?: boolean
   id?: string
+  // 自检对象独立前缀，避免写入歌曲目录
+  keyPrefix?: string
 }
 
 export const SELF_CHECK_CONTENT = 'voicehub-storage-self-check'
@@ -75,7 +77,8 @@ export async function runStorageSelfCheck(
   const fetcher = options.fetcher || defaultFetcher
   const signedContentType = options.signedContentType !== false
   const target = resolveStorageTarget(config)
-  const key = buildSongStorageKey({ config, extension: 'txt', now: options.now, id: options.id })
+  const keyConfig = options.keyPrefix ? { ...config, pathPrefix: options.keyPrefix } : config
+  const key = buildSongStorageKey({ config: keyConfig, extension: 'txt', now: options.now, id: options.id })
 
   // 1. 上传：预签名 PUT，服务端直传
   const put = presignStorageUrl({

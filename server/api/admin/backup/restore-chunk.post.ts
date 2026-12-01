@@ -43,6 +43,7 @@ import { getServerDate } from '~~/server/utils/serverTime'
 import { restoreCardCodeAssignmentRecord, syncRestoredCardCodeAssignment } from '~~/server/utils/card-code-backup'
 import { syncAllSequences } from '~~/server/utils/sequence-sync'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { sanitizeRestoredStorageKey } from '~~/server/utils/storage/song-storage'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -598,6 +599,10 @@ export default defineEventHandler(async (event) => {
                 songData[field] = record[field]
               }
             })
+            // 备份是外部产物：storageKey 仅接受合法对象 key
+            if (songData.storageKey !== undefined) {
+              songData.storageKey = sanitizeRestoredStorageKey(songData.storageKey)
+            }
 
             if (record.playedAt) songData.playedAt = new Date(record.playedAt)
             else songData.playedAt = null

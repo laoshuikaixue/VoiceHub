@@ -4,23 +4,13 @@ import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { getServerDate } from '~~/server/utils/serverTime'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { loadSongStorageRuntimeConfig } from '~~/server/utils/storage/settings'
-import { validateStorageConfig } from '~~/server/utils/storage/provider'
-import { buildSongPublicUrl, buildSongStorageKey, isAllowedStorageExtension } from '~~/server/utils/storage/song-storage'
-import { presignStorageUrl } from '~~/server/utils/storage/s3-presign'
+import { StorageConfigError, validateStorageConfig } from '~~/server/utils/storage/provider'
+import { buildPresignUploadPayload, buildSongPublicUrl } from '~~/server/utils/storage/song-storage'
 
 // 浏览器直传预签名：服务端只签发上传地址，文件不经过函数
+// 扩展名白名单、大小上限与 Content-Type 均由服务端判定（Content-Type 由扩展名固定）
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
-  const fileName = String(body?.fileName || '').trim()
-  const fileSize = Number(body?.fileSize)
-  const contentType = String(body?.contentType || '').trim() || 'application/octet-stream'
-
-  if (!fileName) {
-    throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '缺少文件名')
-  }
-  if (!Number.isFinite(fileSize) || fileSize <= 0) {
-    throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '文件大小无效')
-  }
 
   const runtime = await loadSongStorageRuntimeConfig()
   if (!runtime) {
@@ -31,49 +21,34 @@ export default defineEventHandler(async (event) => {
     throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, configErrors[0])
   }
 
-  const extension = fileName.split('.').pop() || ''
-  if (!isAllowedStorageExtension(extension, runtime.allowedExtensions)) {
-    throw createApiError(
-      400,
-      SERVER_ERROR_CODES.SONG_STORAGE_TYPE_NOT_ALLOWED,
-      `不支持的文件类型：${extension || '未知'}`,
-      { params: [runtime.allowedExtensions.join('/')] }
-    )
+  let payload
+  try {
+    payload = buildPresignUploadPayload(runtime, {
+      fileName: body?.fileName,
+      fileSize: body?.fileSize,
+      now: getServerDate()
+    })
+  } catch (error) {
+    if (error instanceof StorageConfigError) {
+      throw createApiError(400, error.code, error.message)
+    }
+    throw error
   }
-
-  const maxBytes = runtime.maxFileSizeMb * 1024 * 1024
-  if (fileSize > maxBytes) {
-    throw createApiError(
-      400,
-      SERVER_ERROR_CODES.SONG_STORAGE_FILE_TOO_LARGE,
-      `文件超过大小上限 ${runtime.maxFileSizeMb}MB`,
-      { params: [runtime.maxFileSizeMb] }
-    )
-  }
-
-  const now = getServerDate()
-  const key = buildSongStorageKey({ config: runtime.config, extension, now })
-  const presigned = presignStorageUrl({
-    method: 'PUT',
-    config: runtime.config,
-    key,
-    expiresIn: runtime.presignPutExpiresSeconds,
-    contentType: runtime.signedContentType ? contentType : null,
-    now
-  })
 
   await recordAdminAudit(event, 'storage.presign', {
     targetType: 'storage',
-    summary: { key, fileName, fileSize }
+    summary: { key: payload.key, fileName: String(body?.fileName || ''), fileSize: Number(body?.fileSize) || 0 }
   })
 
   return {
     success: true,
-    uploadUrl: presigned.url,
-    method: presigned.method,
-    headers: presigned.headers,
-    key,
-    expiresIn: presigned.expiresIn,
-    publicUrl: buildSongPublicUrl(runtime.config, key)
+    uploadUrl: payload.url,
+    method: payload.method,
+    headers: payload.headers,
+    key: payload.key,
+    expiresIn: payload.expiresIn,
+    contentType: payload.contentType,
+    // 仅公有模式返回可直接访问的对象地址；私有模式由读接口按需签名
+    publicUrl: runtime.config.accessMode === 'public' ? buildSongPublicUrl(runtime.config, payload.key) : null
   }
 })

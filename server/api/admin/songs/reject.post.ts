@@ -4,6 +4,8 @@ import { schedules, songBlacklists, songs, votes, requestTimes } from '~/drizzle
 import { eq, sql } from 'drizzle-orm'
 import { createSongRejectedNotification } from '../../../services/notificationService'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
+import { deleteSongStorageObjectIfUnreferenced } from '~~/server/utils/storage/objects'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -130,6 +132,12 @@ export default defineEventHandler(async (event) => {
         addedToBlacklist: body.addToBlacklist
       }
     })
+
+    // 删除歌曲后清理存储对象（best-effort，先检查是否仍被其它歌曲引用）
+    if (result.deletedSong?.storageKey) {
+      const storageConfig = await loadSongStorageConfig()
+      if (storageConfig) await deleteSongStorageObjectIfUnreferenced(storageConfig, result.deletedSong.storageKey)
+    }
 
     return {
       success: true,

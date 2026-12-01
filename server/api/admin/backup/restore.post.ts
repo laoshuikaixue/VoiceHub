@@ -2,6 +2,7 @@ import { normalizeSubmittedTemplates } from '~~/server/utils/permission-admin'
 import { hasAdminPermission, normalizePermissionTokens, PRIV_ORGANIZATION_LABEL } from '~~/app/utils/admin-permissions'
 import { ORGANIZATION_LABEL_FIELDS, parseOrganizationLabel } from '~/utils/organization-labels'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { sanitizeRestoredStorageKey } from '~~/server/utils/storage/song-storage'
 import { defineEventHandler, readBody, readMultipartFormData } from 'h3'
 import { db } from '~/drizzle/db'
 import { pluginClearOrder, restorePluginRecord } from '~~/server/utils/music-source-plugins/backup'
@@ -925,6 +926,10 @@ export default defineEventHandler(async (event) => {
                             songData[field] = record[field]
                           }
                         })
+                        // 备份是外部产物：storageKey 仅接受合法对象 key，防路径穿越与任意签名
+                        if (songData.storageKey !== undefined) {
+                          songData.storageKey = sanitizeRestoredStorageKey(songData.storageKey)
+                        }
 
                         // 布尔字段，提供默认值
                         songData.played = record.hasOwnProperty('played') ? record.played : false

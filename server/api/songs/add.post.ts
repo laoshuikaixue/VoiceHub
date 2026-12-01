@@ -3,7 +3,9 @@ import { songs, users } from '~/drizzle/schema'
 import { and, eq, or } from 'drizzle-orm'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
-import { isValidStorageKey } from '~~/server/utils/storage/song-storage'
+import { assertStorageKeyInPrefix, isValidStorageKey } from '~~/server/utils/storage/song-storage'
+import { loadSongStorageRuntimeConfig } from '~~/server/utils/storage/settings'
+import { StorageConfigError } from '~~/server/utils/storage/provider'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -52,8 +54,19 @@ export default defineEventHandler(async (event) => {
 
     // 存储对象 key：合法时作为播放来源，此时不再保存直链
     const nextStorageKey = typeof storageKey === 'string' ? storageKey.trim() : ''
-    if (nextStorageKey && !isValidStorageKey(nextStorageKey)) {
-      throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '存储对象 key 格式无效')
+    if (nextStorageKey) {
+      if (!isValidStorageKey(nextStorageKey)) {
+        throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '存储对象 key 格式无效')
+      }
+      const storageRuntime = await loadSongStorageRuntimeConfig()
+      if (!storageRuntime) {
+        throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, '歌曲存储未启用或未配置')
+      }
+      assertStorageKeyInPrefix(storageRuntime.config, nextStorageKey)
+      const duplicated = await db.select({ id: songs.id }).from(songs).where(eq(songs.storageKey, nextStorageKey)).limit(1)
+      if (duplicated.length > 0) {
+        throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '该存储对象已被其它歌曲使用')
+      }
     }
 
     // 查找投稿人用户
@@ -146,6 +159,10 @@ export default defineEventHandler(async (event) => {
     }
   } catch (error) {
     console.error('Add song error:', error)
+
+    if (error instanceof StorageConfigError) {
+      throw createApiError(400, error.code, error.message)
+    }
 
     if (error.statusCode) {
       throw error

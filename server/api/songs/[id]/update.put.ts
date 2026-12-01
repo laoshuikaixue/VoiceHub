@@ -6,16 +6,17 @@ import {
   collaborationLogs,
   songReplayRequests
 } from '~/drizzle/schema'
-import { eq, or, and } from 'drizzle-orm'
+import { and, eq, ne, or } from 'drizzle-orm'
 import { createSubmissionNoteClearedNotification } from '~~/server/services/notificationService'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES, SUBMISSION_NOTE_STATUS } from '~~/server/config/constants'
 import { getServerDate } from '~~/server/utils/serverTime'
 import { validatePlayDateString } from '~~/server/utils/play-slot'
 import { getClientIP } from '~~/server/utils/ip-utils'
-import { isValidStorageKey } from '~~/server/utils/storage/song-storage'
-import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
-import { deleteStoredSongObject } from '~~/server/utils/storage/objects'
+import { assertStorageKeyInPrefix, isValidStorageKey } from '~~/server/utils/storage/song-storage'
+import { loadSongStorageConfig, loadSongStorageRuntimeConfig } from '~~/server/utils/storage/settings'
+import { StorageConfigError } from '~~/server/utils/storage/provider'
+import { deleteSongStorageObjectIfUnreferenced } from '~~/server/utils/storage/objects'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -104,11 +105,26 @@ export default defineEventHandler(async (event) => {
     if (body.selectionToken) updateData.musicSourceData = (await import('~~/server/utils/music-source-plugins/resolver')).readSelection(body.selectionToken, user.id, body.musicPlatform, body.musicId)
     if (body.cover !== undefined) updateData.cover = body.cover || null
     if (body.playUrl !== undefined) updateData.playUrl = body.playUrl || null
-    // 存储对象优先于直链：写入 key 时清空 playUrl，读接口按存储配置动态换链
+    // 存储歌曲不保留直链：写入 key 时清空 playUrl，读接口按存储配置动态换链（历史直链歌曲仍优先直链）
     if (body.storageKey !== undefined) {
       const nextStorageKey = typeof body.storageKey === 'string' ? body.storageKey.trim() : ''
-      if (nextStorageKey && !isValidStorageKey(nextStorageKey)) {
-        throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '存储对象 key 格式无效')
+      if (nextStorageKey) {
+        if (!isValidStorageKey(nextStorageKey)) {
+          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '存储对象 key 格式无效')
+        }
+        const storageRuntime = await loadSongStorageRuntimeConfig()
+        if (!storageRuntime) {
+          throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, '歌曲存储未启用或未配置')
+        }
+        assertStorageKeyInPrefix(storageRuntime.config, nextStorageKey)
+        const duplicated = await db
+          .select({ id: songs.id })
+          .from(songs)
+          .where(and(eq(songs.storageKey, nextStorageKey), ne(songs.id, songId)))
+          .limit(1)
+        if (duplicated.length > 0) {
+          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '该存储对象已被其它歌曲使用')
+        }
       }
       updateData.storageKey = nextStorageKey || null
       if (nextStorageKey) updateData.playUrl = null
@@ -261,7 +277,7 @@ export default defineEventHandler(async (event) => {
       updateData.storageKey !== existingSong.storageKey
     ) {
       const storageConfig = await loadSongStorageConfig()
-      if (storageConfig) await deleteStoredSongObject(storageConfig, existingSong.storageKey)
+      if (storageConfig) await deleteSongStorageObjectIfUnreferenced(storageConfig, existingSong.storageKey)
     }
 
     // 处理联合投稿人
@@ -388,6 +404,10 @@ export default defineEventHandler(async (event) => {
     }
   } catch (error) {
     console.error('Update song error:', error)
+
+    if (error instanceof StorageConfigError) {
+      throw createApiError(400, error.code, error.message)
+    }
 
     // 业务错误（带 statusCode）直接透传
     if (error?.statusCode) {
