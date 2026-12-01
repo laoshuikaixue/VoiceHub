@@ -61,14 +61,15 @@ test('全链路自检：上传、读取、删除、公网直连与 CORS 预检�
   const { calls, fetcher } = createFetcher(okHandler)
   const result = await runStorageSelfCheck(config(), { now, fetcher, origin: ORIGIN })
   assert.equal(result.ok, true)
-  assert.deepEqual(result.steps.map((step) => step.id), ['upload', 'read', 'delete', 'public', 'cors'])
+  // 公网可达检查必须在删除前执行，否则对象已被清理必然 404
+  assert.deepEqual(result.steps.map((step) => step.id), ['upload', 'read', 'public', 'delete', 'cors'])
   assert.ok(result.steps.every((step) => step.ok))
 
   const methods = calls.map((call) => call.method)
-  assert.deepEqual(methods, ['PUT', 'GET', 'DELETE', 'GET', 'OPTIONS'])
+  assert.deepEqual(methods, ['PUT', 'GET', 'GET', 'DELETE', 'OPTIONS'])
   assert.ok(calls[0].url.includes('X-Amz-Signature='))
   assert.equal(calls[0].headers?.['Content-Type'], 'text/plain; charset=utf-8')
-  assert.ok(calls[3].url.startsWith('https://cdn.example.com/music/'))
+  assert.ok(calls[2].url.startsWith('https://cdn.example.com/music/'))
   assert.equal(calls[4].headers?.Origin, ORIGIN)
   assert.equal(calls[4].headers?.['Access-Control-Request-Method'], 'PUT')
 })

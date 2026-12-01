@@ -162,31 +162,7 @@ export async function runStorageSelfCheck(
     steps.push({ id: 'read', ok: true, message: '可读回测试对象且内容一致' })
   }
 
-  // 3. 删除：预签名 DELETE，404 视为已删除
-  const del = presignStorageUrl({ method: 'DELETE', config, key, expiresIn: 300, now: options.now })
-  const deleteResult = await runStep(() => fetcher(del.url, { method: 'DELETE' }))
-  if (!deleteResult.ok) {
-    const detail = failureDetail(deleteResult.error)
-    steps.push({
-      id: 'delete',
-      ok: false,
-      code: 'networkFailure',
-      params: [detail],
-      message: `删除测试对象失败：无法连接存储端点（${detail}）`
-    })
-  } else if (!deleteResult.value.ok && deleteResult.value.status !== 404) {
-    steps.push({
-      id: 'delete',
-      ok: false,
-      code: 'httpFailure',
-      params: [deleteResult.value.status],
-      message: describeStorageHttpFailure(deleteResult.value.status, '删除测试对象')
-    })
-  } else {
-    steps.push({ id: 'delete', ok: true, message: '可删除测试对象' })
-  }
-
-  // 4. 公有模式：公网地址可直接访问
+  // 3. 公有模式：公网地址可直接访问（需在删除前检查，否则对象已被清理必然 404）
   if (config.accessMode === 'public') {
     const publicUrl = buildSongPublicUrl(config, key)
     if (!publicUrl) {
@@ -217,6 +193,30 @@ export async function runStorageSelfCheck(
         steps.push({ id: 'public', ok: true, message: '公网地址可直接读取对象' })
       }
     }
+  }
+
+  // 4. 删除：预签名 DELETE，404 视为已删除
+  const del = presignStorageUrl({ method: 'DELETE', config, key, expiresIn: 300, now: options.now })
+  const deleteResult = await runStep(() => fetcher(del.url, { method: 'DELETE' }))
+  if (!deleteResult.ok) {
+    const detail = failureDetail(deleteResult.error)
+    steps.push({
+      id: 'delete',
+      ok: false,
+      code: 'networkFailure',
+      params: [detail],
+      message: `删除测试对象失败：无法连接存储端点（${detail}）`
+    })
+  } else if (!deleteResult.value.ok && deleteResult.value.status !== 404) {
+    steps.push({
+      id: 'delete',
+      ok: false,
+      code: 'httpFailure',
+      params: [deleteResult.value.status],
+      message: describeStorageHttpFailure(deleteResult.value.status, '删除测试对象')
+    })
+  } else {
+    steps.push({ id: 'delete', ok: true, message: '可删除测试对象' })
   }
 
   // 5. CORS 预检：浏览器直传的前置条件（Origin/方法/请求头都要放行）
