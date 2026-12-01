@@ -728,7 +728,7 @@ export const pages = {
         unbind: 'Unlink',
         unbindTitle: 'Unlink Platform',
         unbindMessage: 'Unlink {0}? You will stop receiving notifications on this platform.',
-        unbound: 'Platform unlinked',
+        unboundSuccess: 'Platform unlinked',
         unbindFailed: 'Failed to unlink',
         codeFailed: 'Failed to generate code',
         loadFailed: 'Failed to load platform link status'
@@ -847,6 +847,8 @@ export const pages = {
       'api-keys': 'API Key Management',
       'card-codes': 'Card Codes',
       'system-board': 'System Board',
+      'audit-log': 'Audit Log',
+      logs: 'Logs',
       permissions: 'Permissions'
     },
     roles: {

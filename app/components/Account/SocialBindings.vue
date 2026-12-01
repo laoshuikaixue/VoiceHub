@@ -392,7 +392,7 @@ const confirmAstrbotUnbind = (platform) => {
         if (!response.success) throw new Error(locale.value.astrbot.unbindFailed)
         astrbotCodes.value[platform] = null
         showConfirmDialog.value = false
-        showToast(locale.value.astrbot.unbound, 'success')
+        showToast(locale.value.astrbot.unboundSuccess, 'success')
         await refreshAstrbotStatus()
       } catch (err) {
         showToast(localizeServerError(err, locale.value.astrbot.unbindFailed), 'error')

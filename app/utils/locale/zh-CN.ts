@@ -707,7 +707,7 @@ export const pages = {
         unbind: '解除绑定',
         unbindTitle: '解除平台绑定',
         unbindMessage: '解绑 {0} 后将不再收到该平台通知，确定继续吗？',
-        unbound: '平台已解绑',
+        unboundSuccess: '平台已解绑',
         unbindFailed: '解绑失败',
         codeFailed: '生成绑定码失败',
         loadFailed: '加载平台绑定状态失败'
@@ -825,6 +825,8 @@ export const pages = {
       'api-keys': 'API密钥管理',
       'card-codes': '点歌券管理',
       'system-board': '系统看板',
+      'audit-log': '日志审计',
+      logs: '日志管理',
       permissions: '权限矩阵'
     },
     roles: {
