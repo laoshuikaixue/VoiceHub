@@ -4071,6 +4071,16 @@ export const admin = {
       public: '公网直连',
       cors: 'CORS 预检'
     },
+    testStepOk: '通过',
+    testStepResults: {
+      configInvalid: '存储配置不完整，请检查必填项',
+      networkFailure: '{0}失败：无法连接存储端点',
+      httpFailure: '{0}失败（{1}）：请检查 AccessKey/SecretKey、端点区域、存储桶与 CORS 配置',
+      contentMismatch: '读取测试对象失败：内容与上传内容不一致',
+      publicMissing: '公有模式缺少可用的公网访问地址',
+      publicHttpFailure: '公网直连失败（{0}）：请检查桶是否公共读、公网访问地址是否正确',
+      corsFailed: 'CORS 预检未通过：请允许本站 Origin、方法 PUT/GET/HEAD 与 content-type 请求头'
+    },
     docs: '厂商文档',
     save: '保存配置',
     saving: '保存中…',

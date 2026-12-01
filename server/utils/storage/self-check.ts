@@ -5,10 +5,22 @@ import type { StorageConfig } from './types.ts'
 
 export type StorageSelfCheckStepId = 'config' | 'upload' | 'read' | 'delete' | 'public' | 'cors'
 
+// 失败原因码：前端按 storageManager.testStepResults 本地化，message 仅作服务端日志/兜底
+export type StorageSelfCheckFailureCode =
+  | 'configInvalid'
+  | 'networkFailure'
+  | 'httpFailure'
+  | 'contentMismatch'
+  | 'publicMissing'
+  | 'publicHttpFailure'
+  | 'corsFailed'
+
 export interface StorageSelfCheckStep {
   id: StorageSelfCheckStepId
   ok: boolean
   message: string
+  code?: StorageSelfCheckFailureCode
+  params?: unknown[]
 }
 
 export interface StorageSelfCheckResult {
@@ -40,7 +52,7 @@ const defaultFetcher: StorageFetcher = async (url, init) => {
   return fetchSafeOutbound(url, { method: init.method, headers: init.headers, body: init.body })
 }
 
-// 按 HTTP 状态给出厂商无关的可操作提示
+// 按 HTTP 状态给出厂商无关的可操作提示（服务端兜底文案，前端优先按 code 本地化）
 export function describeStorageHttpFailure(status: number, action: string): string {
   if (status === 400) return `${action}失败（400）：端点或签名参数不被接受，请检查端点与签名区域`
   if (status === 403) return `${action}失败（403）：AccessKey/SecretKey 无权限，或签名区域与端点不匹配`
@@ -58,9 +70,8 @@ async function runStep<T>(action: () => Promise<T>): Promise<{ ok: true; value: 
   }
 }
 
-function networkFailureMessage(action: string, error: unknown): string {
-  const detail = (error as Error)?.message || String(error)
-  return `${action}失败：无法连接存储端点（${detail}）`
+function failureDetail(error: unknown): string {
+  return String((error as Error)?.message || error || '')
 }
 
 /** 一键自检：预签名上传 → 读取校验 → 删除 → 公网可达 → CORS 预检 */
@@ -71,7 +82,10 @@ export async function runStorageSelfCheck(
   const steps: StorageSelfCheckStep[] = []
   const configErrors = validateStorageConfig(config, { requirePublicBaseUrl: config.accessMode === 'public' })
   if (configErrors.length) {
-    return { ok: false, steps: [{ id: 'config', ok: false, message: configErrors[0] }] }
+    return {
+      ok: false,
+      steps: [{ id: 'config', ok: false, message: configErrors[0], code: 'configInvalid', params: [configErrors[0]] }]
+    }
   }
 
   const fetcher = options.fetcher || defaultFetcher
@@ -97,11 +111,24 @@ export async function runStorageSelfCheck(
     })
   )
   if (!uploadResult.ok) {
-    steps.push({ id: 'upload', ok: false, message: networkFailureMessage('上传测试对象', uploadResult.error) })
+    const detail = failureDetail(uploadResult.error)
+    steps.push({
+      id: 'upload',
+      ok: false,
+      code: 'networkFailure',
+      params: [detail],
+      message: `上传测试对象失败：无法连接存储端点（${detail}）`
+    })
     return { ok: false, steps }
   }
   if (!uploadResult.value.ok) {
-    steps.push({ id: 'upload', ok: false, message: describeStorageHttpFailure(uploadResult.value.status, '上传测试对象') })
+    steps.push({
+      id: 'upload',
+      ok: false,
+      code: 'httpFailure',
+      params: [uploadResult.value.status],
+      message: describeStorageHttpFailure(uploadResult.value.status, '上传测试对象')
+    })
     return { ok: false, steps }
   }
   steps.push({ id: 'upload', ok: true, message: '凭据可签名并上传测试对象' })
@@ -113,11 +140,24 @@ export async function runStorageSelfCheck(
     return { status: response.status, ok: response.ok, text: response.ok ? await response.text() : '' }
   })
   if (!readResult.ok) {
-    steps.push({ id: 'read', ok: false, message: networkFailureMessage('读取测试对象', readResult.error) })
+    const detail = failureDetail(readResult.error)
+    steps.push({
+      id: 'read',
+      ok: false,
+      code: 'networkFailure',
+      params: [detail],
+      message: `读取测试对象失败：无法连接存储端点（${detail}）`
+    })
   } else if (!readResult.value.ok) {
-    steps.push({ id: 'read', ok: false, message: describeStorageHttpFailure(readResult.value.status, '读取测试对象') })
+    steps.push({
+      id: 'read',
+      ok: false,
+      code: 'httpFailure',
+      params: [readResult.value.status],
+      message: describeStorageHttpFailure(readResult.value.status, '读取测试对象')
+    })
   } else if (readResult.value.text.trim() !== SELF_CHECK_CONTENT) {
-    steps.push({ id: 'read', ok: false, message: '读取测试对象失败：内容与上传内容不一致' })
+    steps.push({ id: 'read', ok: false, code: 'contentMismatch', message: '读取测试对象失败：内容与上传内容不一致' })
   } else {
     steps.push({ id: 'read', ok: true, message: '可读回测试对象且内容一致' })
   }
@@ -126,9 +166,22 @@ export async function runStorageSelfCheck(
   const del = presignStorageUrl({ method: 'DELETE', config, key, expiresIn: 300, now: options.now })
   const deleteResult = await runStep(() => fetcher(del.url, { method: 'DELETE' }))
   if (!deleteResult.ok) {
-    steps.push({ id: 'delete', ok: false, message: networkFailureMessage('删除测试对象', deleteResult.error) })
+    const detail = failureDetail(deleteResult.error)
+    steps.push({
+      id: 'delete',
+      ok: false,
+      code: 'networkFailure',
+      params: [detail],
+      message: `删除测试对象失败：无法连接存储端点（${detail}）`
+    })
   } else if (!deleteResult.value.ok && deleteResult.value.status !== 404) {
-    steps.push({ id: 'delete', ok: false, message: describeStorageHttpFailure(deleteResult.value.status, '删除测试对象') })
+    steps.push({
+      id: 'delete',
+      ok: false,
+      code: 'httpFailure',
+      params: [deleteResult.value.status],
+      message: describeStorageHttpFailure(deleteResult.value.status, '删除测试对象')
+    })
   } else {
     steps.push({ id: 'delete', ok: true, message: '可删除测试对象' })
   }
@@ -137,23 +190,36 @@ export async function runStorageSelfCheck(
   if (config.accessMode === 'public') {
     const publicUrl = buildSongPublicUrl(config, key)
     if (!publicUrl) {
-      steps.push({ id: 'public', ok: false, message: '公有模式缺少可用的公网访问地址' })
+      steps.push({ id: 'public', ok: false, code: 'publicMissing', message: '公有模式缺少可用的公网访问地址' })
     } else {
       const publicResult = await runStep(async () => {
         const response = await fetcher(publicUrl, { method: 'GET' })
         return { ok: response.ok, status: response.status }
       })
       if (!publicResult.ok) {
-        steps.push({ id: 'public', ok: false, message: networkFailureMessage('公网直连测试对象', publicResult.error) })
+        const detail = failureDetail(publicResult.error)
+        steps.push({
+          id: 'public',
+          ok: false,
+          code: 'networkFailure',
+          params: [detail],
+          message: `公网直连测试对象失败：无法连接存储端点（${detail}）`
+        })
       } else if (!publicResult.value.ok) {
-        steps.push({ id: 'public', ok: false, message: `公网直连失败（${publicResult.value.status}）：请检查桶是否公共读、公网访问地址是否正确` })
+        steps.push({
+          id: 'public',
+          ok: false,
+          code: 'publicHttpFailure',
+          params: [publicResult.value.status],
+          message: `公网直连失败（${publicResult.value.status}）：请检查桶是否公共读、公网访问地址是否正确`
+        })
       } else {
         steps.push({ id: 'public', ok: true, message: '公网地址可直接读取对象' })
       }
     }
   }
 
-  // 5. CORS 预检：浏览器直传的前置条件
+  // 5. CORS 预检：浏览器直传的前置条件（Origin/方法/请求头都要放行）
   if (options.origin) {
     const corsResult = await runStep(async () => {
       const headers: Record<string, string> = {
@@ -164,14 +230,23 @@ export async function runStorageSelfCheck(
       return fetcher(put.url, { method: 'OPTIONS', headers })
     })
     if (!corsResult.ok) {
-      steps.push({ id: 'cors', ok: false, message: networkFailureMessage('CORS 预检', corsResult.error) })
+      const detail = failureDetail(corsResult.error)
+      steps.push({
+        id: 'cors',
+        ok: false,
+        code: 'networkFailure',
+        params: [detail],
+        message: `CORS 预检失败：无法连接存储端点（${detail}）`
+      })
     } else {
       const allowOrigin = corsResult.value.headers.get('access-control-allow-origin') || ''
       const allowMethods = corsResult.value.headers.get('access-control-allow-methods') || ''
+      const allowHeaders = corsResult.value.headers.get('access-control-allow-headers') || ''
       const originAllowed = allowOrigin === '*' || allowOrigin.split(',').map((item) => item.trim()).includes(options.origin)
       const methodAllowed = !allowMethods || allowMethods.toUpperCase().includes('PUT')
-      if (!originAllowed || !methodAllowed) {
-        steps.push({ id: 'cors', ok: false, message: 'CORS 预检未通过：请在存储桶配置允许本站 Origin、方法 PUT/GET/HEAD' })
+      const headerAllowed = !signedContentType || !allowHeaders || allowHeaders.toLowerCase().includes('content-type')
+      if (!originAllowed || !methodAllowed || !headerAllowed) {
+        steps.push({ id: 'cors', ok: false, code: 'corsFailed', message: 'CORS 预检未通过：请允许本站 Origin、方法 PUT/GET/HEAD 与 content-type 请求头' })
       } else {
         steps.push({ id: 'cors', ok: true, message: 'CORS 预检通过' })
       }

@@ -3,6 +3,7 @@ import { songs, users } from '~/drizzle/schema'
 import { and, eq, or } from 'drizzle-orm'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
+import { hasAdminPermission } from '~~/app/utils/admin-permissions'
 import { assertStorageKeyInPrefix, isValidStorageKey } from '~~/server/utils/storage/song-storage'
 import { loadSongStorageRuntimeConfig } from '~~/server/utils/storage/settings'
 import { StorageConfigError } from '~~/server/utils/storage/provider'
@@ -18,6 +19,10 @@ export default defineEventHandler(async (event) => {
     const user = event.context.user
     if (!user) {
       throw createApiError(401, 'AUTH_UNAUTHORIZED_ACCESS', '未授权访问')
+    }
+    // 路由守卫已按 LEGACY 规则要求 songs:write；显式复核避免守卫表调整后静默放行上传绑定
+    if (!hasAdminPermission(user, 'songs:write')) {
+      throw createApiError(403, SERVER_ERROR_CODES.COMMON_INSUFFICIENT_PERMISSION, '没有歌曲管理权限')
     }
 
     // 获取请求体

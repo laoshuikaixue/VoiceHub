@@ -13,6 +13,9 @@ import {
 import { StorageConfigError } from '../../server/utils/storage/provider.ts'
 import { STORAGE_TEST_TARGET_FIELDS, resolveStorageTestConfig } from '../../server/utils/storage/test-config.ts'
 import { AUDIO_UPLOAD_MIME_TYPES, AUDIO_UPLOAD_ALLOWED_EXTENSIONS_DEFAULT } from '../../app/utils/audio-upload.ts'
+import { SERVER_ERROR_CODES } from '../../server/config/constants.ts'
+import { serverErrors as zhServerErrors } from '../../app/utils/locale/zh-CN.ts'
+import { serverErrors as enServerErrors } from '../../app/utils/locale/en-US.ts'
 import type { StorageConfig } from '../../server/utils/storage/types.ts'
 
 const now = new Date('2026-12-01T04:00:00Z')
@@ -68,9 +71,13 @@ test('恢复的 storageKey 只接受合法 key，非法值置空', () => {
   assert.equal(sanitizeRestoredStorageKey(null), null)
 })
 
-test('非法 storageKey 不生成播放地址', () => {
-  assert.equal(resolveSongPlayUrl({ storageKey: 'songs/../secret.mp3' }, config({ accessMode: 'public', publicBaseUrl: 'https://cdn.example.com' }), { now }), null)
+test('非法或越出当前前缀的 storageKey 不生成播放地址', () => {
+  const publicConfig = config({ accessMode: 'public', publicBaseUrl: 'https://cdn.example.com' })
+  assert.equal(resolveSongPlayUrl({ storageKey: 'songs/../secret.mp3' }, publicConfig, { now }), null)
   assert.equal(resolveSongPlayUrl({ storageKey: '@bad/key.mp3' }, config(), { now }), null)
+  // 格式合法但不在当前 pathPrefix 下的 key 也不签名/直链，避免同桶其它对象被匿名访问
+  assert.equal(resolveSongPlayUrl({ storageKey: 'other/a.mp3' }, publicConfig, { now }), null)
+  assert.equal(resolveSongPlayUrl({ storageKey: 'media/a.mp3' }, config({ pathPrefix: 'songs' }), { now }), null)
 })
 
 test('上传内容类型由扩展名固定，服务端与前端 MIME 表一致', () => {
@@ -146,6 +153,20 @@ test('未保存配置时提交新密钥可直接自检', () => {
     () => resolveStorageTestConfig(null, { provider: 'custom-s3' }, '', SECRET_MASK),
     (error: unknown) => error instanceof StorageConfigError && error.code === 'SONG_STORAGE_NOT_CONFIGURED'
   )
+})
+
+test('新增错误码在常量与中英词典三处同步', () => {
+  const codes = [
+    'SONG_STORAGE_NOT_CONFIGURED',
+    'SONG_STORAGE_FILE_TOO_LARGE',
+    'SONG_STORAGE_TYPE_NOT_ALLOWED',
+    'SONG_STORAGE_PROVIDER_UNSUPPORTED'
+  ] as const
+  for (const code of codes) {
+    assert.equal(SERVER_ERROR_CODES[code], code)
+    assert.ok((zhServerErrors as Record<string, unknown>)[code], `zh-CN 缺少 ${code}`)
+    assert.ok((enServerErrors as Record<string, unknown>)[code], `en-US 缺少 ${code}`)
+  }
 })
 
 test('目标字段清单覆盖凭据归属相关字段', () => {

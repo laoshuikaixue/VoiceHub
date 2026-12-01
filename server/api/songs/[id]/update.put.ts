@@ -13,6 +13,7 @@ import { SERVER_ERROR_CODES, SUBMISSION_NOTE_STATUS } from '~~/server/config/con
 import { getServerDate } from '~~/server/utils/serverTime'
 import { validatePlayDateString } from '~~/server/utils/play-slot'
 import { getClientIP } from '~~/server/utils/ip-utils'
+import { hasAdminPermission } from '~~/app/utils/admin-permissions'
 import { assertStorageKeyInPrefix, isValidStorageKey } from '~~/server/utils/storage/song-storage'
 import { loadSongStorageConfig, loadSongStorageRuntimeConfig } from '~~/server/utils/storage/settings'
 import { StorageConfigError } from '~~/server/utils/storage/provider'
@@ -29,6 +30,10 @@ export default defineEventHandler(async (event) => {
     const user = event.context.user
     if (!user) {
       throw createApiError(401, 'AUTH_UNAUTHORIZED_ACCESS', '未授权访问')
+    }
+    // 路由守卫已按 LEGACY 规则要求 songs:write；这里显式复核，避免守卫表调整后静默放行破坏性操作
+    if (!hasAdminPermission(user, 'songs:write')) {
+      throw createApiError(403, SERVER_ERROR_CODES.COMMON_INSUFFICIENT_PERMISSION, '没有歌曲管理权限')
     }
 
     // 获取歌曲ID
@@ -108,7 +113,8 @@ export default defineEventHandler(async (event) => {
     // 存储歌曲不保留直链：写入 key 时清空 playUrl，读接口按存储配置动态换链（历史直链歌曲仍优先直链）
     if (body.storageKey !== undefined) {
       const nextStorageKey = typeof body.storageKey === 'string' ? body.storageKey.trim() : ''
-      if (nextStorageKey) {
+      // 仅当绑定对象发生变化时才需要存储配置与归属校验；配置临时关闭或损坏时仍允许改其它字段
+      if (nextStorageKey && nextStorageKey !== (existingSong.storageKey || '')) {
         if (!isValidStorageKey(nextStorageKey)) {
           throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '存储对象 key 格式无效')
         }
@@ -127,7 +133,12 @@ export default defineEventHandler(async (event) => {
         }
       }
       updateData.storageKey = nextStorageKey || null
-      if (nextStorageKey) updateData.playUrl = null
+      if (nextStorageKey) {
+        updateData.playUrl = null
+      } else if (body.playUrl === undefined) {
+        // 移除存储对象且未显式提交直链时，一并清掉派生播放地址，避免留下死链
+        updateData.playUrl = null
+      }
     }
     if (durationSeconds !== undefined) updateData.durationSeconds = durationSeconds ?? null
 

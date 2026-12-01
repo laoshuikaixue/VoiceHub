@@ -162,7 +162,8 @@ export function buildPresignUploadPayload(
   if (!isAllowedStorageExtension(extension, runtime.allowedExtensions)) {
     throw new StorageConfigError(
       SERVER_ERROR_CODES.SONG_STORAGE_TYPE_NOT_ALLOWED,
-      `不支持的文件类型：${extension || '未知'}`
+      `不支持的文件类型：${extension || '未知'}`,
+      [runtime.allowedExtensions.join('/')]
     )
   }
 
@@ -178,7 +179,8 @@ export function buildPresignUploadPayload(
   if (fileSize > runtime.maxFileSizeMb * 1024 * 1024) {
     throw new StorageConfigError(
       SERVER_ERROR_CODES.SONG_STORAGE_FILE_TOO_LARGE,
-      `文件超过大小上限 ${runtime.maxFileSizeMb}MB`
+      `文件超过大小上限 ${runtime.maxFileSizeMb}MB`,
+      [runtime.maxFileSizeMb]
     )
   }
 
@@ -239,8 +241,8 @@ export function resolveSongPlayUrl(
 
   const storageKey = trimText(song?.storageKey)
   if (!storageKey || !config) return null
-  // 防御纵深：库内 key 可能来自备份恢复等外部输入，非法 key 一律不签名
-  if (!isValidStorageKey(storageKey)) return null
+  // 防御纵深：库内 key 可能来自备份恢复等外部输入，非法或越出当前前缀的 key 一律不签名
+  if (!isValidStorageKey(storageKey) || !isStorageKeyInPrefix(config, storageKey)) return null
 
   try {
     if (config.accessMode === 'public') return buildSongPublicUrl(config, storageKey)

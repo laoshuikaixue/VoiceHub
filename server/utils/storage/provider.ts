@@ -5,11 +5,14 @@ import type { StorageConfig, StorageRequiredField, StorageTarget } from './types
 // 存储配置缺失/非法：code 取自 SERVER_ERROR_CODES，端点层转换为 createApiError
 export class StorageConfigError extends Error {
   readonly code: string
+  // 本地化占位符参数，端点转换为 createApiError 时透传为 data.params
+  readonly params?: unknown[]
 
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, params?: unknown[]) {
     super(message)
     this.name = 'StorageConfigError'
     this.code = code
+    this.params = params
   }
 }
 

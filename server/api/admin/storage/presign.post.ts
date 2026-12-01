@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
     })
   } catch (error) {
     if (error instanceof StorageConfigError) {
-      throw createApiError(400, error.code, error.message)
+      throw createApiError(400, error.code, error.message, error.params ? { params: error.params } : undefined)
     }
     throw error
   }

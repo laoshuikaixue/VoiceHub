@@ -304,10 +304,10 @@ const uploadFile = async (file) => {
     try {
       presigned = await $fetch('/api/admin/storage/presign', {
         method: 'POST',
+        // 内容类型由服务端按扩展名固定，客户端不上送
         body: {
           fileName: file.name,
-          fileSize: file.size,
-          contentType: validation.contentType
+          fileSize: file.size
         }
       })
     } catch (error) {

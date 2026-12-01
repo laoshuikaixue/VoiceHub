@@ -32,6 +32,12 @@ test('存储端点只对对应业务权限开放，presign 用 songs:write、自
     fallback: false
   })
   assert.equal(resolveAdminRouteGuard('/api/admin/storage/presign', 'GET')?.fallback, true)
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/config', 'GET'), {
+    all: ['priv:admin-console'],
+    any: ['songs:write'],
+    deny: false,
+    fallback: false
+  })
 })
 
 test('权限码、读取依赖与后台页面登记完整', () => {
@@ -62,6 +68,9 @@ test('写接口保存 storageKey，删除歌曲时清理存储对象', () => {
   // 外部导入不信任 storageKey（对象不受本部署控制），统一置空
   assert.match(importSource, /storageKey: null/)
   assert.match(remove, /deleteSongStorageObjectIfUnreferenced/)
+  // 管理端重播申请响应不得回传存储对象 key
+  const replay = read('../../server/api/admin/replay-requests/index.get.ts')
+  assert.match(replay, /storageKey: undefined/)
 })
 
 test('系统设置保存时校验存储配置，密钥只返回掩码', () => {

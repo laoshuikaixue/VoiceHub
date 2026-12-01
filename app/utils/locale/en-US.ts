@@ -4180,6 +4180,16 @@ export const admin = {
       public: 'Public access',
       cors: 'CORS preflight'
     },
+    testStepOk: 'Passed',
+    testStepResults: {
+      configInvalid: 'Storage config incomplete. Check required fields.',
+      networkFailure: '{0} failed: cannot reach the storage endpoint',
+      httpFailure: '{0} failed ({1}): check AccessKey/SecretKey, endpoint region, bucket and CORS',
+      contentMismatch: 'Read failed: content does not match the uploaded object',
+      publicMissing: 'Public mode requires a usable public base URL',
+      publicHttpFailure: 'Public access failed ({0}): check bucket public read and public base URL',
+      corsFailed: 'CORS preflight failed: allow this site Origin, methods PUT/GET/HEAD and content-type header'
+    },
     docs: 'Provider docs',
     save: 'Save',
     saving: 'Saving…',

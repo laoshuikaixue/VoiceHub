@@ -343,7 +343,7 @@
                   {{ locale.testSteps?.[step.id] || step.id }}
                 </p>
                 <p class="opacity-80 break-all">
-                  {{ step.message }}
+                  {{ testStepDetail(step) }}
                 </p>
               </div>
             </li>
@@ -388,6 +388,20 @@ const testing = ref(false)
 const secretConfigured = ref(false)
 const secretKeyInput = ref('')
 const testResult = ref(null)
+
+// 自检步骤正文按失败原因码本地化；成功步骤只显示「通过」，避免英文界面出现中文
+const testStepDetail = (step) => {
+  if (step.ok) return locale.value.testStepOk || ''
+  const template = locale.value.testStepResults?.[step.code]
+  if (!template) return step.message || ''
+  const label = locale.value.testSteps?.[step.id] || step.id
+  const params = step.code === 'httpFailure'
+    ? [label, ...(step.params || [])]
+    : step.code === 'networkFailure'
+      ? [label]
+      : [...(step.params || [])]
+  return formatLocale(template, '', ...params)
+}
 
 const createDefaultForm = () => ({
   songStorageEnabled: false,

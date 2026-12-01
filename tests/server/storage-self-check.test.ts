@@ -80,6 +80,8 @@ test('上传被拒绝时只返回上传步骤并给出可操作提示', async ()
   assert.equal(result.steps.length, 1)
   assert.equal(stepOf(result.steps, 'upload')?.ok, false)
   assert.match(stepOf(result.steps, 'upload')?.message || '', /403/)
+  assert.equal(stepOf(result.steps, 'upload')?.code, 'httpFailure')
+  assert.deepEqual(stepOf(result.steps, 'upload')?.params, [403])
   assert.equal(calls.length, 1)
 })
 
@@ -93,6 +95,7 @@ test('读取内容不一致时判定读取步骤失败', async () => {
   assert.equal(result.ok, false)
   assert.equal(stepOf(result.steps, 'read')?.ok, false)
   assert.match(stepOf(result.steps, 'read')?.message || '', /内容/)
+  assert.equal(stepOf(result.steps, 'read')?.code, 'contentMismatch')
 })
 
 test('CORS 预检缺少放行头时提示配置桶策略', async () => {
@@ -104,6 +107,25 @@ test('CORS 预检缺少放行头时提示配置桶策略', async () => {
   assert.equal(result.ok, false)
   assert.equal(stepOf(result.steps, 'cors')?.ok, false)
   assert.match(stepOf(result.steps, 'cors')?.message || '', /CORS/)
+})
+
+test('CORS 预检未放行 content-type 请求头时判定失败', async () => {
+  const { fetcher } = createFetcher((call) => {
+    if (call.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'access-control-allow-origin': ORIGIN,
+          'access-control-allow-methods': 'PUT,GET,HEAD',
+          'access-control-allow-headers': 'x-custom-header'
+        }
+      })
+    }
+    return okHandler(call)
+  })
+  const result = await runStorageSelfCheck(config(), { now, fetcher, origin: ORIGIN })
+  assert.equal(stepOf(result.steps, 'cors')?.ok, false)
+  assert.equal(stepOf(result.steps, 'cors')?.code, 'corsFailed')
 })
 
 test('私有模式跳过公网直连检查，只有签名读取', async () => {

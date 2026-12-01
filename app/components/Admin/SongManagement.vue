@@ -1249,14 +1249,16 @@
                 v-model="editForm.playUrl"
                 type="text"
                 placeholder="http://..."
-                class="w-full bg-bg-primary border border-border-secondary rounded-lg px-4 py-3 text-sm text-text-primary focus:outline-none transition-all"
+                :disabled="Boolean(editForm.storageKey)"
+                class="w-full bg-bg-primary border border-border-secondary rounded-lg px-4 py-3 text-sm text-text-primary focus:outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               />
               <input
                 v-else
                 v-model="addForm.playUrl"
                 type="text"
                 placeholder="http://..."
-                class="w-full bg-bg-primary border border-border-secondary rounded-lg px-4 py-3 text-sm text-text-primary focus:outline-none transition-all"
+                :disabled="Boolean(addForm.storageKey)"
+                class="w-full bg-bg-primary border border-border-secondary rounded-lg px-4 py-3 text-sm text-text-primary focus:outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               />
               <p
                 v-if="
@@ -2438,7 +2440,8 @@ const editSong = (song) => {
     musicPlatform: song.musicPlatform || '',
     musicId: song.musicId || '',
     cover: song.cover || '',
-    playUrl: song.playUrl || '',
+    // 存储歌曲的 playUrl 是服务端按配置动态生成的，不回填到可编辑字段
+    playUrl: song.storageKey ? '' : song.playUrl || '',
     storageKey: song.storageKey || null,
     durationSeconds: song.durationSeconds || ''
   }
@@ -2494,8 +2497,10 @@ const applySourceReplacement = (payload) => {
   // 勾选时同步采用新音源的歌名与歌手
   if (payload.title) editForm.value.title = payload.title
   if (payload.artist) editForm.value.artist = payload.artist
-  // 旧播放地址指向原音源，换源后必须清空避免继续使用旧链接
+  // 旧播放地址指向原音源，换源后必须清空避免继续使用旧链接；
+  // 绑定存储对象时同时解除绑定，保存后由服务端清理旧文件
   editForm.value.playUrl = ''
+  editForm.value.storageKey = null
   editSourceSelection.value = payload.selectionToken
     ? {
         musicPlatform: editForm.value.musicPlatform,

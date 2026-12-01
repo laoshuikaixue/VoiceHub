@@ -1043,7 +1043,6 @@ VoiceHub/
 │       ├── pluginResolver.ts   # 插件音源搜索、歌词与媒体解析接入
 │       ├── pluginPlatform.ts # 插件音源平台键、插件 ID 与音质映射（LX Music / MusicFree）
 │       ├── platforms.ts       # 平台元数据共享（白名单/显示名/图标）
-│       ├── playbackSource.ts  # 歌曲可播来源判定与自定义直链读取（唯一权威）
 │       ├── playerLayout.ts    # 播放器布局模式与自由拖拽坐标解析
 │       ├── blacklist.ts       # 歌曲类型黑名单候选值共享（语种/曲风）
 │       ├── sentryUpstreamMusicErrors.ts # Sentry 上游音源错误过滤
@@ -1225,6 +1224,7 @@ VoiceHub/
 │   │   │   │   ├── trends.get.ts    # 趋势分析
 │   │   │   │   └── user-engagement.get.ts # 用户参与度统计
 │   │   │   ├── storage/             # 歌曲存储API（S3 兼容对象存储）
+│   │   │   │   ├── config.get.ts    # 上传组件读取的存储公开配置（不含凭据）
 │   │   │   │   ├── presign.post.ts  # 签发浏览器直传预签名
 │   │   │   │   └── test.post.ts     # 存储配置一键自检
 │   │   │   ├── system-settings/     # 系统设置API
@@ -1604,6 +1604,7 @@ VoiceHub/
 │   │   │   ├── s3-presign.ts # SigV4 预签名引擎（path/virtual 寻址）
 │   │   │   ├── self-check.ts # 一键自检（上传/读取/删除/公网/CORS）
 │   │   │   ├── settings.ts  # 从 SystemSettings 读取存储配置
+│   │   │   ├── test-config.ts # 自检配置合并与复用凭据目标一致性校验
 │   │   │   ├── song-storage.ts # key 生成与播放地址解析
 │   │   │   └── types.ts     # 类型定义
 │   │   ├── studentMask.ts  # 学生隐私工具
@@ -1975,19 +1976,20 @@ psql -h localhost -U username -d database_name < backup.sql
 
 ### 最小权限与 CORS
 
-- 运行账号只需对象级读写删权限：`s3:PutObject`、`s3:GetObject`、`s3:DeleteObject`，资源限定在配置的路径前缀下；无需 ListBucket 与桶管理权限。
+- 运行账号只需对象级读写删权限：`s3:PutObject`、`s3:GetObject`、`s3:DeleteObject`，资源限定在配置的路径前缀和自检使用的 `_selfcheck/` 前缀下；无需 ListBucket 与桶管理权限。
 - 浏览器直传要求桶配置 CORS：允许站点 Origin，方法 `PUT, GET, HEAD`，请求头 `content-type`，暴露 `ETag`。
 - 寻址与签名区域：R2 固定 `auto`；AWS S3 使用 virtual-hosted；MinIO 与自定义 S3 使用 path-style。
 
 ### 直传流程
 
-选文件 → 前端校验扩展名与大小 → `POST /api/admin/storage/presign` 获取预签名地址 → XHR PUT 直传并显示进度 → 读取本地音频时长 → 保存歌曲写入 `storageKey`。数据库只保存 `storageKey`，播放地址由读接口按存储配置动态生成。
+选文件 → 前端校验扩展名与大小 → 读取本地音频时长（30 秒–1 小时）→ `POST /api/admin/storage/presign` 获取预签名地址 → XHR PUT 直传并显示进度 → 保存歌曲写入 `storageKey`。数据库只保存 `storageKey`，播放地址由读接口按存储配置动态生成。
 
 ### 注意事项
 
 - 预签名上传的声明大小由前端校验，实际体积上限建议在桶侧配置对象大小与内容类型策略兜底；上传 `Content-Type` 由服务端按扩展名固定，不接受客户端自选。
 - 「一键自检」与备份目标遵循同一出站策略：默认放行私网（内网 MinIO 是常见部署），设置环境变量 `BACKUP_BLOCK_PRIVATE_NETWORK=true` 可收紧为非公网即拒。
-- `storage:write` 属于凭据级权限（与 `backup:write` 同级），默认只授予 ADMIN；通用系统设置接口仍把存储字段视为超管专属。
+- `storage:write` 属于凭据级权限（可修改外部存储端点与凭据），默认授予内置 ADMIN 模板；需要更严格隔离时请在权限矩阵中收回。通用系统设置接口仍把存储字段视为超管专属。
+- 升级顺序：先执行 `pnpm db:migrate` 再启动新版本；迁移未执行时读接口会降级为无播放地址。
 - 私有桶播放地址有有效期，超长播放队列或跨部署导入可能失效，可适当调大签名有效期。
 - 备份恢复保留 `storageKey`；迁移到其它部署时需保证目标环境能访问同一存储桶，否则需重新上传。
 ## 开发指南

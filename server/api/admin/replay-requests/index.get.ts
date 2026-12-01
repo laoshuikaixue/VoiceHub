@@ -141,6 +141,8 @@ export default defineEventHandler(async (event) => {
 
     return {
       ...item.song,
+      // 存储对象 key 只用于生成播放地址，不对接口消费者下发
+      storageKey: undefined,
       playUrl: resolveSongPlayUrl(
         { playUrl: item.song.playUrl, storageKey: item.song.storageKey },
         storageConfig,
