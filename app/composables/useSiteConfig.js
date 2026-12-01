@@ -1,7 +1,7 @@
 import { computed, ref, readonly } from 'vue'
 import { getAggregateOAuthLoginTypesOrDefault, getProviderDisplayName } from '~/utils/oauth'
 import { parseEsaCaptchaScenes } from '~/utils/esaCaptcha'
-import { applyThemeConfig, useTheme } from '~/composables/useTheme'
+import { applyThemeConfig, clearSsrAccentLink, useTheme } from '~/composables/useTheme'
 import { useOrganizationLabelConfig } from '~/utils/locale'
 
 const THEME_LOGO_SEPARATOR = '||'
@@ -137,6 +137,7 @@ export const useSiteConfig = () => {
       } catch {
         applyThemeConfig('System', null, null)
       }
+      clearSsrAccentLink()
       isLoaded.value = true
     } catch (error) {
       console.error('获取站点配置失败:', error)

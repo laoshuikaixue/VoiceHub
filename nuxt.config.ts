@@ -696,6 +696,7 @@ export default defineNuxtConfig({
         { name: 'format-detection', content: 'telephone=no' }
       ],
       link: [
+        { rel: 'stylesheet', href: '/api/site-config-accent.css' },
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
         // 优先加载常规字体，确保页面快速显示
         {

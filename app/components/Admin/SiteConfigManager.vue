@@ -1182,7 +1182,8 @@ import {
 import { usePermissions } from '~/composables/usePermissions'
 import { PRIV_ORGANIZATION_LABEL } from '~/utils/admin-permissions'
 import { ORGANIZATION_LABEL_FIELDS, ORGANIZATION_LABEL_MAX_LENGTH, organizationLabels } from '~/utils/organization-labels'
-import { THEMES, applyAccentColor, normalizeHexColor } from '~/composables/useTheme'
+import { THEMES, applyAccentColor } from '~/composables/useTheme'
+import { normalizeHexColor } from '~/utils/accent-color'
 import { stripSuperAdminOnlySettingFields } from '~/utils/settingsPermissions'
 import { CUSTOM_CSS_MAX_LENGTH, trimCustomCss } from '~/utils/custom-css-policy'
 import OAuthConfigManager from './OAuthConfigManager.vue'
@@ -1585,8 +1586,9 @@ watch(
 
 const originalData = ref({})
 
-// 离开页面时撤销未保存的强调色预览
+// 离开页面时撤销未保存的强调色预览；普通管理员拿不到 accentColor，不能据此清空全站强调色
 onBeforeUnmount(() => {
+  if (!canManageSensitiveSettings.value) return
   applyAccentColor(originalData.value.accentColor || null)
 })
 
