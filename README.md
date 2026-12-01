@@ -1044,6 +1044,7 @@ VoiceHub/
 │       ├── pluginResolver.ts   # 插件音源搜索、歌词与媒体解析接入
 │       ├── pluginPlatform.ts # 插件音源平台键、插件 ID 与音质映射（LX Music / MusicFree）
 │       ├── platforms.ts       # 平台元数据共享（白名单/显示名/图标）
+│       ├── accent-color.ts    # 站点强调色变量生成（客户端/SSR 共用）
 │       ├── playerLayout.ts    # 播放器布局模式与自由拖拽坐标解析
 │       ├── blacklist.ts       # 歌曲类型黑名单候选值共享（语种/曲风）
 │       ├── sentryUpstreamMusicErrors.ts # Sentry 上游音源错误过滤
@@ -1403,6 +1404,7 @@ VoiceHub/
 │   │   ├── legal-consent.post.ts     # 条款同意记录API
 │   │   ├── legal-documents.get.ts    # 协议文档公开查询API
 │   │   ├── site-config.get.ts       # 站点配置API
+│   │   ├── site-config-accent.css.get.ts # 站点强调色首帧CSS
 │   │   ├── songs/          # 歌曲相关API
 │   │   │   ├── [id]/                # 歌曲详情操作
 │   │   │   │   ├── update.put.ts    # 更新歌曲信息
