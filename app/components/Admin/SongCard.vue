@@ -38,7 +38,9 @@
 
       <div class="admin-song-card__subline">
         <span :title="song.artist" class="admin-song-card__artist">{{ song.artist || '-' }}</span>
-        <span v-if="durationText" class="admin-song-card__duration">{{ durationText }}</span>
+        <slot name="duration">
+          <span v-if="durationText" class="admin-song-card__duration">{{ durationText }}</span>
+        </slot>
         <span
           v-if="platformName"
           :class="['platform-tag', 'admin-song-card__platform', `platform-${platformClass}`]"

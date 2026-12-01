@@ -350,9 +350,11 @@
               </button>
               <button
                 v-if="can('schedule:write')"
+                :disabled="(poolPendingIds.has(song.id)) || !can('schedule:write')"
                 :class="[
                   'admin-song-icon-btn',
-                  song.inPool ? 'text-error' : 'text-info'
+                  song.inPool ? 'text-error' : 'text-info',
+                  poolPendingIds.has(song.id) ? 'opacity-50 cursor-wait' : ''
                 ]"
                 :title="song.inPool ? locale.actions.removeFromPool : locale.actions.addToPool"
                 type="button"

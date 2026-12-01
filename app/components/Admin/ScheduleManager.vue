@@ -386,6 +386,34 @@
                   :warning="!!song.cardCodeId"
                   @play="playSong(song)"
                 >
+                  <template #duration>
+                    <span
+                      v-if="song.durationSeconds && !editingDuration[song.id]"
+                      :class="[
+                        'shrink-0 px-1 rounded transition-colors cursor-pointer font-mono tabular-nums',
+                        durationRefreshStatus[song.id] === 'success'
+                          ? 'text-success bg-success-10'
+                          : durationRefreshStatus[song.id] === 'error'
+                            ? 'text-error bg-error-10'
+                            : 'text-text-disabled hover:text-text-secondary hover:bg-bg-quaternary'
+                      ]"
+                      :title="locale.messages?.editDuration || '点击编辑时长'"
+                      @click.stop="startEditDuration(song)"
+                    >{{ formatDuration(song.durationSeconds) }}</span>
+                    <input
+                      v-else-if="editingDuration[song.id]"
+                      ref="editingDurationInput"
+                      v-model="editingDurationValue"
+                      type="text"
+                      inputmode="text"
+                      pattern="[0-9:]*"
+                      class="w-16 text-xs font-mono text-center bg-bg-primary border border-primary rounded px-1 py-0.5 text-text-primary focus:outline-none focus:border-primary shrink-0"
+                      :placeholder="locale.messages?.durationInputPlaceholder || '分:秒'"
+                      @focusout="saveDurationEdit(song)"
+                      @keydown="handleDurationKeydown($event, song)"
+                    >
+                  </template>
+
                   <template #badges>
                     <span
                       v-if="isPlaylistFilterActive && playlistNamesMap[song.musicId]"
@@ -790,6 +818,34 @@
                   :warning="schedule.isDraft || !!schedule.song.cardCodeId || !!schedule.song.usedCardCode"
                   @play="playSong(schedule)"
                 >
+                  <template #duration>
+                    <span
+                      v-if="schedule.song.durationSeconds && !editingDuration[schedule.song.id]"
+                      :class="[
+                        'shrink-0 px-1 rounded transition-colors cursor-pointer font-mono tabular-nums',
+                        durationRefreshStatus[schedule.song.id] === 'success'
+                          ? 'text-success bg-success-10'
+                          : durationRefreshStatus[schedule.song.id] === 'error'
+                            ? 'text-error bg-error-10'
+                            : 'text-text-disabled hover:text-text-secondary hover:bg-bg-quaternary'
+                      ]"
+                      :title="locale.messages?.editDuration || '点击编辑时长'"
+                      @click.stop="startEditDuration(schedule.song)"
+                    >{{ formatDuration(schedule.song.durationSeconds) }}</span>
+                    <input
+                      v-else-if="editingDuration[schedule.song.id]"
+                      ref="editingDurationInput"
+                      v-model="editingDurationValue"
+                      type="text"
+                      inputmode="text"
+                      pattern="[0-9:]*"
+                      class="w-20 text-xs font-mono text-center bg-bg-primary border border-primary rounded px-1 py-0.5 text-text-primary focus:outline-none focus:border-primary shrink-0"
+                      :placeholder="locale.messages?.durationInputPlaceholder || '分:秒'"
+                      @focusout="saveDurationEdit(schedule.song)"
+                      @keydown="handleDurationKeydown($event, schedule.song)"
+                    >
+                  </template>
+
                   <template #leading>
                     <div
                       class="flex h-11 w-11 flex-col items-center justify-center rounded-lg border border-border-secondary bg-bg-primary-50 text-text-tertiary"
