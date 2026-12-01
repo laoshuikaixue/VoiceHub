@@ -803,9 +803,11 @@ VoiceHub/
 │   │   │   ├── Sidebar.vue            # 管理后台侧边栏
 │   │   │   ├── SiteConfigManager.vue  # 站点配置管理
 │   │   │   ├── SmtpManager.vue        # SMTP邮件服务管理
+│   │   │   ├── StorageManager.vue     # 歌曲存储配置（S3 兼容对象存储）
 │   │   │   ├── SystemBoard.vue        # 系统看板（进程/数据库/表规模/生效配置/运行事件）
 │   │   │   ├── SongDownloadDialog.vue # 歌曲下载弹窗
 │   │   │   ├── SongManagement.vue     # 歌曲管理
+│   │   │   ├── SongAudioUpload.vue    # 歌曲音频直传上传组件（预签名 PUT）
 │   │   │   ├── SongSourceReplaceModal.vue # 歌曲换源弹窗（跨音源搜索与替换）
 │   │   │   ├── SubmissionRemarkDialog.vue # 投稿备注弹窗
 │   │   │   ├── StepUpDialog.vue     # 敏感操作二次验证弹窗
@@ -1026,6 +1028,7 @@ VoiceHub/
 │       │   ├── parseLrc.ts    # LRC格式解析
 │       │   └── qrc-parser.ts  # QRC格式解析
 │       ├── admin-permissions.ts # 后台权限码目录与有效权限解析
+│       ├── audio-upload.ts     # 音频上传扩展名/大小校验（唯一权威）
 │       ├── bilibiliSource.ts  # 哔哩哔哩音源
 │       ├── cover-theme.ts    # 封面取色与歌词主题色（AMLL 调色板）
 │       ├── debounce.ts       # 防抖工具
@@ -1047,6 +1050,7 @@ VoiceHub/
 │       ├── preview-duration.ts # 播放地址时长与歌曲时长比对（试听片段检测）
 │       ├── song-duration.ts   # 疑似试听片段时长判定
 │       ├── song-name-normalize.ts # 歌曲名称归一化匹配
+│       ├── storageProviders.ts # 存储厂商展示副本（与服务端预设契约一致）
 │       ├── neteaseApi.ts      # 网易云音乐API
 │       ├── neteaseCatalog.ts  # 网易云曲库播放响应的歌曲、音质与试听标记核验
 │       ├── qqCookie.ts        # QQ音乐登录Cookie存取与续期广播
@@ -1951,6 +1955,41 @@ psql -h localhost -U username -d database_name < backup.sql
 - **用户备份**：仅包含用户相关数据
 - **元数据**：包含创建时间、创建者、表信息等
 
+## 歌曲存储（S3 兼容对象存储）
+
+后台上传自定义歌曲时，浏览器通过预签名 URL 直传对象存储，服务端只负责签名与播放地址生成，不受函数请求体大小与时长限制。
+
+### 支持范围
+
+- 已内置：Cloudflare R2、AWS S3、MinIO、自定义 S3（Backblaze B2 等 S3 兼容实现）。
+- 规划中（待真实凭据验证）：阿里云 OSS、腾讯云 COS、火山引擎 TOS。
+
+### 启用步骤
+
+1. 进入管理后台「存储配置」，选择厂商，填写区域/账号 ID、存储桶、AccessKey 与 SecretKey。
+2. 选择访问模式：
+   - **公有桶**：填写公网访问地址（桶公共读并绑定自定义域名或公开域名），播放接口返回对象直链。
+   - **私有桶**：播放接口按有效期生成签名地址（默认 12 小时，可配置 300–604800 秒），桶保持私有。
+3. 点击「一键自检」，检查签名上传、读取、删除、公网直连与 CORS 预检；自检可用未保存的表单内容。
+4. 保存后，在「歌曲管理」新增或编辑歌曲时上传音频文件。
+
+### 最小权限与 CORS
+
+- 运行账号只需对象级读写删权限：`s3:PutObject`、`s3:GetObject`、`s3:DeleteObject`，资源限定在配置的路径前缀下；无需 ListBucket 与桶管理权限。
+- 浏览器直传要求桶配置 CORS：允许站点 Origin，方法 `PUT, GET, HEAD`，请求头 `content-type`，暴露 `ETag`。
+- 寻址与签名区域：R2 固定 `auto`；AWS S3 使用 virtual-hosted；MinIO 与自定义 S3 使用 path-style。
+
+### 直传流程
+
+选文件 → 前端校验扩展名与大小 → `POST /api/admin/storage/presign` 获取预签名地址 → XHR PUT 直传并显示进度 → 读取本地音频时长 → 保存歌曲写入 `storageKey`。数据库只保存 `storageKey`，播放地址由读接口按存储配置动态生成。
+
+### 注意事项
+
+- 预签名上传的声明大小由前端校验，实际体积上限建议在桶侧配置对象大小与内容类型策略兜底；上传 `Content-Type` 由服务端按扩展名固定，不接受客户端自选。
+- 「一键自检」与备份目标遵循同一出站策略：默认放行私网（内网 MinIO 是常见部署），设置环境变量 `BACKUP_BLOCK_PRIVATE_NETWORK=true` 可收紧为非公网即拒。
+- `storage:write` 属于凭据级权限（与 `backup:write` 同级），默认只授予 ADMIN；通用系统设置接口仍把存储字段视为超管专属。
+- 私有桶播放地址有有效期，超长播放队列或跨部署导入可能失效，可适当调大签名有效期。
+- 备份恢复保留 `storageKey`；迁移到其它部署时需保证目标环境能访问同一存储桶，否则需重新上传。
 ## 开发指南
 
 ### 组合式API

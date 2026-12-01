@@ -1277,7 +1277,22 @@
                 <X :size="10" />
                 {{ showEditModal ? editPlayUrlValidation.error : addPlayUrlValidation.error }}
               </p>
+              <p
+                v-if="activeForm.storageKey"
+                class="text-[10px] text-text-tertiary font-bold px-1 flex items-center gap-1"
+              >
+                <Music :size="10" /> {{ uploadText('boundHint') }}
+              </p>
             </div>
+
+            <AdminSongAudioUpload
+              :storage-key="activeForm.storageKey || null"
+              :duration-seconds="activeAudioDurationSeconds"
+              :disabled="showEditModal ? editLoading : addLoading"
+              @update:storage-key="setActiveStorageKey"
+              @update:duration-seconds="setActiveAudioDuration"
+              @uploading-change="audioUploading = $event"
+            />
           </div>
 
           <div class="px-8 py-6 bg-bg-secondary-50 border-t border-border-secondary-50 flex gap-3 justify-end">
@@ -1288,7 +1303,11 @@
               {{ locale.dialog.cancel }}
             </button>
             <button
-              :disabled="(showEditModal ? editLoading : !canSubmitAddForm || addLoading) || !can('songs:write')"
+              :disabled="
+                (showEditModal ? editLoading : !canSubmitAddForm || addLoading) ||
+                audioUploading ||
+                !can('songs:write')
+              "
               class="px-8 py-2.5 bg-primary-hover hover:bg-primary text-text-primary text-xs font-black rounded-lg transition-all disabled:opacity-50"
               @click="showEditModal ? saveEditSong() : saveAddSong()"
             >
@@ -1325,6 +1344,7 @@ import VotersModal from '~/components/Admin/VotersModal.vue'
 import DuplicateSongsModal from '~/components/Admin/DuplicateSongsModal.vue'
 import SongDownloadDialog from '~/components/Admin/SongDownloadDialog.vue'
 import SongSourceReplaceModal from '~/components/Admin/SongSourceReplaceModal.vue'
+import AdminSongAudioUpload from '~/components/Admin/SongAudioUpload.vue'
 import SubmissionRemarkDialog from '~/components/Admin/SubmissionRemarkDialog.vue'
 import Pagination from '~/components/UI/Common/Pagination.vue'
 import CustomSelect from '~/components/UI/Common/CustomSelect.vue'
@@ -1361,7 +1381,7 @@ import { useToast } from '~/composables/useToast'
 import { useSemesters } from '~/composables/useSemesters'
 import { useSongPlayer } from '~/composables/useSongPlayer'
 import { useLocale } from '~/utils/locale'
-import { useServerErrors } from '~/composables/useLocaleText'
+import { formatLocaleValue, useServerErrors } from '~/composables/useLocaleText'
 import { usePlatformConfig } from '~/composables/usePlatformConfig'
 import { BUILTIN_PLATFORMS, getPlatformDisplayName } from '~/utils/platforms'
 import { isBilibiliSong } from '~/utils/bilibiliSource'
@@ -1379,6 +1399,9 @@ const { can } = usePermissions()
 const { showToast: showNotification } = useToast()
 const { localize: localizeServerError } = useServerErrors()
 const { admin, siteConfig, songs: songsLocale, currentLocale } = useLocale()
+// 歌曲音频上传文案复用存储配置分区的 upload 子分区
+const storageUploadLocale = computed(() => useSafeLocale(admin.value?.storageManager?.upload || {}))
+const uploadText = (key, ...args) => formatLocaleValue(storageUploadLocale.value?.[key], ...args)
 const locale = computed(() => {
   const base = admin.value?.songManagement || {}
   const emptyText = () => ''
@@ -1525,6 +1548,8 @@ const showEditModal = ref(false)
 // 期望播出日期可选下限：今天（北京时间），过往日期不可排期
 const playDateMin = computed(() => getBeijingDateString())
 const editLoading = ref(false)
+// 音频上传中禁止保存
+const audioUploading = ref(false)
 const refreshDurationLoading = ref(false)
 const refreshCoverLoading = ref(false)
 const editForm = ref({
@@ -1542,6 +1567,7 @@ const editForm = ref({
   musicId: '',
   cover: '',
   playUrl: '',
+  storageKey: null,
   durationSeconds: ''
 })
 const showSourceReplaceModal = ref(false)
@@ -1575,8 +1601,22 @@ const addForm = ref({
   musicId: '',
   cover: '',
   playUrl: '',
+  storageKey: null,
   durationSeconds: ''
 })
+
+// 弹窗当前表单：新增与编辑共用同一套音频上传绑定
+const activeForm = computed(() => (showEditModal.value ? editForm.value : addForm.value))
+const activeAudioDurationSeconds = computed(() => {
+  const value = Number(activeForm.value.durationSeconds)
+  return Number.isFinite(value) && value > 0 ? value : null
+})
+const setActiveStorageKey = (value) => {
+  activeForm.value.storageKey = value
+}
+const setActiveAudioDuration = (value) => {
+  activeForm.value.durationSeconds = value == null ? '' : value
+}
 
 // 平台选项：内置平台按后台排序，插件音源使用插件显示名
 const { getAvailablePlatforms, loadPlatformConfig, pluginPlatforms } = usePlatformConfig()
@@ -1780,6 +1820,9 @@ const isAllSelected = computed(() => {
 
 // 计算属性：检查添加歌曲表单是否可以提交
 const canSubmitAddForm = computed(() => {
+  // 上传未完成时不可提交
+  if (audioUploading.value) return false
+
   // 必填字段检查
   if (
     !addForm.value.title.trim() ||
@@ -2396,6 +2439,7 @@ const editSong = (song) => {
     musicId: song.musicId || '',
     cover: song.cover || '',
     playUrl: song.playUrl || '',
+    storageKey: song.storageKey || null,
     durationSeconds: song.durationSeconds || ''
   }
   editSourceSelection.value = null
@@ -2426,6 +2470,7 @@ const editSong = (song) => {
     selectedEditCollaborators.value = []
   }
 
+  audioUploading.value = false
   showEditModal.value = true
 }
 
@@ -2464,6 +2509,10 @@ const applySourceReplacement = (payload) => {
 
 const saveEditSong = async () => {
   if (!can('songs:write')) return
+  if (audioUploading.value) {
+    showNotification(uploadText('uploadBeforeSave'), 'warning')
+    return
+  }
   if (!editForm.value.title || !editForm.value.artist) {
     showNotification(getNestedMessage('errors', 'songInfoRequired'), 'error')
     return
@@ -2530,6 +2579,7 @@ const saveEditSong = async () => {
       musicId: editForm.value.musicId || null,
       cover: editForm.value.cover || null,
       playUrl: editForm.value.playUrl || null,
+      storageKey: editForm.value.storageKey || null,
       durationSeconds:
         editForm.value.durationSeconds === '' || editForm.value.durationSeconds == null
           ? null
@@ -2639,6 +2689,7 @@ const refreshCoverInModal = async () => {
 
 const cancelEditSong = () => {
   showEditModal.value = false
+  audioUploading.value = false
   showSourceReplaceModal.value = false
   editSourceSelection.value = null
   editForm.value = {
@@ -2655,6 +2706,7 @@ const cancelEditSong = () => {
     musicId: '',
     cover: '',
     playUrl: '',
+    storageKey: null,
     durationSeconds: ''
   }
   originalEditSubmissionNote.value = ''
@@ -2686,6 +2738,7 @@ const cancelClearSubmissionNote = () => {
 
 const openAddSongModal = () => {
   if (!can('songs:write')) return
+  audioUploading.value = false
   addForm.value = {
     title: '',
     artist: '',
@@ -2696,6 +2749,7 @@ const openAddSongModal = () => {
     musicId: '',
     cover: '',
     playUrl: '',
+    storageKey: null,
     durationSeconds: ''
   }
   showAddSongModal.value = true
@@ -2703,6 +2757,10 @@ const openAddSongModal = () => {
 
 const saveAddSong = async () => {
   if (!can('songs:write')) return
+  if (audioUploading.value) {
+    showNotification(uploadText('uploadBeforeSave'), 'warning')
+    return
+  }
   if (!addForm.value.title || !addForm.value.artist) {
     showNotification(getNestedMessage('errors', 'songInfoRequired'), 'error')
     return
@@ -2766,6 +2824,7 @@ const saveAddSong = async () => {
       musicId: addForm.value.musicId || null,
       cover: addForm.value.cover || null,
       playUrl: addForm.value.playUrl || null,
+      storageKey: addForm.value.storageKey || null,
       durationSeconds:
         addForm.value.durationSeconds === '' || addForm.value.durationSeconds == null
           ? null
@@ -2785,6 +2844,7 @@ const saveAddSong = async () => {
       musicId: '',
       cover: '',
       playUrl: '',
+      storageKey: null,
       durationSeconds: ''
     }
     clearSelectedUser()
@@ -2802,6 +2862,7 @@ const saveAddSong = async () => {
 
 const cancelAddSong = () => {
   showAddSongModal.value = false
+  audioUploading.value = false
   addForm.value = {
     title: '',
     artist: '',
@@ -2812,6 +2873,7 @@ const cancelAddSong = () => {
     musicId: '',
     cover: '',
     playUrl: '',
+    storageKey: null,
     durationSeconds: ''
   }
   addCoverValidation.value = { valid: true, error: '', validating: false }

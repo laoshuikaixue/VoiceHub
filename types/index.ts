@@ -46,6 +46,7 @@ export interface Song {
   musicPlatform?: string | null // 音乐平台（netease, tencent等）
   musicId?: string | null // 平台上的歌曲ID
   playUrl?: string | null // 播放地址URL
+  storageKey?: string | null // 对象存储中的歌曲文件 key
   requesterGrade?: string | null
   requesterClass?: string | null
   hasSubmissionNote?: boolean
@@ -79,6 +80,7 @@ export interface Schedule {
     musicPlatform?: string | null
     musicId?: string | null
     playUrl?: string | null
+    storageKey?: string | null
     hasSubmissionNote?: boolean
     submissionNote?: string | null
     submissionNotePublic?: boolean
