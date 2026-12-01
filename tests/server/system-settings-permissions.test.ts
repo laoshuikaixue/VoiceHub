@@ -18,6 +18,7 @@ import {
   PRIV_ADMIN_CONSOLE
 } from '../../app/utils/admin-permissions.ts'
 import { resolveAdminRouteGuard } from '../../server/utils/admin-permission-routes.ts'
+import { ADMIN_SETTINGS_SCOPES } from '../../server/utils/admin-settings-scope.ts'
 
 // 系统设置权限边界：涉及用户数据与凭据的字段归超级管理员，运营配置留给普通管理员
 const read = (relative: string) => readFileSync(join(import.meta.dirname, relative), 'utf8')
@@ -97,6 +98,16 @@ test('清单字段都是 systemSettings 的真实列', () => {
   // 带掩码比较的写入字段也须被提取到，否则下一条断言会假绿
   assert.ok(WRITABLE_FIELDS.has('aggregateOAuthAppKey'), '写入字段提取失效')
   assert.ok(WRITABLE_FIELDS.has('smtpPassword'), '写入字段提取失效')
+})
+
+test('accentColor 不属于任何模块配置 scope，不能绕过 secrets 守卫', () => {
+  for (const [scope, config] of Object.entries(ADMIN_SETTINGS_SCOPES)) {
+    assert.equal(
+      (config.fields as readonly string[]).includes('accentColor'),
+      false,
+      `scope ${scope} 不应包含 accentColor`
+    )
+  }
 })
 
 test('可写字段中的凭据与用户数据类全部收归超级管理员', () => {
