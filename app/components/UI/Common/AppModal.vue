@@ -68,7 +68,7 @@ const props = defineProps({
   size: {
     type: String,
     default: 'lg',
-    validator: (value) => ['sm', 'md', 'lg', 'xl', '2xl', 'full'].includes(value)
+    validator: (value) => ['sm', 'md', 'lg', 'xl', '2xl', '3xl', 'full'].includes(value)
   },
   closeOnOverlay: { type: Boolean, default: true },
   closeOnEsc: { type: Boolean, default: true },
@@ -173,6 +173,10 @@ useFocusTrap(panelRef, computed(() => props.show), {
 
 .app-modal__panel[data-size='2xl'] {
   max-width: 56rem;
+}
+
+.app-modal__panel[data-size='3xl'] {
+  max-width: 48rem;
 }
 
 .app-modal__panel[data-size='full'] {
