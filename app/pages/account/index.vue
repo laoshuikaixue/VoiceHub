@@ -340,7 +340,7 @@
             <div class="flex items-center gap-3 border-b border-border-secondary-50 pb-5 mb-6">
               <div class="p-2.5 bg-info-10 rounded-xl flex items-center justify-center"><FileText :size="20" class="text-info" /></div>
               <div>
-                <h2 class="text-base font-black text-text-primary">{{ locale.legalConsent.title }}</h2>
+                <h2 class="text-base font-bold text-text-primary">{{ locale.legalConsent.title }}</h2>
                 <p class="text-xs text-text-tertiary mt-0.5">{{ locale.legalConsent.desc }}</p>
               </div>
             </div>
@@ -358,7 +358,7 @@
               >
                 <div class="w-10 h-10 shrink-0 rounded-xl bg-bg-tertiary flex items-center justify-center text-text-secondary"><FileText :size="19" /></div>
                 <div class="min-w-0">
-                  <p class="text-sm font-black text-text-primary truncate">{{ doc.name }}</p>
+                  <p class="text-sm font-bold text-text-primary truncate">{{ doc.name }}</p>
                   <p class="text-xs text-text-tertiary mt-1">/legal/{{ doc.slug }}</p>
                 </div>
               </a>

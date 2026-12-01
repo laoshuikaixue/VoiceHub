@@ -211,17 +211,17 @@
           <div v-else class="space-y-3">
             <button
               :disabled="repoBackupLoading"
-              class="w-full px-4 py-2 border border-border-secondary rounded-xl text-[10px] font-black uppercase tracking-widest text-text-tertiary hover:border-border-tertiary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              class="w-full px-4 py-2 border border-border-secondary rounded-xl text-xs font-bold uppercase tracking-wider text-text-tertiary hover:border-border-tertiary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               @click="loadRepoBackups"
             >
               {{ repoBackupLoading ? locale.repoListLoading : (repoBackupLoaded ? locale.repoListReload : locale.repoList) }}
             </button>
-            <p v-if="repoBackupError" class="text-[11px] text-error leading-normal break-words">{{ repoBackupError }}</p>
-            <p v-else-if="repoBackupLoaded && !repoBackups.length" class="text-[10px] text-text-disabled">
+            <p v-if="repoBackupError" class="text-xs text-error leading-normal break-words">{{ repoBackupError }}</p>
+            <p v-else-if="repoBackupLoaded && !repoBackups.length" class="text-xs text-text-disabled">
               {{ locale.repoListEmpty }}
             </p>
             <div v-else-if="repoBackups.length" class="space-y-1.5">
-              <p class="text-[10px] text-text-disabled">
+              <p class="text-xs text-text-disabled">
                 {{ locale.repoBranch }} {{ repoBackupBranch }}
               </p>
               <div class="max-h-52 overflow-y-auto space-y-1.5 pr-1">
@@ -231,14 +231,14 @@
                   class="flex items-center justify-between gap-2 bg-bg-primary border border-border-secondary rounded-xl px-3 py-2"
                 >
                   <div class="min-w-0">
-                    <p class="text-[11px] text-text-secondary truncate" :title="item.filename">{{ item.filename }}</p>
-                    <p class="text-[10px] text-text-disabled">
+                    <p class="text-xs text-text-secondary truncate" :title="item.filename">{{ item.filename }}</p>
+                    <p class="text-xs text-text-disabled">
                       {{ item.committedAtBeijing }} · {{ item.size === null ? '—' : formatBackupSize(item.size) }}
                     </p>
                   </div>
                   <button
                     :disabled="!can('backup:restore') || !!repoFileLoading || !item.commitSha"
-                    class="shrink-0 px-3 py-1.5 border border-border-secondary rounded-lg text-[10px] font-black uppercase tracking-widest text-text-tertiary hover:border-border-tertiary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="shrink-0 px-3 py-1.5 border border-border-secondary rounded-lg text-xs font-bold uppercase tracking-wider text-text-tertiary hover:border-border-tertiary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     @click="selectRepoBackup(item)"
                   >
                     {{ repoFileLoading === item.filename ? locale.repoFileLoading : locale.repoSelect }}
@@ -246,7 +246,7 @@
                 </div>
               </div>
             </div>
-            <p v-if="selectedFile" class="text-[10px] text-success leading-normal break-words">
+            <p v-if="selectedFile" class="text-xs text-success leading-normal break-words">
               {{ locale.repoPicked }} {{ selectedFile.name }}
             </p>
           </div>

@@ -585,8 +585,7 @@ import {
   Clock,
   History,
   ChevronLeft,
-  ChevronRight,
-  X
+  ChevronRight
 } from '@lucide/vue'
 import { useToast } from '~/composables/useToast'
 import ConfirmDialog from '~/components/UI/ConfirmDialog.vue'

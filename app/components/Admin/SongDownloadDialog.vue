@@ -544,7 +544,6 @@ import { persistQqMusicCookie } from '~/utils/qqCookie'
 import { useLocale } from '~/utils/locale'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import {
-  X as CloseIcon,
   Check,
   Download,
   AlertTriangle,

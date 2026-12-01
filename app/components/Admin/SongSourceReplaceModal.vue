@@ -336,7 +336,7 @@
                 </button>
                 <button
                   :disabled="!selected || applying"
-                  class="px-6 py-2.5 bg-primary-hover hover:bg-primary text-text-primary text-xs font-black rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                  class="px-6 py-2.5 bg-primary-hover hover:bg-primary text-text-primary text-xs font-bold rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                   @click="applySelection"
                 >
                   <Loader2 v-if="applying" :size="14" class="animate-spin" />

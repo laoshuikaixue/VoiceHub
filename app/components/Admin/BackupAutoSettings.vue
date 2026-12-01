@@ -107,7 +107,7 @@
                 <div class="space-y-3">
                   <div class="p-3 bg-warning-10 border border-warning-10 rounded-xl flex items-start gap-2.5">
                     <AlertTriangle class="text-warning shrink-0 mt-0.5 w-3.5 h-3.5" />
-                    <p class="text-[11px] text-text-muted leading-relaxed">{{ locale.methods.github.privateHint }}</p>
+                    <p class="text-xs text-text-muted leading-relaxed">{{ locale.methods.github.privateHint }}</p>
                   </div>
                   <InputField :label="locale.methods.github.apiBase" :placeholder="locale.methods.github.apiBasePlaceholder" v-model="methods.github.apiBase" />
                   <CustomSelect :label="locale.methods.github.mode" v-model="methods.github.apiMode" :options="githubModeOptions" />
@@ -120,7 +120,7 @@
                     <PasswordField :label="locale.methods.github.token" :placeholder="locale.methods.github.tokenPlaceholder" v-model="methods.github.token" />
                   </div>
                   <button
-                    class="w-full py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-widest disabled:opacity-40 disabled:cursor-not-allowed"
+                    class="w-full py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed"
                     :class="testing === 'github' ? 'bg-panel-bg-compact text-text-secondary' : 'bg-panel-bg-dark hover:bg-panel-bg-compact text-text-muted hover:text-text-primary-light'"
                     :disabled="(testing !== null) || !(can('backup:write'))"
                     @click="testConnection('github')"
@@ -131,7 +131,7 @@
                   <!-- 仓库备份历史 -->
                   <div class="pt-1 space-y-2">
                     <button
-                      class="w-full py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-widest disabled:opacity-40 disabled:cursor-not-allowed"
+                      class="w-full py-2 text-xs font-bold rounded-xl transition-all uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed"
                       :class="ghHistoryLoading ? 'bg-panel-bg-compact text-text-secondary' : 'bg-panel-bg-dark hover:bg-panel-bg-compact text-text-muted hover:text-text-primary-light'"
                       :disabled="ghHistoryLoading || !(can('backup:read'))"
                       @click="loadGithubHistory"
@@ -139,12 +139,12 @@
                       {{ ghHistoryLoading ? locale.methods.github.historyLoading : locale.methods.github.viewHistory }}
                     </button>
 
-                    <p v-if="ghHistoryError" class="text-[11px] text-error leading-relaxed break-words">{{ ghHistoryError }}</p>
-                    <p v-else-if="ghHistoryLoaded && ghHistory.length === 0" class="text-[11px] text-text-disabled">
+                    <p v-if="ghHistoryError" class="text-xs text-error leading-relaxed break-words">{{ ghHistoryError }}</p>
+                    <p v-else-if="ghHistoryLoaded && ghHistory.length === 0" class="text-xs text-text-disabled">
                       {{ locale.methods.github.historyEmpty }}
                     </p>
                     <div v-else-if="ghHistory.length" class="space-y-1.5">
-                      <p class="text-[10px] text-text-disabled">
+                      <p class="text-xs text-text-disabled">
                         {{ locale.methods.github.historyBranch }} {{ ghHistoryBranch }} · {{ ghHistory.length }} / {{ ghHistoryScanned }}
                       </p>
                       <div class="max-h-52 overflow-y-auto space-y-1.5 pr-1">
@@ -154,13 +154,13 @@
                           class="flex items-start justify-between gap-2 bg-panel-bg-dark border border-panel-bg-dark-50 rounded-lg px-2.5 py-1.5"
                         >
                           <div class="min-w-0">
-                            <p class="text-[11px] text-text-secondary truncate" :title="item.filename">{{ item.filename }}</p>
-                            <p class="text-[10px] text-text-disabled">
+                            <p class="text-xs text-text-secondary truncate" :title="item.filename">{{ item.filename }}</p>
+                            <p class="text-xs text-text-disabled">
                               {{ item.committedAtBeijing }} · {{ item.commitSha.slice(0, 7) }}
                               <span v-if="item.size === null"> · {{ locale.methods.github.historySizeUnknown }}</span>
                             </p>
                           </div>
-                          <span class="text-[11px] text-text-tertiary shrink-0 tabular-nums">
+                          <span class="text-xs text-text-tertiary shrink-0 tabular-nums">
                             {{ item.size === null ? '—' : formatSize(item.size) }}
                           </span>
                         </div>
