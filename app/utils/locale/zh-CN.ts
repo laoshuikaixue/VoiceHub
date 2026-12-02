@@ -2248,6 +2248,7 @@ export const admin = {
     }
   },
   broadcastPlayback: {
+    title: "播放控制",
     serverTime: "服务器时间",
     clockConnecting: "正在连接服务器…",
     clockDisconnected: "连接中断，等待重新连接",

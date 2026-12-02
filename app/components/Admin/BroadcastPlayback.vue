@@ -3,6 +3,8 @@
     <audio ref="audio" preload="auto" @playing="onPlaying" @waiting="setBuffering(true)" @pause="setBuffering(false); media.sync()" @timeupdate="media.sync"
       @durationchange="media.sync" @ended="advance('completed')" @error="mediaError" />
 
+    <h2 class="text-2xl font-black text-text-primary tracking-tight">{{ t('title') }}</h2>
+
     <section class="broadcast-panel clock-row">
       <div>
         <p class="text-sm text-text-tertiary">{{ t('serverTime') }} · UTC+08:00</p>
@@ -15,13 +17,15 @@
         <p class="clock-date text-xs text-text-tertiary">{{ clockStatus === 'connected' ? today : '' }}</p>
       </div>
       <div class="duty-control">
-        <strong role="status" :class="armed ? 'text-success' : 'text-warning'">{{ t(armed ? 'armed' : 'disarmed') }}</strong>
-        <button v-if="canControl" class="broadcast-button primary" type="button" :disabled="busy || pendingDisarm || !clock"
-          @click="toggleUnattended">{{ t(armed ? 'disarm' : 'arm') }}</button>
+        <div class="duty-head">
+          <strong role="status" :class="armed ? 'text-success' : 'text-warning'">{{ t(armed ? 'armed' : 'disarmed') }}</strong>
+          <button v-if="canControl" class="broadcast-button primary" type="button" :disabled="busy || pendingDisarm || !clock"
+            @click="toggleUnattended">{{ t(armed ? 'disarm' : 'arm') }}</button>
+        </div>
         <p class="duty-hint text-xs text-text-tertiary">{{ t(armed ? 'ready' : 'keepOpen') }}</p>
       </div>
     </section>
-    <p v-if="pageHidden && (armed || active)" class="text-sm text-warning" role="alert">{{ t('backgroundWarning') }}</p>
+    <p v-if="pageHidden && (armed || active)" class="broadcast-alert text-xs" role="alert">{{ t('backgroundWarning') }}</p>
 
     <section v-if="canRemoteDisarm || canEmergencyStop" class="broadcast-panel safety-controls">
       <div v-if="canRemoteDisarm" class="flex flex-wrap items-center gap-3">
@@ -78,11 +82,11 @@
 
     <section class="broadcast-panel" :aria-label="t('start')">
       <div class="transport">
-        <div class="min-w-0">
+        <div class="transport-info min-w-0">
           <h2>{{ current?.song.title || t('waiting') }}</h2>
           <p class="text-xs text-text-tertiary">{{ active ? `${active.slotName} · ${active.cursor + 1}/${active.entries.length} · ${status}` : selected?.name }}</p>
         </div>
-        <div>
+        <div class="transport-progress">
           <progress :value="elapsed" :max="mediaDuration || 1" :aria-label="t('remaining')" />
           <div class="flex justify-between text-xs text-text-tertiary tabular-nums"><span>{{ formatDuration(elapsed) }}</span><span>{{ durationLabel(mediaDuration) }}</span></div>
         </div>
@@ -866,21 +870,21 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.broadcast-panel { border: 1px solid var(--border-secondary); background: var(--bg-secondary); border-radius: 15px; padding: 15px 16px; }
-.broadcast h2 { font-size: 1rem; font-weight: 700; }
-.clock-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); align-items: center; gap: 16px; }
-.safety-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px 20px; }
-.emergency-stop { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 8px 14px; min-height: 38px; border-radius: 8px; background: #b91c1c; color: white; font-weight: 750; touch-action: none; user-select: none; }
+.broadcast-panel { border: 1px solid var(--border-secondary); background: var(--bg-secondary-40); border-radius: var(--radius-2xl); padding: 15px 16px; box-shadow: var(--shadow-md); }
+.section-heading h2, .transport-info h2 { font-size: 1.125rem; font-weight: 700; }
+.broadcast-alert { border: 1px solid var(--warning-border); background: var(--warning-10); color: var(--color-warning); border-radius: var(--radius-xl); padding: 8px 12px; }
+.clock-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem); align-items: center; gap: 16px; }
+.safety-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; }
+.emergency-stop { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; flex: none; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 8px 14px; min-height: 38px; border-radius: 8px; background: #b91c1c; color: white; font-weight: 750; touch-action: none; user-select: none; }
 .emergency-stop:disabled { opacity: .65; cursor: wait; }
 .emergency-stop small { font-size: .7rem; font-weight: 550; }
 .emergency-progress { position: absolute; inset: 0 auto 0 0; background: #7f1d1d; }
 .server-clock { display: flex; align-items: center; min-height: 1.15em; color: var(--text-primary); font-size: clamp(2rem, 5vw, 3rem); font-weight: 750; line-height: 1.15; }
 .clock-connection { font-size: 1rem; line-height: 1.4; }
 .clock-date { min-height: 1rem; }
-.duty-control { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; grid-template-rows: 24px 36px 24px; grid-template-areas: '. .' 'state button' 'hint .'; align-items: center; column-gap: 8px; }
-.duty-control strong { grid-area: state; }
-.duty-control button { grid-area: button; }
-.duty-hint { grid-area: hint; align-self: start; }
+.duty-control { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.duty-head { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.duty-hint { text-align: right; }
 .section-heading, .date-controls, .transport-buttons { display: flex; align-items: center; gap: 8px; }
 .section-heading { justify-content: space-between; margin-bottom: 10px; }
 .broadcast-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-secondary); background: var(--bg-tertiary); font-size: .8rem; font-weight: 650; }
@@ -890,6 +894,7 @@ onBeforeUnmount(() => {
 .broadcast-button:disabled, .broadcast-button[aria-disabled='true'], .toggle:disabled { opacity: .5; cursor: default; }
 .icon-button { width: 32px; padding: 0; flex: none; }
 .date-strip { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.date-strip::-webkit-scrollbar { display: none; }
 .date-card { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 0 0 58px; height: 60px; padding: 3px; border: 1px solid var(--border-secondary); border-radius: 8px; background: var(--bg-tertiary); font-size: .7rem; }
 .date-card strong { font-size: 1.05rem; }
 .calendar-picker { flex: 0 0 8.2rem; }
@@ -901,9 +906,11 @@ onBeforeUnmount(() => {
 .manual { --mode: #1d4ed8; }
 :global([data-theme='ClassicDark']) .automatic { --mode: #fda4af; }
 :global([data-theme='ClassicDark']) .manual { --mode: #85b2ff; }
-.transport { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, .7fr) auto; align-items: center; gap: 12px; }
-.transport-buttons { flex-wrap: wrap; }
-.play-button { width: 135px; white-space: nowrap; }
+.transport { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'info actions' 'progress progress'; align-items: center; gap: 10px 12px; }
+.transport-info { grid-area: info; }
+.transport-progress { grid-area: progress; }
+.transport-buttons { grid-area: actions; flex-wrap: wrap; justify-content: flex-end; }
+.play-button { min-width: 135px; white-space: nowrap; }
 .quality-select { width: 9rem; }
 progress { display: block; width: 100%; height: 7px; accent-color: var(--primary); }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 10px; margin-top: 12px; border-top: 1px solid var(--border-secondary); }
@@ -911,7 +918,7 @@ progress { display: block; width: 100%; height: 7px; accent-color: var(--primary
 .stats dt, .preferences p { color: var(--text-tertiary); font-size: .75rem; }
 .stats dd { font-weight: 700; }
 .columns { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(235px, 1fr); align-items: start; gap: 14px; }
-.playlist { list-style: none; margin: 0; padding: 0; }
+.playlist { list-style: none; margin: 0; padding: 0; max-height: min(56vh, 560px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .playlist li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto minmax(38px, auto); align-items: center; gap: 8px; padding: 9px 4px; border-bottom: 1px solid var(--border-secondary); }
 .playlist li:last-child { border-bottom: 0; }
 .setting-row, .setting-stack { padding: 11px 0; border-bottom: 1px solid var(--border-secondary); }
@@ -922,7 +929,12 @@ progress { display: block; width: 100%; height: 7px; accent-color: var(--primary
 .toggle::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-secondary); }
 .toggle:checked { background: var(--primary-hover); }
 .toggle:checked::after { left: 18px; background: white; }
-@media (max-width: 1150px) { .transport { grid-template-columns: 1fr; } }
-@media (max-width: 850px) { .columns { grid-template-columns: 1fr; } .clock-row { grid-template-columns: 1fr; } .duty-control { grid-template-rows: 36px 34px; grid-template-areas: 'state button' 'hint .'; } }
-@media (max-width: 500px) { .calendar-picker { flex-basis: 6.5rem; } .date-controls { gap: 4px; } .date-card { flex-basis: 44px; } }
+@media (max-width: 1024px) { .columns { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .transport { grid-template-columns: 1fr; grid-template-areas: 'info' 'progress' 'actions'; } .transport-buttons { justify-content: flex-start; } }
+@media (max-width: 850px) { .clock-row { grid-template-columns: 1fr; } .duty-control { align-items: flex-start; } .duty-head { justify-content: flex-start; } .duty-hint { text-align: left; } }
+@media (max-width: 500px) {
+  .calendar-picker { flex-basis: 6.5rem; } .date-controls { gap: 4px; } .date-card { flex-basis: 44px; }
+  .stats { grid-template-columns: 1fr; gap: 0; }
+  .stats div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--border-secondary); padding-top: 8px; margin-top: 8px; }
+}
 </style>

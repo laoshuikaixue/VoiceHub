@@ -2303,6 +2303,7 @@ export const admin = {
     }
   },
   broadcastPlayback: {
+    title: "Playback",
     serverTime: "Server time",
     clockConnecting: "Connecting to the server…",
     clockDisconnected: "Connection lost. Waiting to reconnect.",
