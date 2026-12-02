@@ -2,12 +2,12 @@
   <div class="max-w-[1200px] mx-auto space-y-6 pb-20 px-2 animate-in fade-in slide-in-from-bottom-4 duration-500">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="space-y-1">
-        <h2 class="text-2xl font-black text-text-primary tracking-tight">{{ locale.title }}</h2>
+        <h2 class="text-2xl font-bold text-text-primary tracking-tight">{{ locale.title }}</h2>
         <p class="text-xs text-text-tertiary font-medium">{{ locale.desc }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <button
-          class="flex items-center gap-2 px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary hover:border-border-tertiary transition-all disabled:opacity-50"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary hover:border-border-tertiary transition-all disabled:opacity-50"
           :disabled="exporting"
           @click="exportLogs('csv')"
         >
@@ -15,7 +15,7 @@
           {{ locale.exportCsv }}
         </button>
         <button
-          class="flex items-center gap-2 px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary hover:border-border-tertiary transition-all disabled:opacity-50"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary hover:border-border-tertiary transition-all disabled:opacity-50"
           :disabled="exporting"
           @click="exportLogs('jsonl')"
         >
@@ -23,7 +23,7 @@
           {{ locale.exportRaw }}
         </button>
         <button
-          class="flex items-center gap-2 px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary hover:border-border-tertiary transition-all disabled:opacity-50"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary hover:border-border-tertiary transition-all disabled:opacity-50"
           :disabled="loading"
           @click="loadLogs"
         >
@@ -73,16 +73,16 @@
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
         <div class="flex flex-col gap-1">
-          <span class="text-[10px] font-black uppercase tracking-widest text-text-disabled">{{ locale.filterStartDate }}</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-text-disabled">{{ locale.filterStartDate }}</span>
           <AppDatePicker v-model="filters.startDate" />
         </div>
         <div class="flex flex-col gap-1">
-          <span class="text-[10px] font-black uppercase tracking-widest text-text-disabled">{{ locale.filterEndDate }}</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-text-disabled">{{ locale.filterEndDate }}</span>
           <AppDatePicker v-model="filters.endDate" />
         </div>
         <div class="flex items-end gap-2">
           <button
-            class="flex items-center gap-2 px-4 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary-hover transition-all disabled:opacity-50"
+            class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary-hover transition-all disabled:opacity-50"
             :disabled="loading"
             @click="applyFilters"
           >
@@ -90,7 +90,7 @@
             {{ locale.apply }}
           </button>
           <button
-            class="flex items-center gap-2 px-4 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all"
+            class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all"
             @click="resetFilters"
           >
             {{ locale.reset }}
@@ -111,7 +111,7 @@
           {{ log.createdAtDisplay }}
         </td>
         <td class="px-4 py-3">
-          <span class="inline-block px-2 py-1 rounded-lg bg-bg-tertiary-40 border border-border-secondary text-[11px] font-mono text-text-primary">
+          <span class="inline-block px-2 py-1 rounded-lg bg-bg-tertiary-40 border border-border-secondary text-xs font-mono text-text-primary">
             {{ log.action }}
           </span>
         </td>
@@ -131,7 +131,7 @@
         <td class="px-4 py-3">
           <span
             :class="[
-              'inline-block px-2 py-1 rounded-full text-[10px] font-black uppercase border',
+              'inline-block px-2 py-1 rounded-full text-xs font-bold uppercase border',
               log.result === 'SUCCESS'
                 ? 'bg-success-10 text-success border-success-20'
                 : 'bg-error-10 text-error border-error-20'

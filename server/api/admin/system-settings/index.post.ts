@@ -230,7 +230,7 @@ export default defineEventHandler(async (event) => {
     }
 
     if (body.defaultTheme !== undefined || body.enabledThemes !== undefined) {
-      // 普通管理员提交主题字段已由上方守卫拦截，此处仅处理超级管理员请求
+      // 敏感配置提交已由上方 system-settings:secrets 守卫拦截
       const enabledThemes = body.enabledThemes !== undefined
         ? validateThemeConfig(body.defaultTheme ?? settings?.defaultTheme ?? 'System', body.enabledThemes)
         : parseThemeArray(settings?.enabledThemes, DEFAULT_THEMES)
@@ -238,6 +238,21 @@ export default defineEventHandler(async (event) => {
       validateThemeConfig(defaultTheme, JSON.stringify(enabledThemes))
       if (body.defaultTheme !== undefined) updateData.defaultTheme = defaultTheme
       updateData.enabledThemes = JSON.stringify(enabledThemes)
+    }
+
+    if (body.accentColor !== undefined) {
+      const accent = typeof body.accentColor === 'string' ? body.accentColor.trim() : body.accentColor
+      if (accent === null || accent === '') {
+        updateData.accentColor = null
+      } else if (typeof accent === 'string' && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(accent)) {
+        updateData.accentColor = accent.toLowerCase()
+      } else {
+        throw createApiError(
+          400,
+          SERVER_ERROR_CODES.COMMON_INVALID_PARAMS,
+          'accentColor 必须是 #RGB 或 #RRGGBB 格式'
+        )
+      }
     }
 
     if (body.telemetryEnabled !== undefined) {

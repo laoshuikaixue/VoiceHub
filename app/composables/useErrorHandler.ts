@@ -63,7 +63,6 @@ export const useErrorHandler = () => {
         auth.user.value = null
         auth.token.value = null
         auth.isAuthenticated.value = false
-        auth.isAdmin.value = false
 
         // 清除 cookie
         if (import.meta.client) {

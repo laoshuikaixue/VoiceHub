@@ -179,6 +179,21 @@ test('实际设置处理器仅允许超级管理员保存、清空组织显示�
   assert.equal(runtime.writes(), 2)
 })
 
+test('accentColor 只能由 secrets 持有者通过通用接口写入，模块 scope 拒绝', async () => {
+  const runtime = settingsRuntime()
+  await assert.rejects(
+    runtime.callGeneral(['system-settings:write'], { accentColor: '#39c5bb' }),
+    { statusCode: 403 }
+  )
+  await assert.rejects(
+    runtime.call('smtp', 'POST', ['smtp:write'], { accentColor: '#39c5bb' }),
+    { statusCode: 400 }
+  )
+  const saved = await runtime.callGeneral(['*'], { accentColor: '#39c5bb' })
+  assert.equal(saved.accentColor, '#39c5bb')
+  assert.equal(runtime.writes(), 1)
+})
+
 test('机器人配置提交仅在绑定相关值变动时作废旧票据', async () => {
   const runtime = settingsRuntime()
   await runtime.call('astrbot', 'POST', ['astrbot:write'], { astrbotToken: SECRET_FIELD_MASK })

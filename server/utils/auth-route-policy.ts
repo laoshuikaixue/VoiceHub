@@ -43,6 +43,7 @@ export const PUBLIC_API_EXACT_ROUTES: readonly RoutePolicy[] = [
   { path: '/api/songs/count', methods: GET_METHODS },
   { path: '/api/songs/public', methods: GET_METHODS },
   { path: '/api/site-config', methods: GET_METHODS },
+  { path: '/api/site-config-accent.css', methods: GET_METHODS },
   { path: '/api/system/location', methods: GET_METHODS },
   { path: '/api/auth/webauthn/login', methods: ['POST'] },
   { path: '/api/music/resolve-url', methods: ['POST'] },

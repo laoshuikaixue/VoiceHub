@@ -2,11 +2,11 @@
   <div class="max-w-[1200px] mx-auto space-y-6 pb-20 px-2 animate-in fade-in slide-in-from-bottom-4 duration-500">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="space-y-1">
-        <h2 class="text-2xl font-black text-text-primary tracking-tight">{{ locale.title }}</h2>
+        <h2 class="text-2xl font-bold text-text-primary tracking-tight">{{ locale.title }}</h2>
         <p class="text-xs text-text-tertiary font-medium">{{ locale.desc }}</p>
       </div>
       <button
-        class="flex items-center gap-2 px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary hover:border-border-tertiary transition-all disabled:opacity-50"
+        class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary hover:border-border-tertiary transition-all disabled:opacity-50"
         :disabled="loading || configLoading"
         @click="refreshAll"
       >
@@ -28,12 +28,12 @@
     <section class="bg-bg-secondary-40 border border-border-secondary rounded-2xl p-4 space-y-4">
       <div class="space-y-1">
         <h3 class="text-sm font-bold text-text-primary">{{ locale.configTitle }}</h3>
-        <p class="text-[11px] text-text-tertiary">{{ locale.configDesc }}</p>
+        <p class="text-xs text-text-tertiary">{{ locale.configDesc }}</p>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <label class="flex flex-col gap-1">
-          <span class="text-[10px] font-black uppercase tracking-widest text-text-disabled">{{ locale.colLevel }}</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-text-disabled">{{ locale.colLevel }}</span>
           <CustomSelect
             v-model="config.apiLogLevel"
             :options="levelOptions"
@@ -42,7 +42,7 @@
           />
         </label>
         <div class="flex flex-col gap-1">
-          <span class="text-[10px] font-black uppercase tracking-widest text-text-disabled">{{ locale.apiRetention }}</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-text-disabled">{{ locale.apiRetention }}</span>
           <input
             v-model.number="config.apiLogRetentionDays"
             type="number"
@@ -51,10 +51,10 @@
             :disabled="!canManage || !configLoaded"
             class="w-full px-3 py-2 rounded-xl bg-bg-tertiary border border-border-secondary text-xs text-text-primary focus:outline-none focus:border-border-tertiary disabled:opacity-60"
           >
-          <span class="text-[10px] text-text-disabled">{{ locale.retentionRange }} {{ RETENTION_MIN_DAYS.api }}-{{ RETENTION_MAX_DAYS }}</span>
+          <span class="text-xs text-text-disabled">{{ locale.retentionRange }} {{ RETENTION_MIN_DAYS.api }}-{{ RETENTION_MAX_DAYS }}</span>
         </div>
         <div class="flex flex-col gap-1">
-          <span class="text-[10px] font-black uppercase tracking-widest text-text-disabled">{{ locale.auditRetention }}</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-text-disabled">{{ locale.auditRetention }}</span>
           <input
             v-model.number="config.auditLogRetentionDays"
             type="number"
@@ -63,14 +63,14 @@
             :disabled="!canManage || !configLoaded"
             class="w-full px-3 py-2 rounded-xl bg-bg-tertiary border border-border-secondary text-xs text-text-primary focus:outline-none focus:border-border-tertiary disabled:opacity-60"
           >
-          <span class="text-[10px] text-text-disabled">{{ locale.retentionRange }} {{ RETENTION_MIN_DAYS.audit }}-{{ RETENTION_MAX_DAYS }}</span>
+          <span class="text-xs text-text-disabled">{{ locale.retentionRange }} {{ RETENTION_MIN_DAYS.audit }}-{{ RETENTION_MAX_DAYS }}</span>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
         <button
           v-if="canManage"
-          class="flex items-center gap-2 px-4 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary-hover transition-all disabled:opacity-50"
+          class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary-hover transition-all disabled:opacity-50"
           :disabled="configSaving || !configLoaded"
           @click="saveConfig"
         >
@@ -79,11 +79,11 @@
         </button>
 
         <template v-if="canManage && cleanupConfirming">
-          <span class="text-[11px] font-medium text-text-tertiary">
+          <span class="text-xs font-medium text-text-tertiary">
             {{ cleanupConfirming === 'audit' ? locale.cleanupAuditConfirm : locale.cleanupConfirm }}
           </span>
           <button
-            class="flex items-center gap-2 px-4 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-error-10 border border-error-20 text-error hover:bg-error-20 transition-all disabled:opacity-50"
+            class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-error-10 border border-error-20 text-error hover:bg-error-20 transition-all disabled:opacity-50"
             :disabled="cleaning"
             @click="runCleanup(cleanupConfirming)"
           >
@@ -91,7 +91,7 @@
             {{ cleaning ? locale.cleaning : locale.cleanupConfirmAction }}
           </button>
           <button
-            class="px-3 py-2 rounded-xl text-[11px] font-bold text-text-tertiary hover:text-text-primary transition-all"
+            class="px-3 py-2 rounded-xl text-xs font-bold text-text-tertiary hover:text-text-primary transition-all"
             :disabled="cleaning"
             @click="cleanupConfirming = ''"
           >
@@ -100,7 +100,7 @@
         </template>
         <template v-else-if="canManage">
           <button
-            class="flex items-center gap-2 px-4 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all disabled:opacity-50"
+            class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all disabled:opacity-50"
             :disabled="cleaning"
             @click="cleanupConfirming = 'api'"
           >
@@ -108,7 +108,7 @@
             {{ locale.cleanup }}
           </button>
           <button
-            class="flex items-center gap-2 px-4 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all disabled:opacity-50"
+            class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all disabled:opacity-50"
             :disabled="cleaning"
             @click="cleanupConfirming = 'audit'"
           >
@@ -117,28 +117,28 @@
           </button>
         </template>
 
-        <span class="text-[11px] text-text-disabled">{{ locale.retentionHint }}</span>
+        <span class="text-xs text-text-disabled">{{ locale.retentionHint }}</span>
       </div>
     </section>
 
     <!-- 统计 -->
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
       <div class="bg-bg-secondary-40 border border-border-secondary rounded-2xl p-4 space-y-1">
-        <p class="text-[10px] font-black uppercase tracking-widest text-text-disabled">{{ locale.statTotal }}</p>
-        <p class="text-lg font-black text-text-primary tabular-nums">{{ stats.total }}</p>
+        <p class="text-xs font-bold uppercase tracking-wider text-text-disabled">{{ locale.statTotal }}</p>
+        <p class="text-lg font-bold text-text-primary tabular-nums">{{ stats.total }}</p>
       </div>
       <div class="bg-bg-secondary-40 border border-border-secondary rounded-2xl p-4 space-y-1">
-        <p class="text-[10px] font-black uppercase tracking-widest text-text-disabled">{{ locale.statErrors }}</p>
-        <p class="text-lg font-black text-error tabular-nums">{{ stats.errors }}</p>
+        <p class="text-xs font-bold uppercase tracking-wider text-text-disabled">{{ locale.statErrors }}</p>
+        <p class="text-lg font-bold text-error tabular-nums">{{ stats.errors }}</p>
       </div>
       <div class="bg-bg-secondary-40 border border-border-secondary rounded-2xl p-4 space-y-1">
-        <p class="text-[10px] font-black uppercase tracking-widest text-text-disabled">{{ locale.statAvg }}</p>
-        <p class="text-lg font-black text-text-primary tabular-nums">{{ stats.avgResponseTime }} ms</p>
+        <p class="text-xs font-bold uppercase tracking-wider text-text-disabled">{{ locale.statAvg }}</p>
+        <p class="text-lg font-bold text-text-primary tabular-nums">{{ stats.avgResponseTime }} ms</p>
       </div>
       <div class="bg-bg-secondary-40 border border-border-secondary rounded-2xl p-4 space-y-1">
-        <p class="text-[10px] font-black uppercase tracking-widest text-text-disabled">{{ locale.statOldest }}</p>
+        <p class="text-xs font-bold uppercase tracking-wider text-text-disabled">{{ locale.statOldest }}</p>
         <p class="text-xs font-bold text-text-primary tabular-nums">{{ stats.oldestAt || locale.emptyValue }}</p>
-        <p class="text-[10px] text-text-disabled">{{ locale.statNewest }} {{ stats.newestAt || locale.emptyValue }}</p>
+        <p class="text-xs text-text-disabled">{{ locale.statNewest }} {{ stats.newestAt || locale.emptyValue }}</p>
       </div>
     </section>
 
@@ -178,16 +178,16 @@
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="flex flex-col gap-1">
-          <span class="text-[10px] font-black uppercase tracking-widest text-text-disabled">{{ locale.filterStartDate }}</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-text-disabled">{{ locale.filterStartDate }}</span>
           <AppDatePicker v-model="filters.startDate" />
         </div>
         <div class="flex flex-col gap-1">
-          <span class="text-[10px] font-black uppercase tracking-widest text-text-disabled">{{ locale.filterEndDate }}</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-text-disabled">{{ locale.filterEndDate }}</span>
           <AppDatePicker v-model="filters.endDate" />
         </div>
         <div class="flex items-end gap-2 lg:col-span-2">
           <button
-            class="flex items-center gap-2 px-4 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary-hover transition-all disabled:opacity-50"
+            class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-primary text-white hover:bg-primary-hover transition-all disabled:opacity-50"
             :disabled="loading"
             @click="applyFilters"
           >
@@ -195,7 +195,7 @@
             {{ locale.apply }}
           </button>
           <button
-            class="px-4 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all"
+            class="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all"
             @click="resetFilters"
           >
             {{ locale.reset }}
@@ -206,7 +206,7 @@
       <div class="flex flex-wrap items-center gap-2 border-t border-border-secondary pt-3">
         <button
           v-if="canRead"
-          class="flex items-center gap-2 px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all disabled:opacity-50"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all disabled:opacity-50"
           :disabled="exporting"
           @click="exportLogs('csv')"
         >
@@ -215,14 +215,14 @@
         </button>
         <button
           v-if="canRead"
-          class="flex items-center gap-2 px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all disabled:opacity-50"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-bg-tertiary border border-border-secondary text-text-tertiary hover:text-text-primary hover:bg-bg-quaternary transition-all disabled:opacity-50"
           :disabled="exporting"
           @click="exportLogs('jsonl')"
         >
           <FileText :size="14" />
           {{ locale.exportRaw }}
         </button>
-        <span class="text-[11px] text-text-disabled">{{ locale.exportHint }}</span>
+        <span class="text-xs text-text-disabled">{{ locale.exportHint }}</span>
       </div>
     </section>
 
@@ -248,7 +248,7 @@
         <td class="px-4 py-3">
           <span
             :class="[
-              'inline-block px-2 py-1 rounded-full text-[10px] font-black tabular-nums border',
+              'inline-block px-2 py-1 rounded-full text-xs font-bold tabular-nums border',
               log.statusCode >= 400
                 ? 'bg-error-10 text-error border-error-20'
                 : 'bg-success-10 text-success border-success-20'

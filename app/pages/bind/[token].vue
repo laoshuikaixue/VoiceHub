@@ -6,7 +6,7 @@
           <Icon name="user" :size="20" aria-hidden="true" />
         </span>
         <div class="min-w-0">
-          <h1 id="bind-title" class="text-base font-black text-text-primary">{{ msg('title') }}</h1>
+          <h1 id="bind-title" class="text-base font-bold text-text-primary">{{ msg('title') }}</h1>
           <p class="mt-1 text-sm text-text-tertiary">{{ msg('subtitle') }}</p>
         </div>
       </header>

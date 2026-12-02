@@ -18,6 +18,7 @@ import {
   PRIV_ADMIN_CONSOLE
 } from '../../app/utils/admin-permissions.ts'
 import { resolveAdminRouteGuard } from '../../server/utils/admin-permission-routes.ts'
+import { ADMIN_SETTINGS_SCOPES } from '../../server/utils/admin-settings-scope.ts'
 
 // 系统设置权限边界：涉及用户数据与凭据的字段归超级管理员，运营配置留给普通管理员
 const read = (relative: string) => readFileSync(join(import.meta.dirname, relative), 'utf8')
@@ -59,6 +60,7 @@ const MUST_BE_SUPER_ADMIN = [
   /^telemetryEnabled/,
   /^defaultTheme$/,
   /^enabledThemes$/,
+  /^accentColor$/,
   /^siteTitle$/,
   /^siteDescription$/,
   /^siteLogoUrl$/,
@@ -98,6 +100,16 @@ test('清单字段都是 systemSettings 的真实列', () => {
   assert.ok(WRITABLE_FIELDS.has('smtpPassword'), '写入字段提取失效')
 })
 
+test('accentColor 不属于任何模块配置 scope，不能绕过 secrets 守卫', () => {
+  for (const [scope, config] of Object.entries(ADMIN_SETTINGS_SCOPES)) {
+    assert.equal(
+      (config.fields as readonly string[]).includes('accentColor'),
+      false,
+      `scope ${scope} 不应包含 accentColor`
+    )
+  }
+})
+
 test('可写字段中的凭据与用户数据类全部收归超级管理员', () => {
   const leaked = [...WRITABLE_FIELDS].filter((field) => isSuperAdminOnly(field) && !SUPER_ADMIN_FIELDS.has(field))
   assert.deepEqual(leaked, [], `以下敏感字段未收权：${leaked.join(', ')}`)
@@ -112,14 +124,15 @@ test('运营配置未被误收，普通管理员仍可维护', () => {
 
 test('剔除与命中函数按清单工作', () => {
   assert.deepEqual(
-    findSuperAdminOnlySettingFields({ dailySubmissionLimit: 5, smtpHost: 'smtp', astrbotToken: 't' }),
-    ['smtpHost', 'astrbotToken']
+    findSuperAdminOnlySettingFields({ dailySubmissionLimit: 5, smtpHost: 'smtp', astrbotToken: 't', accentColor: '#39c5bb' }),
+    ['smtpHost', 'astrbotToken', 'accentColor']
   )
   const stripped = stripSuperAdminOnlySettingFields({
     dailySubmissionLimit: 5,
     siteTitle: 'VoiceHub',
     smtpHost: 'smtp',
     hideStudentInfo: true,
+    accentColor: '#39c5bb',
     platformOrder: '[]'
   })
   // 站点文案与凭据类被剔除，限额与音源平台留给普通管理员

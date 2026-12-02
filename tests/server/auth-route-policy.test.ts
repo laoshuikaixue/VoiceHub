@@ -13,6 +13,8 @@ import {
 test('匿名用户可以访问公共接口', () => {
   assert.equal(isPublicApiPath('/api/songs/public', 'GET'), true)
   assert.equal(shouldBypassPublicApiAuthentication('/api/songs/public', 'GET', false), true)
+  assert.equal(isPublicApiPath('/api/site-config-accent.css', 'GET'), true)
+  assert.equal(shouldBypassPublicApiAuthentication('/api/site-config-accent.css', 'GET', false), true)
 })
 
 test('OAuth 注册选项接口对匿名请求放行（binding-token 由接口自身校验）', () => {
@@ -53,6 +55,8 @@ test('公共 API 只放行已注册的 HTTP 方法', () => {
   assert.equal(isPublicApiPath('/api/auth/login', 'GET'), false)
   assert.equal(isPublicApiPath('/api/site-config', 'GET'), true)
   assert.equal(isPublicApiPath('/api/site-config', 'POST'), false)
+  assert.equal(isPublicApiPath('/api/site-config-accent.css', 'GET'), true)
+  assert.equal(isPublicApiPath('/api/site-config-accent.css', 'POST'), false)
   assert.equal(isPublicApiPath('/api/music/state', 'POST'), true)
   assert.equal(isPublicApiPath('/api/music/state', 'GET'), false)
 })

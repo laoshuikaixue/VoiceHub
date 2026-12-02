@@ -71,6 +71,11 @@ export const siteConfig = {
 
   themeSettings: 'Theme Settings',
   themeSettingsDesc: 'Control each theme separately and use the star to choose the default theme.',
+  accentColor: 'Site Accent Color',
+  accentColorDesc: 'Overrides buttons, links, and selected states across themes. Leave empty to use the theme default.',
+  accentColorReset: 'Use theme default',
+  accentColorHint: 'Supports #RGB or #RRGGBB.',
+  accentColorInvalid: 'Enter a valid HEX color, e.g. #3b82f6.',
   setDefaultTheme: 'Set as default theme',
   enableTheme: 'Enable theme',
   disableTheme: 'Disable theme',
@@ -377,6 +382,7 @@ export const common = {
   confirm: 'Confirm',
   close: 'Close',
   retry: 'Retry',
+  loading: 'Loading',
   edit: 'Edit',
   delete: 'Delete',
   actions: 'Actions',
@@ -722,7 +728,7 @@ export const pages = {
         unbind: 'Unlink',
         unbindTitle: 'Unlink Platform',
         unbindMessage: 'Unlink {0}? You will stop receiving notifications on this platform.',
-        unbound: 'Platform unlinked',
+        unboundSuccess: 'Platform unlinked',
         unbindFailed: 'Failed to unlink',
         codeFailed: 'Failed to generate code',
         loadFailed: 'Failed to load platform link status'
@@ -841,6 +847,8 @@ export const pages = {
       'api-keys': 'API Key Management',
       'card-codes': 'Card Codes',
       'system-board': 'System Board',
+      'audit-log': 'Audit Log',
+      logs: 'Logs',
       permissions: 'Permissions'
     },
     roles: {
@@ -900,6 +908,7 @@ export const pages = {
     loginRequiredDesc: 'You need to log in to view notifications',
     loginNow: 'Log In Now',
     notificationCenter: 'Notification Center',
+    notificationSettingsLabel: 'Notification settings',
     unreadOverview: 'Unread overview',
     unreadCountSummary: (count: number) => `${count} unread notification${count === 1 ? '' : 's'}`,
     viewUnreadNotifications: 'View unread',
@@ -1359,7 +1368,17 @@ export const pages = {
     },
     appLoadingScreen: {
       ariaLabel: 'VoiceHub is loading',
-      message: 'Syncing schedules, songs, and user status'
+      message: 'Syncing schedules, songs, and user status',
+      phases: {
+        start: 'Starting',
+        config: 'Reading site config',
+        auth: 'Checking session',
+        slow: 'Slow network',
+        content: 'Loading content',
+        fallback: 'Using fallback data',
+        finalizing: 'Finalizing',
+        complete: 'Ready'
+      }
     }
   },
   ui: {

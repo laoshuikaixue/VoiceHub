@@ -1,4 +1,5 @@
 import { ref, computed, type Ref } from 'vue'
+import { ACCENT_VARS, buildAccentCssVars, normalizeHexColor } from '~/utils/accent-color'
 
 /** 主题类型（'System' = 跟随系统，'ClassicDark' = 经典深色，'ClassicLight' = 经典浅色，'ModernLight' = 现代浅色）*/
 export type Theme = 'System' | 'ClassicDark' | 'ClassicLight' | 'ModernLight'
@@ -17,10 +18,33 @@ let systemQuery: MediaQueryList | null = null
 let systemChangeHandler: ((event: MediaQueryListEvent) => void) | null = null
 const enabledThemes = ref<Theme[]>([...THEMES])
 let siteDefault: Theme = 'System'
+let siteAccent: string | null = null
+
+/** 站点配置在客户端应用后移除 SSR 强调色样式，避免清空或切换颜色时回退到旧值 */
+export function clearSsrAccentLink() {
+  if (typeof document === 'undefined') return
+  document.querySelector('link[href*="site-config-accent.css"]')?.remove()
+}
+
+/** 应用站点强调色；传入空值恢复主题默认色 */
+export function applyAccentColor(value: unknown) {
+  if (import.meta.server) return
+  siteAccent = normalizeHexColor(value)
+  const root = document.documentElement
+  if (!siteAccent) {
+    for (const name of ACCENT_VARS) root.style.removeProperty(name)
+    return
+  }
+
+  const values = buildAccentCssVars(siteAccent)
+  if (!values) return
+  for (const [name, value] of Object.entries(values)) root.style.setProperty(name, value)
+}
 
 function applyTheme(t: Theme) {
   current!.value = t
   document.documentElement.setAttribute('data-theme', t)
+  applyAccentColor(siteAccent)
 }
 
 /** 注册系统配色偏好监听：系统切换时自动应用对应经典主题 */
@@ -121,8 +145,13 @@ export function useTheme() {
 }
 
 /** 应用服务端主题策略；用户已保存的主题优先于站点默认主题。 */
-export function applyThemeConfig(defaultTheme: unknown, configuredThemes: unknown) {
+export function applyThemeConfig(
+  defaultTheme: unknown,
+  configuredThemes: unknown,
+  accentColor: unknown = null
+) {
   if (import.meta.server) return
+  applyAccentColor(accentColor)
   if (!current || !selected) {
     console.warn('applyThemeConfig: useTheme 尚未初始化，主题配置暂不生效')
     return

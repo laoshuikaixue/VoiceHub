@@ -1,43 +1,27 @@
 <template>
-  <Teleport to="body">
-    <Transition
-      enter-active-class="transition duration-300 ease-out"
-      enter-from-class="opacity-0 scale-95"
-      enter-to-class="opacity-100 scale-100"
-      leave-active-class="transition duration-200 ease-in"
-      leave-from-class="opacity-100 scale-100"
-      leave-to-class="opacity-0 scale-95"
-    >
-      <div
-        v-if="show"
-        class="fixed inset-0 z-[2100] flex items-center justify-center p-4 bg-bg-primary-80 backdrop-blur-sm"
-        @click="handleCancel"
-      >
-        <div
-          class="bg-bg-secondary border border-border-secondary w-full max-w-md rounded-3xl overflow-hidden shadow-2xl"
-          @click.stop
-        >
-          <div class="p-8">
-            <div class="flex items-center gap-3 mb-3">
-              <div
-                class="w-10 h-10 rounded-xl bg-warning-10 flex items-center justify-center text-warning shrink-0"
-              >
-                <ShieldAlert :size="20" />
-              </div>
-              <h3 class="text-lg font-black text-text-primary tracking-tight">{{ locale.title }}</h3>
-            </div>
-            <p class="text-xs text-text-tertiary leading-relaxed mb-6">{{ resolvedDesc }}</p>
+  <AppModal
+    :show="show"
+    :title="locale.title"
+    :description="resolvedDesc"
+    size="md"
+    @close="handleCancel"
+  >
+    <template #icon>
+      <div class="w-10 h-10 rounded-xl bg-warning-10 flex items-center justify-center text-warning shrink-0">
+        <ShieldAlert :size="20" />
+      </div>
+    </template>
 
-            <form class="space-y-4" @submit.prevent="submit">
+    <form id="step-up-form" class="space-y-4" @submit.prevent="submit">
               <div v-if="method === 'totp'" class="space-y-2">
-                <label class="block text-[10px] font-black text-text-tertiary uppercase tracking-widest ml-1">
+                <label class="block text-xs font-bold text-text-tertiary uppercase tracking-wider ml-1">
                   {{ locale.code }}
                 </label>
                 <input
                   ref="codeInput"
                   v-model="code"
                   autocomplete="one-time-code"
-                  class="w-full bg-bg-primary border border-border-secondary rounded-2xl px-4 py-3 text-xs focus:outline-none focus:border-primary-30 transition-all text-text-primary tracking-[0.3em] font-black"
+                  class="w-full bg-bg-primary border border-border-secondary rounded-2xl px-4 py-3 text-xs focus:outline-none focus:border-primary-30 transition-all text-text-primary tracking-[0.3em] font-bold"
                   :placeholder="locale.codePlaceholder"
                   inputmode="numeric"
                   maxlength="6"
@@ -46,7 +30,7 @@
               </div>
 
               <div v-else class="space-y-2">
-                <label class="block text-[10px] font-black text-text-tertiary uppercase tracking-widest ml-1">
+                <label class="block text-xs font-bold text-text-tertiary uppercase tracking-wider ml-1">
                   {{ locale.password }}
                 </label>
                 <input
@@ -61,7 +45,7 @@
 
               <button
                 v-if="boundTotp"
-                class="text-[10px] font-black text-primary uppercase tracking-widest hover:underline"
+                class="text-xs font-bold text-primary uppercase tracking-wider hover:underline"
                 :disabled="loading"
                 type="button"
                 @click="toggleMethod"
@@ -77,36 +61,37 @@
                 <span>{{ error }}</span>
               </div>
 
-              <div class="flex gap-3 pt-2">
-                <button
-                  class="flex-1 px-6 py-4 bg-bg-tertiary hover:bg-bg-quaternary text-text-secondary text-xs font-black rounded-2xl transition-all uppercase tracking-widest disabled:opacity-50"
-                  :disabled="loading"
-                  type="button"
-                  @click="handleCancel"
-                >
-                  {{ locale.cancel }}
-                </button>
-                <button
-                  class="flex-[2] px-6 py-4 bg-primary-hover hover:bg-primary text-white text-xs font-black rounded-2xl transition-all uppercase tracking-widest flex items-center justify-center gap-2 disabled:opacity-50 active:scale-95"
-                  :disabled="loading || !canSubmit"
-                  type="submit"
-                >
-                  <AppSpinner v-if="loading" :size="16" color="white" />
-                  <ShieldCheck v-else :size="16" />
-                  {{ loading ? locale.verifying : locale.verify }}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+    </form>
+
+    <template #footer>
+      <div class="flex gap-3 w-full">
+        <button
+          class="flex-1 px-6 py-4 bg-bg-tertiary hover:bg-bg-quaternary text-text-secondary text-xs font-bold rounded-2xl transition-all uppercase tracking-wider disabled:opacity-50"
+          :disabled="loading"
+          type="button"
+          @click="handleCancel"
+        >
+          {{ locale.cancel }}
+        </button>
+        <button
+          class="flex-[2] px-6 py-4 bg-primary-hover hover:bg-primary text-white text-xs font-bold rounded-2xl transition-all uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-50 active:scale-95"
+          :disabled="loading || !canSubmit"
+          type="submit"
+          form="step-up-form"
+        >
+          <AppSpinner v-if="loading" :size="16" color="white" />
+          <ShieldCheck v-else :size="16" />
+          {{ loading ? locale.verifying : locale.verify }}
+        </button>
       </div>
-    </Transition>
-  </Teleport>
+    </template>
+  </AppModal>
 </template>
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { AlertCircle, ShieldAlert, ShieldCheck } from '@lucide/vue'
+import AppModal from '~/components/UI/Common/AppModal.vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import { useAuth } from '~/composables/useAuth'
 import { extractErrorCode, useServerErrors } from '~/composables/useLocaleText'

@@ -110,6 +110,7 @@ export const SUPER_ADMIN_ONLY_SETTING_FIELDS = [
   // 站点主题
   'defaultTheme',
   'enabledThemes',
+  'accentColor',
   // 角色权限模板：改写即可自我提权
   'rolePermissionTemplates'
 ] as const

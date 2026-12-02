@@ -2,7 +2,7 @@
   <div class="group space-y-1.5">
     <label
       :for="inputId"
-      class="text-[10px] font-black text-text-disabled uppercase tracking-widest transition-colors group-focus-within:text-primary"
+      class="text-xs font-bold text-text-disabled uppercase tracking-wider transition-colors group-focus-within:text-primary"
     >{{ label }}</label>
     <input
       :id="inputId"
@@ -23,7 +23,7 @@
       ]"
       @input="$emit('update:modelValue', $event.target.value)"
     >
-    <p v-if="error" :id="errorId" class="text-[11px] text-error" role="alert">{{ error }}</p>
+    <p v-if="error" :id="errorId" class="text-xs text-error" role="alert">{{ error }}</p>
   </div>
 </template>
 
@@ -51,8 +51,8 @@ const inputId = computed(() => props.id || generatedId)
 const errorId = computed(() => `${inputId.value}-error`)
 const sizeClass = computed(() => {
   switch (props.size) {
-    case 'xs': return 'px-2 py-1 text-[10px]'
-    case 'sm': return 'px-3 py-2 text-[11px]'
+    case 'xs': return 'px-2 py-1 text-xs'
+    case 'sm': return 'px-3 py-2 text-xs'
     case 'lg': return 'px-4 py-3 text-sm'
     case 'xl': return 'p-3 text-base'
     case 'md':

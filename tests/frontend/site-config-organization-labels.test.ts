@@ -17,7 +17,7 @@ async function loadSiteConfig() {
   const mocks: Record<string, string> = {
     '~/utils/oauth': 'export const getAggregateOAuthLoginTypesOrDefault=()=>[];export const getProviderDisplayName=()=>""',
     '~/utils/esaCaptcha': 'export const parseEsaCaptchaScenes=()=>[]',
-    '~/composables/useTheme': 'export const useTheme=()=>({isDark:{value:false}});export const applyThemeConfig=()=>{}',
+    '~/composables/useTheme': 'export const useTheme=()=>({isDark:{value:false}});export const applyThemeConfig=()=>{};export const clearSsrAccentLink=()=>{}',
     '~/utils/locale': 'export const useOrganizationLabelConfig=()=>__state.organizationLabels'
   }
   const bundle = await build({
