@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { parse, compileScript, compileTemplate } from 'vue/compiler-sfc'
 import { canUseAdminPage, hasPermission } from '../../app/utils/admin-permissions.ts'
 import { summarizeScheduleDuration, estimateBroadcastDuration } from '../../app/utils/schedule-duration.ts'
-import { createBroadcastClockMonitor } from '../../app/utils/broadcast-session.ts'
+import { broadcastDeadline, createBroadcastClockMonitor } from '../../app/utils/broadcast-session.ts'
 import { admin as zhAdmin, serverErrors as zhErrors, siteConfig as zhSiteConfig } from '../../app/utils/locale/zh-CN.ts'
 import { admin as enAdmin, serverErrors as enErrors, siteConfig as enSiteConfig } from '../../app/utils/locale/en-US.ts'
 import { resolveAdminRouteGuard } from '../../server/utils/admin-permission-routes.ts'
@@ -206,23 +206,49 @@ test('手动开播不受已播记录限制，日期或结束时间不符时有�
   assert.deepEqual(check({ ...fixture, canControl: false }), ['playNeedsPermission'])
 })
 
-test('较晚返回的旧心跳不会撤销新场次的有效租约', async () => {
+test('迟到的旧租约样本不覆盖新租约，续期扣除请求往返时间', () => {
   const source = parse(readFileSync('app/components/Admin/BroadcastPlayback.vue', 'utf8')).descriptor.scriptSetup!.content
-  const simulate = new Function('timestamp', 'isEnhanced', `
-    const armed = { value: true }, active = { value: null }, canControl = { value: true }
-    const enhancedSafety = { value: isEnhanced }
-    let heartbeatPending = false, controlEpoch = 0, lastLeaseTimestamp = 120, lost = false
-    const device = 'test', disposed = false
-    const tick = () => {}
-    const loseControl = () => { lost = true }
-    const renewLease = () => {}
-    const $fetch = async () => ({ timestamp, leaseLost: 'expired' })
-    ${source.slice(source.indexOf('async function heartbeat'), source.indexOf('async function refreshSignal'))}
-    return heartbeat().then(() => lost)
+  const simulate = new Function('broadcastDeadline', 'timestamp', `
+    let lastLeaseTimestamp = 120, leaseDeadline = 5000
+    const performance = { now: () => 1000 }
+    ${source.slice(source.indexOf('function renewLease'), source.indexOf('function applyControl'))}
+    renewLease({ timestamp, expiresAt: timestamp + 12000 }, 800)
+    return { lastLeaseTimestamp, leaseDeadline }
   `)
-  assert.equal(await simulate(110, true), false)
-  assert.equal(await simulate(130, true), true)
-  assert.equal(await simulate(130, false), false)
+  assert.deepEqual(simulate(broadcastDeadline, 110), { lastLeaseTimestamp: 120, leaseDeadline: 5000 })
+  assert.deepEqual(simulate(broadcastDeadline, 130), { lastLeaseTimestamp: 130, leaseDeadline: 12800 })
+})
+
+test('结束场次时鉴权失效清除待停止状态，后续轮询不重复 stop 和 sync', async () => {
+  const source = parse(readFileSync('app/components/Admin/BroadcastPlayback.vue', 'utf8')).descriptor.scriptSetup!.content
+  const code = (from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to))
+  const simulate = new Function('statusCode', `
+    const active = { value: null }, armed = { value: false }, closing = { value: false }, interrupted = { value: null }
+    const stoppingRun = { value: 'run' }, continuityProgress = { value: null }, pendingDisarm = { value: false }
+    const canControl = { value: true }, busy = { value: false }, playing = { value: false }, mediaLoading = { value: false }
+    const device = 'test', disposed = false, emergencyStoppedRun = null, clockMonitor = null
+    const BROADCAST_PROGRESS_BATCH = 64, performance = { now: () => 0 }, localize = () => '鉴权失效'
+    const clearActive = () => {}, showToast = () => {}, t = key => key
+    const isTransientBroadcastError = () => false
+    const calls = []
+    const $fetch = async (_url, options) => { calls.push(options.body.action || 'sync'); throw Object.assign(new Error('失权'), { statusCode }) }
+    let pendingAdvance = null, localEndedRun = null, controlEpoch = 0, chain = Promise.resolve()
+    let syncPending = false, leaseDeadline = 0, signalDeadline = 0, lastLeaseTimestamp = 0, clockProbes = 0
+    const probeBroadcastClock = async () => { clockProbes++ }
+    ${code('function loseControl', 'function onPlaying')}
+    ${code('function command(', 'function shouldSyncBroadcast')}
+    ${code('function shouldSyncBroadcast', 'async function probeBroadcastClock')}
+    ${code('async function refreshSignal', 'function toggleUnattended')}
+    return { run: async () => { await refreshSignal(); await refreshSignal(); await refreshSignal();
+      return { calls, stopping: stoppingRun.value, clockProbes, syncing: shouldSyncBroadcast() } } }
+  `)
+  for (const status of [401, 403]) {
+    const result = await simulate(status).run()
+    assert.equal(result.stopping, null)
+    assert.equal(Boolean(result.syncing), false)
+    assert.deepEqual(result.calls, ['stop', 'sync'])
+    assert.equal(result.clockProbes, 2)
+  }
 })
 
 test('增强安全控制失联停播，关闭时已获服务器授权的歌单继续推进', async () => {
@@ -263,6 +289,29 @@ test('增强安全控制失联停播，关闭时已获服务器授权的歌单�
   assert.equal(relaxed.state().active, null)
 })
 
+test('隐藏播出页面提示后台限制，返回时先检查租约再同步且不自动重新值守', () => {
+  const source = parse(readFileSync('app/components/Admin/BroadcastPlayback.vue', 'utf8')).descriptor.scriptSetup!.content
+  const create = new Function(`
+    const pageHidden = { value: false }, document = { hidden: false }
+    const armed = { value: true }, active = { value: null }, calls = []
+    const cancelEmergencyHold = () => calls.push('cancel'), showToast = message => calls.push(message), t = key => key
+    const tick = () => calls.push('tick'), refreshSignal = () => calls.push('sync')
+    ${source.slice(source.indexOf('function handleVisibilityChange'), source.indexOf('async function save()'))}
+    return { pageHidden, document, calls, handleVisibilityChange }
+  `)
+  const f = create()
+  f.document.hidden = true
+  f.handleVisibilityChange()
+  assert.equal(f.pageHidden.value, true)
+  assert.deepEqual(f.calls, ['cancel', 'backgroundWarning'])
+  f.document.hidden = false
+  f.handleVisibilityChange()
+  assert.equal(f.pageHidden.value, false)
+  assert.deepEqual(f.calls, ['cancel', 'backgroundWarning', 'tick', 'sync'])
+  for (const locale of [zhAdmin.broadcastPlayback, enAdmin.broadcastPlayback]) assert.ok(locale.backgroundWarning)
+  assert.doesNotMatch(source, /setInterval\(heartbeat/)
+})
+
 test('安全模式设置同时提供开启和关闭提示', () => {
   const filename = 'app/components/Admin/SiteConfigManager.vue'
   const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
@@ -282,7 +331,7 @@ function broadcastServiceFixture() {
   return new Function(`
     const start = Date.parse('2026-11-30T04:00:00Z'), end = start + 120_000
     let now = start - 1_000, enhanced = true, current = null, sequence = 0
-    const marks = [], claims = new Set()
+    const marks = [], claims = new Set(), writes = []
     const slot = { id: 1, enabled: true, broadcastAutoStart: true, broadcastStopAtEnd: true, broadcastMarkPlayed: true }
     const entries = [10, 20, 30].map(id => ({ id, song: { id, played: false } }))
     const tx = {
@@ -294,8 +343,8 @@ function broadcastServiceFixture() {
           if (claims.has(key)) return []
           claims.add(key); return [value]
         } })
-      }) : ({ onConflictDoUpdate: async () => { current = value } }) }),
-      update: () => ({ set: fields => ({ where: async () => { Object.assign(current, fields) } }) }),
+      }) : ({ onConflictDoUpdate: async () => { current = value; writes.push({ kind: 'upsert', fields: { ...value } }) } }) }),
+      update: () => ({ set: fields => ({ where: async () => { Object.assign(current, fields); writes.push({ kind: 'update', fields }) } }) }),
       delete: () => ({ where: async () => { current = null } })
     }
     const db = { transaction: callback => callback(tx) }
@@ -318,13 +367,61 @@ function broadcastServiceFixture() {
     ${command}
     const actor = { device: 'station-a', userId: 1, authSession: 'session-a' }
     const other = { device: 'station-b', userId: 2, authSession: 'session-b' }
-    return { start, end, slot, marks, claims,
+    return { start, end, slot, marks, claims, writes,
       time: offset => { now = start + offset },
       safety: value => { enhanced = value },
-      send: (input, mark = true, fromOther = false) => commandBroadcast(fromOther ? other : actor, input, mark)
+      send: (input, mark = true, fromOther = false) => commandBroadcast(typeof fromOther === 'object' ? fromOther : fromOther ? other : actor, input, mark)
     }
   `)()
 }
+
+test('同步单独续租且稳态仅更新到期字段，非持权终端不能续租', async () => {
+  const f = broadcastServiceFixture()
+  const run = (await f.send({ action: 'start', slotId: 1 })).active.id
+  const sync = { action: 'sync', endIfIdle: false }
+  const initial = f.writes[0].fields.expiresAt.getTime()
+  f.time(9000)
+  const first = await f.send(sync)
+  assert.equal(first.active.id, run)
+  assert.ok(first.expiresAt > initial)
+  assert.equal(f.writes.at(-1).kind, 'update')
+  assert.deepEqual(Object.keys(f.writes.at(-1).fields), ['expiresAt'])
+  f.time(18000)
+  assert.equal((await f.send(sync)).leaseLost, null)
+  const count = f.writes.length
+  assert.equal((await f.send(sync, true, true)).leaseLost, 'taken')
+  assert.equal(f.writes.length, count)
+  f.time(30001)
+  assert.equal((await f.send(sync)).leaseLost, 'expired')
+  assert.equal(f.writes.length, count)
+})
+
+test('同步自动开播和补报仍持久化完整状态，重复完播只标记一次', async () => {
+  const f = broadcastServiceFixture()
+  await f.send({ action: 'arm' })
+  f.time(0)
+  const run = (await f.send({ action: 'sync', endIfIdle: false })).active.id
+  assert.equal(f.writes.at(-1).kind, 'upsert')
+  assert.deepEqual(f.writes.at(-1).fields.queue, [10, 20, 30])
+  const progress = { action: 'sync', endIfIdle: false, progress: { run, tracks: [{ entryId: 10, result: 'completed' }], more: false } }
+  assert.deepEqual((await f.send(progress)).updatedSongIds, [10])
+  assert.equal(f.writes.at(-1).kind, 'upsert')
+  assert.equal(f.writes.at(-1).fields.cursor, 1)
+  assert.deepEqual((await f.send(progress)).updatedSongIds, [])
+  assert.equal(f.writes.at(-1).kind, 'update')
+  assert.deepEqual(f.marks, [10])
+})
+
+test('宽松模式同账号新页面也不得自动夺取失联播出端的租约', async () => {
+  const f = broadcastServiceFixture()
+  f.safety(false)
+  const run = (await f.send({ action: 'start', slotId: 1 })).active.id
+  f.time(18000)
+  const reloaded = { device: 'new-page', userId: 1, authSession: 'session-a' }
+  await assert.rejects(f.send({ action: 'start', slotId: 1 }, true, reloaded), /BROADCAST_BUSY/)
+  assert.equal((await f.send({ action: 'release' }, true, reloaded)).leaseLost, 'taken')
+  assert.equal((await f.send({ action: 'sync', endIfIdle: false })).active.id, run)
+})
 
 test('只在窗口内向持权终端下发自动开播，同日期和时段不重复开播', async () => {
   const f = broadcastServiceFixture()

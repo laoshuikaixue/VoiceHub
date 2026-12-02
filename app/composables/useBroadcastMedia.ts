@@ -88,10 +88,10 @@ export function useBroadcastMedia() {
     return JSON.stringify([song.id, song.musicPlatform, song.musicId, song.playUrl, requested ?? quality.getQuality(song.musicPlatform || '')])
   }
 
-  function resolveSource(song: BroadcastSong, requested?: number) {
+  function resolveSource(song: BroadcastSong, requested?: number, preferProxy = false) {
     const platform = song.musicPlatform || ''
     return getMusicUrlResult(platform, song.musicId || '', song.playUrl ?? undefined, {
-      quality: requested ?? quality.getQuality(platform), strictComplete: true, songId: song.id,
+      quality: requested ?? quality.getQuality(platform), strictComplete: true, songId: song.id, preferProxy,
       ignoreProvidedUrl: !!song.musicId && PLATFORM_AUTHORIZED_PLATFORMS.includes(platform),
       musicInfo: { name: song.title, artist: song.artist, rawItem: { ...song, ...(
         song.musicSourceData && typeof song.musicSourceData === 'object' ? song.musicSourceData : {}
@@ -110,7 +110,7 @@ export function useBroadcastMedia() {
         const controller = new AbortController()
         prefetch = controller
         try {
-          const result = await resolveSource(song)
+          const result = await resolveSource(song, undefined, true)
           if (!result.url || controller.signal.aborted) continue
           const reply = await fetch(result.url, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]) })
           if (!reply.ok || !reply.body || Number(reply.headers.get('content-length')) > trackLimit) continue
@@ -140,6 +140,7 @@ export function useBroadcastMedia() {
           } finally { URL.revokeObjectURL(url) }
         } catch {
           // 音源不支持下载、请求超时等情况由正式播放时继续尝试。
+          if (!controller.signal.aborted) console.warn(`[播放控制] 歌曲 ${song.id} 预缓存失败，正式播放时重试`)
         } finally {
           if (!controller.signal.aborted) tried.add(key)
           prefetch = null
@@ -152,8 +153,9 @@ export function useBroadcastMedia() {
     }
   }
 
-  function prepare(songs: BroadcastSong[]) {
+  function prepare(songs: BroadcastSong[], currentSong?: BroadcastSong) {
     const keys = new Set(songs.map(song => cacheKey(song)))
+    if (currentSong) keys.add(cacheKey(currentSong))
     queue = songs
     for (const key of tried) if (!keys.has(key)) tried.delete(key)
     for (const [key, blob] of cache) {

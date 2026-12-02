@@ -306,8 +306,17 @@ export async function commandBroadcast(actor: Actor, command: BroadcastCommand, 
       await tx.delete(broadcastPlayback).where(eq(broadcastPlayback.id, 1))
       return { ...empty, leaseLost: null, updatedSongIds, marked }
     }
-    if (command.action === 'arm' || command.action === 'start' || command.action === 'resume') lease.expiresAt = new Date(timestamp + BROADCAST_LEASE_MS)
-    await tx.insert(broadcastPlayback).values(lease).onConflictDoUpdate({ target: broadcastPlayback.id, set: lease })
+    if (command.action === 'arm' || command.action === 'start' || command.action === 'resume' || command.action === 'sync') {
+      lease.expiresAt = new Date(timestamp + BROADCAST_LEASE_MS)
+    }
+    const unchanged = priorLease && lease.run === priorLease.run && lease.cursor === priorLease.cursor &&
+      lease.armedAt === priorLease.armedAt && lease.queue === priorLease.queue &&
+      lease.playDate === priorLease.playDate && lease.slotId === priorLease.slotId
+    if (command.action === 'sync' && unchanged) {
+      await tx.update(broadcastPlayback).set({ expiresAt: lease.expiresAt }).where(eq(broadcastPlayback.id, 1))
+    } else {
+      await tx.insert(broadcastPlayback).values(lease).onConflictDoUpdate({ target: broadcastPlayback.id, set: lease })
+    }
     return { timestamp, enhancedSafety, armed: lease.armedAt !== null, expiresAt: lease.expiresAt.getTime(), active, leaseLost: null, updatedSongIds, marked, audit }
   })
 }

@@ -21,6 +21,7 @@
         <p class="duty-hint text-xs text-text-tertiary">{{ t(armed ? 'ready' : 'keepOpen') }}</p>
       </div>
     </section>
+    <p v-if="pageHidden && (armed || active)" class="text-sm text-warning" role="alert">{{ t('backgroundWarning') }}</p>
 
     <section v-if="canRemoteDisarm || canEmergencyStop" class="broadcast-panel safety-controls">
       <div v-if="canRemoteDisarm" class="flex flex-wrap items-center gap-3">
@@ -184,6 +185,7 @@ const publicPlayer = useAudioPlayer()
 
 const clock = ref(null)
 const clockStatus = ref('connecting')
+const pageHidden = ref(false)
 let clockMonitor
 const today = computed(() => clock.value ? getBeijingDateString(new Date(clock.value)) : '')
 const date = ref('')
@@ -248,10 +250,9 @@ function explainPlayback(message) {
   showPlayReason.value = true
 }
 
-let device, tickTimer, pollTimer, syncTimer, pageTimer, requestId = 0, leaseDeadline = 0, signalDeadline = 0, disposed = false
+let device, tickTimer, syncTimer, pageTimer, requestId = 0, leaseDeadline = 0, signalDeadline = 0, disposed = false
 let lastLeaseTimestamp = 0
 let chain = Promise.resolve()
-let heartbeatPending = false
 let syncPending = false
 let clockProbePending = false
 let ending = false
@@ -407,6 +408,7 @@ function loseControl(recoverable = false) {
   armed.value = false
   pendingDisarm.value = false
   continuityProgress.value = null
+  stoppingRun.value = null
   localEndedRun = null
   leaseDeadline = 0
   signalDeadline = 0
@@ -530,26 +532,6 @@ function command(input, quiet = false) {
   return task.finally(() => { if (!quiet) busy.value = false })
 }
 
-async function heartbeat() {
-  if (heartbeatPending || (!armed.value && !active.value) || !canControl.value) return
-  heartbeatPending = true
-  const epoch = controlEpoch
-  const began = performance.now()
-  try {
-    const data = await $fetch('/api/admin/playback/control', {
-      method: 'POST', body: { device, action: 'heartbeat' }, timeout: 3000, retry: 0
-    })
-    if (disposed || epoch !== controlEpoch) return
-    tick()
-    if (epoch !== controlEpoch || data.timestamp < lastLeaseTimestamp || (!armed.value && !active.value)) return
-    if (!data.leaseLost) renewLease(data, began)
-    else if (enhancedSafety.value) loseControl(data.leaseLost === 'expired')
-  } catch (error) {
-    const status = error?.statusCode ?? error?.response?.status
-    if (enhancedSafety.value && epoch === controlEpoch && (status === 401 || status === 403)) loseControl()
-  } finally { heartbeatPending = false }
-}
-
 function shouldSyncBroadcast() {
   return canControl.value && (armed.value || active.value || stoppingRun.value || pendingDisarm.value || continuityProgress.value || localEndedRun)
 }
@@ -662,8 +644,15 @@ async function emergencyStop() {
   }
 }
 
-function cancelEmergencyIfHidden() {
-  if (document.hidden) cancelEmergencyHold()
+function handleVisibilityChange() {
+  pageHidden.value = document.hidden
+  if (pageHidden.value) {
+    cancelEmergencyHold()
+    if (armed.value || active.value) showToast(t('backgroundWarning'), 'warning')
+  } else {
+    tick()
+    void refreshSignal()
+  }
 }
 
 async function save() {
@@ -844,7 +833,7 @@ watch([active, entries, planned], () => {
   const songs = active.value
     ? active.value.entries.slice(active.value.cursor + 1).map(entry => entry.song)
     : planned.value ? entries.value.map(entry => entry.song) : []
-  media.prepare(songs)
+  media.prepare(songs, current.value?.song)
 })
 
 onMounted(async () => {
@@ -855,23 +844,23 @@ onMounted(async () => {
   const hex = [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('')
   device = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
   clockMonitor = createBroadcastClockMonitor(performance.now())
+  pageHidden.value = document.hidden
   tickTimer = setInterval(tick, 200)
-  pollTimer = setInterval(heartbeat, BROADCAST_POLL_MS)
   syncTimer = setInterval(refreshSignal, BROADCAST_POLL_MS)
   pageTimer = setInterval(() => loadPage(true), 8000)
   window.addEventListener('pagehide', release)
   window.addEventListener('blur', cancelEmergencyHold)
-  document.addEventListener('visibilitychange', cancelEmergencyIfHidden)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
   await refreshSignal()
   if (!disposed) await selectDate(today.value || getBeijingDateString(), true)
 })
 
 onBeforeUnmount(() => {
   disposed = true
-  clearInterval(tickTimer); clearInterval(pollTimer); clearInterval(syncTimer); clearInterval(pageTimer)
+  clearInterval(tickTimer); clearInterval(syncTimer); clearInterval(pageTimer)
   window.removeEventListener('pagehide', release)
   window.removeEventListener('blur', cancelEmergencyHold)
-  document.removeEventListener('visibilitychange', cancelEmergencyIfHidden)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
   release()
 })
 </script>

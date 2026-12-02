@@ -78,9 +78,10 @@
               <LazyAdminSongManagement />
             </div>
 
-            <!-- 排期管理 -->
+            <!-- 播放控制 -->
             <LazyBroadcastPlayback v-if="activeTab === 'playback' && permissions.canUsePage('playback')" />
 
+            <!-- 排期管理 -->
             <div
               v-if="activeTab === 'schedule' && permissions.canAccessPage('schedule')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500 h-full"

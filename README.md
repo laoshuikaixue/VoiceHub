@@ -788,6 +788,7 @@ VoiceHub/
 │   │   │   ├── OAuthConfigManager.vue # OAuth 配置管理
 │   │   │   ├── OAuthBindingsModal.vue # OAuth 绑定详情弹窗
 │   │   │   ├── OverviewDashboard.vue  # 管理概览仪表板
+│   │   │   ├── BroadcastPlayback.vue  # 播放控制与无人值守
 │   │   │   ├── PlayTimeManager.vue    # 播放时间管理
 │   │   │   ├── PermissionMatrix.vue  # 权限矩阵页
 │   │   │   ├── ProviderConfigSection.vue # OAuth 提供商配置组件
@@ -914,6 +915,7 @@ VoiceHub/
 │   │   ├── useAudioPlayerControl.ts # 音频播放器控制hooks
 │   │   ├── useAudioPlayerEnhanced.ts # 增强音频播放器hooks
 │   │   ├── useAudioPlayerSync.ts # 音频播放器同步hooks
+│   │   ├── useBroadcastMedia.ts # 播出音源加载与 Blob 预缓存
 │   │   ├── useAudioQuality.ts  # 音质管理hooks
 │   │   ├── useAudioVisualizer.ts # 音频可视化hooks
 │   │   ├── useAuth.ts          # 认证功能hooks
@@ -1027,6 +1029,7 @@ VoiceHub/
 │       │   └── qrc-parser.ts  # QRC格式解析
 │       ├── admin-permissions.ts # 后台权限码目录与有效权限解析
 │       ├── bilibiliSource.ts  # 哔哩哔哩音源
+│       ├── broadcast-session.ts # 播出租约期限与连接监测
 │       ├── cover-theme.ts    # 封面取色与歌词主题色（AMLL 调色板）
 │       ├── debounce.ts       # 防抖工具
 │       ├── esaCaptcha.ts     # 阿里云 ESA AI验证码区域与服务端节点共享常量
@@ -1058,6 +1061,7 @@ VoiceHub/
 │       ├── custom-css-policy.ts # 自定义CSS安全策略
 │       ├── oauth.ts           # OAuth工具
 │       ├── autoSchedule.ts    # 自动排期算法
+│       ├── schedule-duration.ts # 排期时长汇总与播出结束估算
 │       ├── schedulePlayTime.ts # 排期播出时段判定（带时段排期统计）
 │       ├── schedulePlaylist.ts # 排期队列身份匹配与续播位置
 │       ├── schedulePlaylistRefresh.ts # 排期队列按需串行刷新与旧结果丢弃
@@ -1166,6 +1170,12 @@ VoiceHub/
 │   │   │   ├── permissions/         # 权限矩阵API
 │   │   │   │   ├── matrix.get.ts    # 读取角色权限模板与持有者统计
 │   │   │   │   └── matrix.put.ts    # 保存角色权限模板（安全阀校验）
+│   │   │   ├── playback/            # 播放控制API
+│   │   │   │   ├── [id].put.ts      # 保存时段播出策略
+│   │   │   │   ├── control.post.ts  # 播出控制命令
+│   │   │   │   ├── index.get.ts     # 播出歌单与连接查询
+│   │   │   │   ├── remote.post.ts   # 远程解除值守与紧急停播
+│   │   │   │   └── sync.post.ts     # 播出状态同步与续租
 │   │   │   ├── play-times/          # 播放时间管理API
 │   │   │   │   ├── [id].ts          # 播放时间操作
 │   │   │   │   ├── index.post.ts    # 创建播放时间
@@ -1472,6 +1482,7 @@ VoiceHub/
 │   ├── services/           # 业务服务层
 │   │   ├── apiLogService.ts # API日志服务
 │   │   ├── autoBackupService.ts # 自动备份服务
+│   │   ├── broadcastPlayback.ts # 播出租约与命令事务
 │   │   ├── cardCodeDeleteService.ts # 点歌券删除服务
 │   │   ├── cardCodeAssignmentService.ts # 点歌券派发与回收服务
 │   │   ├── cardCodeGeneratorService.ts # 点歌券券码生成与入库服务
@@ -1483,6 +1494,7 @@ VoiceHub/
 │   │   ├── oauthConfigService.ts # OAuth提供商配置与状态服务
 │   │   ├── passwordSecurityService.ts # 密码操作审计与限流服务
 │   │   ├── securityService.ts # 安全服务
+│   │   ├── songPlayedService.ts # 已播标记与通知服务
 │   │   ├── songRequestService.ts # 点歌投稿服务
 │   │   ├── smtpService.ts  # SMTP邮件服务
 │   │   ├── systemBoardService.ts # 系统看板数据聚合服务
@@ -1513,6 +1525,7 @@ VoiceHub/
 │   │   ├── backup-filename.ts # 备份文件名白名单与路径遍历校验
 │   │   ├── backup-test-credentials.ts # 备份测试凭证生成与校验
 │   │   ├── bilibiliWbi.ts  # Bilibili WBI签名工具
+│   │   ├── broadcast-command.ts # 播出命令鉴权与审计封装
 │   │   ├── captcha.ts      # 图形验证码生成工具
 │   │   ├── captchaStore.ts # 分布式短期状态与验证码哈希存储
 │   │   ├── card-code-delete-handler.ts # 点歌券删除开放API处理器
@@ -1774,13 +1787,15 @@ app/assets/css/themes/
 
 ### 播放控制
 
-在「内容管理 → 播放控制」按日期和时段查看已发布歌单。当天有效时段可以手动开播，并可暂停、继续、切歌或结束场次。需要定时播放时，先把相应时段设为自动，再在连接音响的电脑上启用无人值守。保持浏览器和播放页面运行，并允许该站点播放音频。关闭页面或重启电脑后需重新启用值守。
+在「内容管理 → 播放控制」按日期和时段查看已发布歌单。当天有效时段可以手动开播，并可暂停、继续、切歌或结束场次。需要定时播放时，先把相应时段设为自动，再在连接音响的电脑上启用无人值守。全站同一时刻仅允许一个播出控制终端。关闭页面或重启电脑后需重新启用值守。
 
-时段可选择到点截停或播完当前曲目后结束，也可设置自然完播时自动标记已播。跳过、失败和截停不会自动标记。有相应权限的管理员可远程关闭无人值守，或长按「紧急停播」结束当前场次。关闭无人值守后当前场次可继续。紧急停播后后续时段的值守配置仍有效。
+播放页面必须保持在前台，允许站点播放音频，并禁止电脑休眠。隐藏标签页可能被浏览器暂停计时，造成租约过期或错过自动开播；保持浏览器进程运行并不保证后台值守可靠。自动开播仅在时段开始后的 20 秒内触发，返回页面不会自动补播错过的场次。
 
-站点配置中的「增强安全控制模式」默认开启。播出端失去有效联系时停播并退出值守。关闭该模式后，已经获得服务端授权的歌单可按原时段边界继续，重连后再同步结果。新的自动场次始终需要服务端下发。
+预缓存保存在当前页面内存中，单曲上限 32 MB，总上限 96 MB。插件音源预取使用同源代理；普通播放保持原有直连或代理模式。预取失败时正式播放重新解析，跳过、失败和截停不会自动标记已播。
 
+时段可选择到点截停或播完当前曲目后结束，也可设置自然完播时自动标记已播。有相应权限的管理员可远程关闭无人值守，或长按「紧急停播」结束当前场次。关闭无人值守后当前场次可继续。紧急停播后后续时段的值守配置仍有效。
 
+站点配置中的「增强安全控制模式」默认开启。播出端失去有效联系时停播并退出值守。关闭该模式后，已经获得服务端授权的歌单可按原时段边界继续，重连后再同步结果。新的自动场次始终需要服务端下发。宽松模式下，失联终端可能仍在播放，新页面不会自动接管。确认旧终端已停止后，可由有权限的管理员结束场次并解除值守，或开启增强安全控制模式后等待租约过期。
 
 ### 管理员
 
