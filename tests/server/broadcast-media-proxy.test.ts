@@ -8,20 +8,21 @@ const resolverSource = readFileSync('server/utils/music-source-plugins/resolver.
 const resolverCode = stripTypeScriptTypes(resolverSource.slice(resolverSource.indexOf('export async function resolvePlugins'),
   resolverSource.indexOf('export async function pluginLyric'))).replace('export async function', 'async function')
 
-async function resolveTicket(preferProxy: boolean) {
+async function resolveTicket(preferProxy: boolean, headers: Record<string, string> = { 'User-Agent': '测试' }) {
   const create = new Function('dependencies', `
-    const { db, limits, getServerTimestamp, availablePlugins } = dependencies
+    const { db, limits, getServerTimestamp, availablePlugins, headers } = dependencies
     const failures = new Map(), cache = new Map(), resolving = new Map(), CACHE_SIZE = 200
     const enabledCatalog = async () => true, itemFor = async () => ({ id: 'track' })
     const networkUrl = () => {}, isEncryptedAudioUrl = () => false
     const MUSIC_PLUGIN_LX_SOURCES = {}, musicSourcePlugins = {}, eq = () => null
-    const call = async () => ({ url: 'https://origin.example/song.mp3', headers: { 'User-Agent': '测试' } })
+    const call = async () => ({ url: 'https://origin.example/song.mp3', headers })
     const seal = value => JSON.stringify(value), pluginError = code => new Error(code)
     ${resolverCode}
     return resolvePlugins
   `)
   const resolve = create({
     db: { select: () => ({ from: () => ({ where: async () => [{ enabled: true }] }) }) },
+    headers,
     limits: { batchMs: 20000, mediaProxyMs: 60000 }, getServerTimestamp: () => 1000,
     availablePlugins: async () => [{ row: { id: 'plugin-a' }, artifact: { hash: 'hash', revision: 'revision', capability: { protocol: 'musicfree' } } }]
   })
@@ -60,7 +61,7 @@ function mediaHandler(ticket: MediaTicket, serverless: boolean, enabled = true) 
 }
 
 test('预取的代理要求写入签名票据，serverless 消费时保持同源响应', async () => {
-  const ticket = await resolveTicket(true)
+  const ticket = await resolveTicket(true, {})
   assert.equal(ticket.preferProxy, true)
   const f = mediaHandler(ticket, true)
   assert.equal(await f.run(), '音频流')
@@ -70,6 +71,14 @@ test('预取的代理要求写入签名票据，serverless 消费时保持同源
 test('普通播放票据保留 serverless 重定向优化，查询参数不能改变签名模式', async () => {
   const ticket = await resolveTicket(false)
   assert.notEqual(ticket.preferProxy, true)
+  const f = mediaHandler(ticket, true)
+  assert.equal(await f.run(), '重定向')
+  assert.deepEqual(f.calls, { probes: 1, streams: 0, redirect: 1 })
+})
+
+test('无代理模式字段的旧票据仍使用原 serverless 重定向路径', async () => {
+  const ticket = await resolveTicket(false)
+  delete ticket.preferProxy
   const f = mediaHandler(ticket, true)
   assert.equal(await f.run(), '重定向')
   assert.deepEqual(f.calls, { probes: 1, streams: 0, redirect: 1 })
