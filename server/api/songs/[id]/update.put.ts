@@ -6,7 +6,7 @@ import {
   collaborationLogs,
   songReplayRequests
 } from '~/drizzle/schema'
-import { and, eq, ne, or } from 'drizzle-orm'
+import { and, eq, or } from 'drizzle-orm'
 import { createSubmissionNoteClearedNotification } from '~~/server/services/notificationService'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES, SUBMISSION_NOTE_STATUS } from '~~/server/config/constants'
@@ -14,10 +14,9 @@ import { getServerDate } from '~~/server/utils/serverTime'
 import { validatePlayDateString } from '~~/server/utils/play-slot'
 import { getClientIP } from '~~/server/utils/ip-utils'
 import { hasAdminPermission } from '~~/app/utils/admin-permissions'
-import { assertStorageKeyInPrefix, isValidStorageKey } from '~~/server/utils/storage/song-storage'
-import { loadSongStorageConfig, loadSongStorageRuntimeConfig } from '~~/server/utils/storage/settings'
+import { bindSongStorageFile, lockStorage, fileError } from '~~/server/utils/storage/file-store'
+import { withPermissionTransaction } from '~~/server/utils/permission-admin'
 import { StorageConfigError } from '~~/server/utils/storage/provider'
-import { deleteSongStorageObjectIfUnreferenced } from '~~/server/utils/storage/objects'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -110,36 +109,6 @@ export default defineEventHandler(async (event) => {
     if (body.selectionToken) updateData.musicSourceData = (await import('~~/server/utils/music-source-plugins/resolver')).readSelection(body.selectionToken, user.id, body.musicPlatform, body.musicId)
     if (body.cover !== undefined) updateData.cover = body.cover || null
     if (body.playUrl !== undefined) updateData.playUrl = body.playUrl || null
-    // 存储歌曲不保留直链：写入 key 时清空 playUrl，读接口按存储配置动态换链（历史直链歌曲仍优先直链）
-    if (body.storageKey !== undefined) {
-      const nextStorageKey = typeof body.storageKey === 'string' ? body.storageKey.trim() : ''
-      // 仅当绑定对象发生变化时才需要存储配置与归属校验；配置临时关闭或损坏时仍允许改其它字段
-      if (nextStorageKey && nextStorageKey !== (existingSong.storageKey || '')) {
-        if (!isValidStorageKey(nextStorageKey)) {
-          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '存储对象 key 格式无效')
-        }
-        const storageRuntime = await loadSongStorageRuntimeConfig()
-        if (!storageRuntime) {
-          throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, '歌曲存储未启用或未配置')
-        }
-        assertStorageKeyInPrefix(storageRuntime.config, nextStorageKey)
-        const duplicated = await db
-          .select({ id: songs.id })
-          .from(songs)
-          .where(and(eq(songs.storageKey, nextStorageKey), ne(songs.id, songId)))
-          .limit(1)
-        if (duplicated.length > 0) {
-          throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '该存储对象已被其它歌曲使用')
-        }
-      }
-      updateData.storageKey = nextStorageKey || null
-      if (nextStorageKey) {
-        updateData.playUrl = null
-      } else if (body.playUrl === undefined) {
-        // 移除存储对象且未显式提交直链时，一并清掉派生播放地址，避免留下死链
-        updateData.playUrl = null
-      }
-    }
     if (durationSeconds !== undefined) updateData.durationSeconds = durationSeconds ?? null
 
     // 处理投稿人
@@ -259,7 +228,20 @@ export default defineEventHandler(async (event) => {
     }
 
     // 歌曲更新与重播申请更新放入同一事务，保证一致性
-    const updatedSongResult = await db.transaction(async (tx) => {
+    const updatedSongResult = await withPermissionTransaction(event, async (tx) => {
+      await lockStorage(tx)
+      const [lockedSong] = await tx.select().from(songs).where(eq(songs.id, songId)).limit(1).for('update')
+      if (!lockedSong) throw createApiError(404, SERVER_ERROR_CODES.SONG_NOT_FOUND, '歌曲不存在')
+      if (body.storageKey && body.storageKey !== lockedSong.storageKey) throw fileError()
+      if (body.storageFileId !== undefined) {
+        updateData.storageKey = await bindSongStorageFile(tx, songId, body.storageFileId, user.id)
+        updateData.playUrl = updateData.storageKey ? null : (body.playUrl || null)
+      } else if (body.storageKey === null || body.storageKey === '') {
+        updateData.storageKey = await bindSongStorageFile(tx, songId, null, user.id)
+        updateData.playUrl = body.playUrl || null
+      } else if (lockedSong.storageKey) {
+        updateData.playUrl = null
+      }
       if (replaySet) {
         const replayRequestId = body.replayRequestId ? Number(body.replayRequestId) : null
         const replayResult = await tx
@@ -280,16 +262,6 @@ export default defineEventHandler(async (event) => {
         .returning()
       return result[0]
     })
-
-    // 替换了存储对象时清理旧对象（best-effort，不阻断更新结果）
-    if (
-      existingSong.storageKey &&
-      updateData.storageKey !== undefined &&
-      updateData.storageKey !== existingSong.storageKey
-    ) {
-      const storageConfig = await loadSongStorageConfig()
-      if (storageConfig) await deleteSongStorageObjectIfUnreferenced(storageConfig, existingSong.storageKey)
-    }
 
     // 处理联合投稿人
     if ('collaborators' in body && Array.isArray(body.collaborators)) {

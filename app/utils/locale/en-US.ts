@@ -6249,5 +6249,11 @@ export const serverErrors = {
   SONG_STORAGE_FILE_TOO_LARGE: 'File exceeds the {0} MB limit',
   SONG_STORAGE_TYPE_NOT_ALLOWED: 'File type not allowed; allowed extensions: {0}',
   SONG_STORAGE_PROVIDER_UNSUPPORTED: 'Unsupported storage provider',
+  STORAGE_FILE_INVALID: 'File missing, incomplete, or owned by another user',
+  STORAGE_FILE_CONFLICT: 'File is being processed or already attached. Refresh and retry.',
+  STORAGE_FILE_VERIFY_FAILED: 'File size, type, or content verification failed. Upload again.',
+  STORAGE_TARGET_IN_USE: 'Files or cleanup tasks still use this storage target',
+  STORAGE_UPLOAD_LIMIT: 'Too many pending uploads. Save or cancel existing uploads first.',
+  STORAGE_OPERATION_FAILED: 'Storage operation failed. Check the configuration and retry.',
   SYSTEM_BOARD_FAILED: 'System board data is unavailable. Please retry later.'
 } as const

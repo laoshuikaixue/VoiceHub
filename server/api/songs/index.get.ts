@@ -13,7 +13,7 @@ import {
 } from '~~/server/utils/studentMask'
 import { formatDisambiguatedName, NAME_DISAMBIGUATION_CTES } from '~~/server/utils/userDisplayName'
 import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
-import { resolveSongPlayUrl } from '~~/server/utils/storage/song-storage'
+import { songStoragePlayback } from '~~/server/utils/storage/song-storage'
 
 interface SongResponse extends MaskableSong {
   id: number
@@ -801,11 +801,7 @@ export default defineEventHandler(async (event) => {
         musicId: row.musicId || null,
         cardCodeId: row.cardCodeId ? Number(row.cardCodeId) : null,
         durationSeconds: row.durationSeconds ? Number(row.durationSeconds) : null,
-        playUrl: resolveSongPlayUrl(
-          { playUrl: row.playUrl, storageKey: row.storageKey },
-          storageConfig,
-          { now: storageNow }
-        ),
+        ...songStoragePlayback({ playUrl: row.playUrl, storageKey: row.storageKey }, storageConfig, storageNow),
         ...(isAdmin ? { storageKey: row.storageKey || null } : {}),
         replayRequested: user ? row.replayRequested === true : false,
         replayRequestCount,

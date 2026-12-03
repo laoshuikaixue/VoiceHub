@@ -1,6 +1,7 @@
 import { getMusicUrl } from '~/utils/musicUrl'
 import { isBilibiliSong } from '~/utils/bilibiliSource'
 import { hasPlayableSource } from '~/utils/playbackSource'
+import { isStoragePlayback, resolveStoragePlayback } from '~/utils/storage-playback'
 import { useAudioPlayer, type PlayableSong } from './useAudioPlayer'
 import { useToast } from './useToast'
 import { useLocale } from '~/utils/locale'
@@ -81,7 +82,9 @@ export const useSongPlayer = () => {
       let url = null
 
       // 平台歌曲按登录态取链，自定义链接由统一解析器兜底。
-      if (!isBilibiliSong(song)) {
+      if (isStoragePlayback(song)) {
+        url = await resolveStoragePlayback(song)
+      } else if (!isBilibiliSong(song)) {
         url = await getMusicUrl(song.musicPlatform, song.musicId, song.playUrl, {
           preferPlatformResolve: true,
           musicInfo: {

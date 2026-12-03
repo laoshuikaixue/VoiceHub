@@ -10,7 +10,7 @@ import {
 import { applySubmissionAnonymity, maskSongInfo, type MaskableSong } from '~~/server/utils/studentMask'
 import { getServerDate } from '~~/server/utils/serverTime'
 import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
-import { resolveSongPlayUrl } from '~~/server/utils/storage/song-storage'
+import { songStoragePlayback } from '~~/server/utils/storage/song-storage'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -199,11 +199,7 @@ export default defineEventHandler(async (event) => {
         musicPlatform: song.musicPlatform || null,
         musicId: song.musicId || null,
         durationSeconds: song.durationSeconds || null,
-        playUrl: resolveSongPlayUrl(
-          { playUrl: song.playUrl, storageKey: song.storageKey },
-          storageConfig,
-          { now: storageNow }
-        ),
+        ...songStoragePlayback({ playUrl: song.playUrl, storageKey: song.storageKey }, storageConfig, storageNow),
         preferredPlayTimeId: song.preferredPlayTimeId,
         submissionAnonymous: song.submissionAnonymous === true
       }

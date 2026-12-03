@@ -46,6 +46,8 @@ import { invalidScopeFields, isAdminSettingsScope, pickScopeSettings } from '~~/
 import { assertSafeOutboundUrl } from '~~/server/utils/outbound-url'
 import { isStorageProviderKey } from '~~/server/utils/storage/presets'
 import { resolveStorageEndpointUrl, validateStorageConfig } from '~~/server/utils/storage/provider'
+import { lockStorage, assertStorageTargetUnused, type StorageTx } from '~~/server/utils/storage/file-store'
+import { withPermissionTransaction } from '~~/server/utils/permission-admin'
 import {
   SONG_STORAGE_PUT_EXPIRES_MAX,
   SONG_STORAGE_PUT_EXPIRES_MIN,
@@ -1035,7 +1037,7 @@ export default defineEventHandler(async (event) => {
           throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, 'songStorageSecretKey 必须是字符串或 null')
         }
         const value = typeof body.songStorageSecretKey === 'string' ? body.songStorageSecretKey.trim() : ''
-        updateData.songStorageSecretKey = value || null
+        if (value) updateData.songStorageSecretKey = value
       }
 
       if (body.songStorageEnabled !== undefined) {
@@ -1651,10 +1653,20 @@ export default defineEventHandler(async (event) => {
       // 如果存在，更新设置
       const id = settings.id
       const updatesBroadcastSafety = Object.hasOwn(updateData, 'broadcastEnhancedSafety')
-      if (updatesBroadcastSafety || ['astrbotToken', 'astrbotEnabled', 'astrbotPlatforms'].some((field) => Object.hasOwn(updateData, field))) {
-        settings = await db.transaction(async (tx) => {
+      const updatesStorage = Object.keys(updateData).some(field => field.startsWith('songStorage'))
+      if (updatesStorage || updatesBroadcastSafety || ['astrbotToken', 'astrbotEnabled', 'astrbotPlatforms'].some((field) => Object.hasOwn(updateData, field))) {
+        const persist = async (tx: StorageTx) => {
+          if (updatesStorage) await lockStorage(tx)
           if (updatesBroadcastSafety) await prepareBroadcastSafetyChange(tx, updateData.broadcastEnhancedSafety)
           const [before] = await tx.select().from(systemSettings).where(eq(systemSettings.id, id)).for('update')
+          if (updatesStorage && before) {
+            const next = { ...before, ...updateData }
+            const runtime = mapSongStorageSettings(next)
+            if (next.songStorageEnabled && validateStorageConfig(runtime.config).length) {
+              throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, '存储配置不完整')
+            }
+            await assertStorageTargetUnused(tx, mapSongStorageSettings(before).config, runtime.config)
+          }
           const [after] = await tx.update(systemSettings).set(updateData).where(eq(systemSettings.id, id)).returning()
           if (before && after && isAstrbotBindingConfigChange(before, after)) {
             await tx.delete(astrbotBindTickets)
@@ -1662,7 +1674,8 @@ export default defineEventHandler(async (event) => {
               .where(isNotNull(astrbotBindings.passwordResetGrantId))
           }
           return after
-        })
+        }
+        settings = updatesStorage ? await withPermissionTransaction(event, persist) : await db.transaction(persist)
       } else {
         ;[settings] = await db.update(systemSettings).set(updateData).where(eq(systemSettings.id, id)).returning()
       }

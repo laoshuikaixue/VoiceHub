@@ -49,6 +49,7 @@ export interface StorageConfig {
   secretKey: string | null
   publicBaseUrl: string | null
   pathPrefix: string | null
+  signedUrlTtlSeconds?: number
 }
 
 export interface StorageTarget {
@@ -70,6 +71,7 @@ export interface PresignOptions {
   key: string
   expiresIn: number
   contentType?: string | null
+  headers?: Record<string, string>
   now: Date
 }
 

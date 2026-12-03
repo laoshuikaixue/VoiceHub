@@ -112,6 +112,9 @@ export function selectScheduleItem(state: SchedulePlaybackState, items: Schedule
 }
 
 export function samePlaybackSource(a: SchedulePlaylistItem['song'], b: SchedulePlaylistItem['song']) {
+  if (a.audioSource === 'storage' || b.audioSource === 'storage') {
+    return String(a.id) === String(b.id) && a.audioSource === b.audioSource && a.audioVersion === b.audioVersion
+  }
   return String(a.id) === String(b.id) && a.musicPlatform === b.musicPlatform &&
     a.musicId === b.musicId && (a.playUrl || '') === (b.playUrl || '')
 }

@@ -6043,5 +6043,11 @@ export const serverErrors = {
   SONG_STORAGE_FILE_TOO_LARGE: '文件大小超过 {0} MB 上限',
   SONG_STORAGE_TYPE_NOT_ALLOWED: '不支持的文件类型，允许的扩展名：{0}',
   SONG_STORAGE_PROVIDER_UNSUPPORTED: '不支持该存储厂商',
+  STORAGE_FILE_INVALID: '文件不存在、未完成上传或不属于当前用户',
+  STORAGE_FILE_CONFLICT: '文件正在处理或已绑定，请刷新后重试',
+  STORAGE_FILE_VERIFY_FAILED: '文件大小、类型或内容校验失败，请重新上传',
+  STORAGE_TARGET_IN_USE: '当前存储仍有文件或清理任务，无法更改存储目标',
+  STORAGE_UPLOAD_LIMIT: '未完成的上传过多，请先保存或取消已有上传',
+  STORAGE_OPERATION_FAILED: '存储操作失败，请检查配置后重试',
   SYSTEM_BOARD_FAILED: '系统看板数据异常，请稍后重试'
 } as const

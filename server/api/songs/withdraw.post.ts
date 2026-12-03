@@ -18,8 +18,7 @@ import { releaseCardCodeAfterSongWithdrawal } from '~~/server/services/cardCodeL
 import { getSystemSettingsCached } from '~~/server/utils/system-settings-helper'
 import { createApiError } from '~~/server/utils/apiError'
 import { getClientIP } from '~~/server/utils/ip-utils'
-import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
-import { deleteSongStorageObjectIfUnreferenced } from '~~/server/utils/storage/objects'
+import { lockStorage, releaseSongStorageFile } from '~~/server/utils/storage/file-store'
 
 export default defineEventHandler(async (event) => {
   // 检查用户认证
@@ -143,6 +142,7 @@ export default defineEventHandler(async (event) => {
   // 投稿关联数据一起进入事务，避免撤回失败时只删掉一部分数据。
   try {
     await db.transaction(async (tx) => {
+      await lockStorage(tx)
       await tx.select({ id: songs.id }).from(songs).where(eq(songs.id, song.id)).for('update')
       await tx.delete(songCollaborators).where(eq(songCollaborators.songId, body.songId))
       await tx.delete(votes).where(eq(votes.songId, body.songId))
@@ -172,14 +172,10 @@ export default defineEventHandler(async (event) => {
       }
 
       // 删除歌曲（在事务内）
+      await releaseSongStorageFile(tx, song.id)
       await tx.delete(songs).where(eq(songs.id, body.songId))
     })
 
-    // 撤回成功后清理存储对象（best-effort，先检查是否仍被其它歌曲引用）
-    if (song.storageKey) {
-      const storageConfig = await loadSongStorageConfig()
-      if (storageConfig) await deleteSongStorageObjectIfUnreferenced(storageConfig, song.storageKey)
-    }
   } catch (txErr: any) {
     console.error('撤回事务失败:', txErr)
     if (txErr.statusCode) throw txErr

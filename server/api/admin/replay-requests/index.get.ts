@@ -3,7 +3,7 @@ import { desc, eq, sql, and } from 'drizzle-orm'
 import { buildNameToUsersMap, formatDisambiguatedNameFromMap } from '~~/server/utils/userDisplayName'
 import { getServerDate } from '~~/server/utils/serverTime'
 import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
-import { resolveSongPlayUrl } from '~~/server/utils/storage/song-storage'
+import { songStoragePlayback } from '~~/server/utils/storage/song-storage'
 
 export default defineEventHandler(async (event) => {
   // 获取查询参数
@@ -143,11 +143,7 @@ export default defineEventHandler(async (event) => {
       ...item.song,
       // 存储对象 key 只用于生成播放地址，不对接口消费者下发
       storageKey: undefined,
-      playUrl: resolveSongPlayUrl(
-        { playUrl: item.song.playUrl, storageKey: item.song.storageKey },
-        storageConfig,
-        { now: storageNow }
-      ),
+      ...songStoragePlayback({ playUrl: item.song.playUrl, storageKey: item.song.storageKey }, storageConfig, storageNow),
       requesterId: latestRequest?.userId || null,
       preferredPlayTimeId: latestRequest?.preferredPlayTimeId ?? item.song.preferredPlayTimeId ?? null,
       // 重播申请不包含期望播出日期，不沿用原始投稿那个已过期的日期

@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { getStorageFileType } from '../../../app/utils/storage-file-types.ts'
 import { SERVER_ERROR_CODES } from '../../config/constants.ts'
 import { presignStorageUrl } from './s3-presign.ts'
 import { StorageConfigError, resolveStorageTarget } from './provider.ts'
@@ -20,16 +21,6 @@ export const SONG_STORAGE_KEY_MAX_LENGTH = 512
 
 const STORAGE_KEY_PATTERN = /^[A-Za-z0-9._\-/]+$/
 const EXTENSION_PATTERN = /^[a-z0-9]{1,10}$/
-
-// 上传内容类型由扩展名决定，禁止客户端自选可执行类型
-const AUDIO_MIME_BY_EXTENSION: Record<string, string> = {
-  mp3: 'audio/mpeg',
-  m4a: 'audio/mp4',
-  aac: 'audio/aac',
-  flac: 'audio/flac',
-  wav: 'audio/wav',
-  ogg: 'audio/ogg'
-}
 
 export interface SongStorageSettingsLike {
   songStorageEnabled?: boolean | null
@@ -130,7 +121,8 @@ export function sanitizeRestoredStorageKey(value: unknown): string | null {
 
 export function getStorageAudioContentType(extension: string | null | undefined): string | null {
   const normalized = normalizeStorageExtension(extension)
-  return normalized ? AUDIO_MIME_BY_EXTENSION[normalized] || null : null
+  const type = normalized ? getStorageFileType(normalized) : null
+  return type?.category === 'audio' ? type.mime : null
 }
 
 export interface PresignUploadInput {
@@ -246,11 +238,24 @@ export function resolveSongPlayUrl(
 
   try {
     if (config.accessMode === 'public') return buildSongPublicUrl(config, storageKey)
-    const ttl = clampInteger(options.ttlSeconds, SONG_STORAGE_SIGNED_TTL_DEFAULT, SONG_STORAGE_SIGNED_TTL_MIN, SONG_STORAGE_SIGNED_TTL_MAX)
+    const ttl = clampInteger(options.ttlSeconds ?? config.signedUrlTtlSeconds, SONG_STORAGE_SIGNED_TTL_DEFAULT, SONG_STORAGE_SIGNED_TTL_MIN, SONG_STORAGE_SIGNED_TTL_MAX)
     return presignStorageUrl({ method: 'GET', config, key: storageKey, expiresIn: ttl, now: options.now }).url
   } catch (error) {
     console.warn('[SongStorage] 生成播放地址失败:', (error as Error)?.message || error)
     return null
+  }
+}
+
+export function songStoragePlayback(song: { playUrl?: string | null; storageKey?: string | null }, config: StorageConfig | null, now: Date) {
+  const playUrl = resolveSongPlayUrl(song, config, { now })
+  if (!song.storageKey) return { playUrl }
+  const ttl = config?.signedUrlTtlSeconds ?? SONG_STORAGE_SIGNED_TTL_DEFAULT
+  return {
+    playUrl,
+    audioSource: 'storage' as const,
+    storageFileId: /\/song-audio\/([0-9a-f-]{36})\//i.exec(song.storageKey)?.[1] || null,
+    audioVersion: createHash('sha256').update(song.storageKey).digest('hex'),
+    playUrlExpiresAt: playUrl && config?.accessMode === 'private' ? now.getTime() + ttl * 1000 : null
   }
 }
 
@@ -268,7 +273,8 @@ export function mapSongStorageSettings(settings: SongStorageSettingsLike | null 
     accessKey: trimText(row.songStorageAccessKey) || null,
     secretKey: trimText(row.songStorageSecretKey) || null,
     publicBaseUrl: trimText(row.songStoragePublicBaseUrl) || null,
-    pathPrefix: trimText(row.songStoragePathPrefix) || SONG_STORAGE_PATH_PREFIX_DEFAULT
+    pathPrefix: trimText(row.songStoragePathPrefix) || SONG_STORAGE_PATH_PREFIX_DEFAULT,
+    signedUrlTtlSeconds: clampInteger(row.songStorageSignedUrlTtlSeconds, SONG_STORAGE_SIGNED_TTL_DEFAULT, SONG_STORAGE_SIGNED_TTL_MIN, SONG_STORAGE_SIGNED_TTL_MAX)
   }
   return {
     config,

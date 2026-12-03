@@ -17,7 +17,7 @@ import {
 import { parseScheduleDateQuery } from '~~/server/utils/schedule-date-query'
 import { getServerDate } from '~~/server/utils/serverTime'
 import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
-import { resolveSongPlayUrl } from '~~/server/utils/storage/song-storage'
+import { songStoragePlayback } from '~~/server/utils/storage/song-storage'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -335,11 +335,7 @@ export default defineEventHandler(async (event) => {
             musicPlatform: schedule.songMusicPlatform || null,
             musicId: schedule.songMusicId || null,
             durationSeconds: schedule.songDurationSeconds || null,
-            playUrl: resolveSongPlayUrl(
-              { playUrl: schedule.songPlayUrl, storageKey: schedule.songStorageKey },
-              storageConfig,
-              { now: storageNow }
-            ),
+            ...songStoragePlayback({ playUrl: schedule.songPlayUrl, storageKey: schedule.songStorageKey }, storageConfig, storageNow),
             semester: schedule.songSemester || null,
             createdAt: schedule.songCreatedAt,
             submissionNote: hasReplayMeta ? replayMeta.submissionNote : null,

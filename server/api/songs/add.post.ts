@@ -4,8 +4,8 @@ import { and, eq, or } from 'drizzle-orm'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { hasAdminPermission } from '~~/app/utils/admin-permissions'
-import { assertStorageKeyInPrefix, isValidStorageKey } from '~~/server/utils/storage/song-storage'
-import { loadSongStorageRuntimeConfig } from '~~/server/utils/storage/settings'
+import { bindSongStorageFile, lockStorage, fileError } from '~~/server/utils/storage/file-store'
+import { withPermissionTransaction } from '~~/server/utils/permission-admin'
 import { StorageConfigError } from '~~/server/utils/storage/provider'
 
 export default defineEventHandler(async (event) => {
@@ -57,22 +57,8 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // 存储对象 key：合法时作为播放来源，此时不再保存直链
-    const nextStorageKey = typeof storageKey === 'string' ? storageKey.trim() : ''
-    if (nextStorageKey) {
-      if (!isValidStorageKey(nextStorageKey)) {
-        throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '存储对象 key 格式无效')
-      }
-      const storageRuntime = await loadSongStorageRuntimeConfig()
-      if (!storageRuntime) {
-        throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, '歌曲存储未启用或未配置')
-      }
-      assertStorageKeyInPrefix(storageRuntime.config, nextStorageKey)
-      const duplicated = await db.select({ id: songs.id }).from(songs).where(eq(songs.storageKey, nextStorageKey)).limit(1)
-      if (duplicated.length > 0) {
-        throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '该存储对象已被其它歌曲使用')
-      }
-    }
+    // 新文件只能通过完成校验的文件 ID 绑定。
+    if (storageKey) throw fileError()
 
     // 查找投稿人用户
     let requesterId = null
@@ -117,7 +103,9 @@ export default defineEventHandler(async (event) => {
     }
 
     // 创建歌曲
-    const newSongResult = await db
+    const newSong = await withPermissionTransaction(event, async tx => {
+      await lockStorage(tx)
+      const [created] = await tx
       .insert(songs)
       .values({
         title: title.trim(),
@@ -130,12 +118,18 @@ export default defineEventHandler(async (event) => {
         musicSourceData,
         durationSeconds: durationSeconds ? Number(durationSeconds) : null,
         cover: cover || null,
-        playUrl: nextStorageKey ? null : (playUrl || null),
-        storageKey: nextStorageKey || null
+        playUrl: body.storageFileId ? null : (playUrl || null),
+        storageKey: null
       })
       .returning()
 
-    const newSong = newSongResult[0]
+      if (body.storageFileId) {
+        const key = await bindSongStorageFile(tx, created.id, body.storageFileId, user.id)
+        const [bound] = await tx.update(songs).set({ storageKey: key, playUrl: null }).where(eq(songs.id, created.id)).returning()
+        return bound
+      }
+      return created
+    })
 
     // 获取投稿人信息
     let requesterInfo = null

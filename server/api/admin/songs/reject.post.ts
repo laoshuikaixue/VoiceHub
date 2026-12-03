@@ -4,8 +4,7 @@ import { schedules, songBlacklists, songs, votes, requestTimes } from '~/drizzle
 import { eq, sql } from 'drizzle-orm'
 import { createSongRejectedNotification } from '../../../services/notificationService'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
-import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
-import { deleteSongStorageObjectIfUnreferenced } from '~~/server/utils/storage/objects'
+import { lockStorage, releaseSongStorageFile } from '~~/server/utils/storage/file-store'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -31,6 +30,7 @@ export default defineEventHandler(async (event) => {
 
     // 使用事务确保驳回操作的原子性
     const result = await db.transaction(async (tx) => {
+      await lockStorage(tx)
       // 在事务中重新检查歌曲是否存在
       const songResult = await tx.select().from(songs).where(eq(songs.id, body.songId)).limit(1).for('update')
       const song = songResult[0]
@@ -90,6 +90,7 @@ export default defineEventHandler(async (event) => {
       }
 
       // 删除歌曲
+      await releaseSongStorageFile(tx, song.id)
       const deletedSong = await tx.delete(songs).where(eq(songs.id, body.songId)).returning()
       console.log(`歌曲删除完成`)
 
@@ -132,12 +133,6 @@ export default defineEventHandler(async (event) => {
         addedToBlacklist: body.addToBlacklist
       }
     })
-
-    // 删除歌曲后清理存储对象（best-effort，先检查是否仍被其它歌曲引用）
-    if (result.deletedSong?.storageKey) {
-      const storageConfig = await loadSongStorageConfig()
-      if (storageConfig) await deleteSongStorageObjectIfUnreferenced(storageConfig, result.deletedSong.storageKey)
-    }
 
     return {
       success: true,

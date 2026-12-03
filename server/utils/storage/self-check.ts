@@ -1,9 +1,9 @@
 import { resolveStorageTarget, validateStorageConfig } from './provider.ts'
-import { presignStorageUrl } from './s3-presign.ts'
+import { encodeStorageKeyPath, presignStorageUrl } from './s3-presign.ts'
 import { buildSongStorageKey, buildSongPublicUrl } from './song-storage.ts'
 import type { StorageConfig } from './types.ts'
 
-export type StorageSelfCheckStepId = 'config' | 'upload' | 'read' | 'delete' | 'public' | 'cors'
+export type StorageSelfCheckStepId = 'config' | 'upload' | 'read' | 'copy' | 'delete' | 'public' | 'cors' | 'corsRead'
 
 // 失败原因码：前端按 storageManager.testStepResults 本地化，message 仅作服务端日志/兜底
 export type StorageSelfCheckFailureCode =
@@ -70,6 +70,15 @@ async function runStep<T>(action: () => Promise<T>): Promise<{ ok: true; value: 
   }
 }
 
+export function storageCorsAllowed(response: Response, origin: string, preflight = false): boolean {
+  const allowOrigin = response.headers.get('access-control-allow-origin')?.trim()
+  if (!response.ok || (allowOrigin !== '*' && allowOrigin !== origin)) return false
+  if (!preflight) return true
+  const methods = (response.headers.get('access-control-allow-methods') || '').toUpperCase().split(',').map(item => item.trim())
+  const headers = (response.headers.get('access-control-allow-headers') || '').toLowerCase().split(',').map(item => item.trim())
+  return (methods.includes('PUT') || methods.includes('*')) && (headers.includes('content-type') || headers.includes('*'))
+}
+
 function failureDetail(error: unknown): string {
   return String((error as Error)?.message || error || '')
 }
@@ -106,7 +115,7 @@ export async function runStorageSelfCheck(
   const uploadResult = await runStep(() =>
     fetcher(put.url, {
       method: 'PUT',
-      headers: signedContentType ? { 'Content-Type': SELF_CHECK_CONTENT_TYPE } : undefined,
+      headers: { 'Content-Type': SELF_CHECK_CONTENT_TYPE },
       body: SELF_CHECK_CONTENT
     })
   )
@@ -136,8 +145,9 @@ export async function runStorageSelfCheck(
   // 2. 读取：预签名 GET 并校验内容
   const get = presignStorageUrl({ method: 'GET', config, key, expiresIn: 300, now: options.now })
   const readResult = await runStep(async () => {
-    const response = await fetcher(get.url, { method: 'GET' })
-    return { status: response.status, ok: response.ok, text: response.ok ? await response.text() : '' }
+    const response = await fetcher(get.url, { method: 'GET', headers: options.origin ? { Origin: options.origin } : undefined })
+    return { status: response.status, ok: response.ok, etag: response.headers.get('etag'),
+      cors: !!options.origin && storageCorsAllowed(response, options.origin), text: response.ok ? await response.text() : '' }
   })
   if (!readResult.ok) {
     const detail = failureDetail(readResult.error)
@@ -162,6 +172,18 @@ export async function runStorageSelfCheck(
     steps.push({ id: 'read', ok: true, message: '可读回测试对象且内容一致' })
   }
 
+  let readCors = readResult.ok && readResult.value.cors
+  const copyKey = `${key}.copy`
+  const copy = presignStorageUrl({ method: 'PUT', config, key: copyKey, expiresIn: 300, now: options.now,
+    headers: { 'x-amz-copy-source': `/${encodeURIComponent(target.bucket)}/${encodeStorageKeyPath(key)}`,
+      'x-amz-copy-source-if-match': readResult.ok ? readResult.value.etag || '"missing"' : '"missing"' } })
+  const copied = await runStep(async () => {
+    const response = await fetcher(copy.url, { method: 'PUT', headers: copy.headers })
+    const body = await response.text()
+    return response.ok && /<(?:\w+:)?CopyObjectResult(?:\s|>)/.test(body) && !/<(?:\w+:)?Error(?:\s|>)/.test(body)
+  })
+  steps.push({ id: 'copy', ok: copied.ok && copied.value, code: copied.ok && copied.value ? undefined : 'contentMismatch', message: '条件复制校验' })
+
   // 3. 公有模式：公网地址可直接访问（需在删除前检查，否则对象已被清理必然 404）
   if (config.accessMode === 'public') {
     const publicUrl = buildSongPublicUrl(config, key)
@@ -169,8 +191,9 @@ export async function runStorageSelfCheck(
       steps.push({ id: 'public', ok: false, code: 'publicMissing', message: '公有模式缺少可用的公网访问地址' })
     } else {
       const publicResult = await runStep(async () => {
-        const response = await fetcher(publicUrl, { method: 'GET' })
-        return { ok: response.ok, status: response.status }
+        const response = await fetcher(publicUrl, { method: 'GET', headers: options.origin ? { Origin: options.origin } : undefined })
+        readCors = !!options.origin && storageCorsAllowed(response, options.origin)
+        return { ok: response.ok && (await response.text()).trim() === SELF_CHECK_CONTENT, status: response.status }
       })
       if (!publicResult.ok) {
         const detail = failureDetail(publicResult.error)
@@ -195,6 +218,10 @@ export async function runStorageSelfCheck(
     }
   }
 
+  steps.push({ id: 'corsRead', ok: !!options.origin && !!readCors, code: options.origin && readCors ? undefined : 'corsFailed', message: '浏览器读取跨域校验' })
+  const removeCopy = presignStorageUrl({ method: 'DELETE', config, key: copyKey, expiresIn: 300, now: options.now })
+  const copyDeleted = await runStep(() => fetcher(removeCopy.url, { method: 'DELETE' }))
+
   // 4. 删除：预签名 DELETE，404 视为已删除
   const del = presignStorageUrl({ method: 'DELETE', config, key, expiresIn: 300, now: options.now })
   const deleteResult = await runStep(() => fetcher(del.url, { method: 'DELETE' }))
@@ -207,7 +234,7 @@ export async function runStorageSelfCheck(
       params: [detail],
       message: `删除测试对象失败：无法连接存储端点（${detail}）`
     })
-  } else if (!deleteResult.value.ok && deleteResult.value.status !== 404) {
+  } else if ((!deleteResult.value.ok && deleteResult.value.status !== 404) || !copyDeleted.ok || (!copyDeleted.value.ok && copyDeleted.value.status !== 404)) {
     steps.push({
       id: 'delete',
       ok: false,
@@ -226,7 +253,7 @@ export async function runStorageSelfCheck(
         Origin: options.origin as string,
         'Access-Control-Request-Method': 'PUT'
       }
-      if (signedContentType) headers['Access-Control-Request-Headers'] = 'content-type'
+      headers['Access-Control-Request-Headers'] = 'content-type'
       return fetcher(put.url, { method: 'OPTIONS', headers })
     })
     if (!corsResult.ok) {
@@ -239,13 +266,7 @@ export async function runStorageSelfCheck(
         message: `CORS 预检失败：无法连接存储端点（${detail}）`
       })
     } else {
-      const allowOrigin = corsResult.value.headers.get('access-control-allow-origin') || ''
-      const allowMethods = corsResult.value.headers.get('access-control-allow-methods') || ''
-      const allowHeaders = corsResult.value.headers.get('access-control-allow-headers') || ''
-      const originAllowed = allowOrigin === '*' || allowOrigin.split(',').map((item) => item.trim()).includes(options.origin)
-      const methodAllowed = !allowMethods || allowMethods.toUpperCase().includes('PUT')
-      const headerAllowed = !signedContentType || !allowHeaders || allowHeaders.toLowerCase().includes('content-type')
-      if (!originAllowed || !methodAllowed || !headerAllowed) {
+      if (!storageCorsAllowed(corsResult.value, options.origin, true)) {
         steps.push({ id: 'cors', ok: false, code: 'corsFailed', message: 'CORS 预检未通过：请允许本站 Origin、方法 PUT/GET/HEAD 与 content-type 请求头' })
       } else {
         steps.push({ id: 'cors', ok: true, message: 'CORS 预检通过' })
@@ -253,7 +274,6 @@ export async function runStorageSelfCheck(
     }
   }
 
-  // target 仅用于提前暴露端点解析错误，此处已解析成功
-  void target
+  if (!options.origin) steps.push({ id: 'cors', ok: false, code: 'corsFailed', message: '缺少浏览器 Origin，尚未验证' })
   return { ok: steps.every((step) => step.ok), steps }
 }

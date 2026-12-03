@@ -1498,6 +1498,7 @@ const togglePlaySong = async (schedule) => {
 
 // 动态获取音乐URL
 const getMusicUrl = async (song) => {
+  if (song.audioSource === 'storage') return (await import('~/utils/storage-playback')).resolveStoragePlayback(song)
   const { musicPlatform: platform, musicId, playUrl, sourceInfo } = song
 
   // 如果有自定义播放链接，优先使用

@@ -273,7 +273,11 @@ export const useAudioPlayerControl = () => {
         songInfo = songUrlOrSong
 
         // 优先检查是否已有直接的播放URL
-        if (songUrlOrSong.musicUrl) {
+        if (songUrlOrSong.audioSource === 'storage') {
+          const { resolveStoragePlayback } = await import('~/utils/storage-playback')
+          songUrl = await resolveStoragePlayback(songUrlOrSong)
+          songUrlOrSong.musicUrl = songUrl
+        } else if (songUrlOrSong.musicUrl) {
           songUrl = songUrlOrSong.musicUrl
 
           // 清理URL中的反引号和空格（特别是网易云备用源）

@@ -13,7 +13,7 @@ import { formatDisambiguatedName, NAME_DISAMBIGUATION_CTES } from '~~/server/uti
 import { parseScheduleDateQuery } from '~~/server/utils/schedule-date-query'
 import { getServerDate } from '~~/server/utils/serverTime'
 import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
-import { resolveSongPlayUrl } from '~~/server/utils/storage/song-storage'
+import { songStoragePlayback } from '~~/server/utils/storage/song-storage'
 
 const isSchemaCompatibilityError = (error: unknown) => {
   const value = error as { code?: string; cause?: { code?: string } } | null
@@ -438,11 +438,7 @@ export default defineEventHandler(async (event) => {
           musicPlatform: row.musicPlatform || null,
           musicId: row.musicId || null,
           durationSeconds: row.durationSeconds || null,
-          playUrl: resolveSongPlayUrl(
-            { playUrl: row.playUrl, storageKey: row.storageKey },
-            storageConfig,
-            { now: storageNow }
-          ),
+          ...songStoragePlayback({ playUrl: row.playUrl, storageKey: row.storageKey }, storageConfig, storageNow),
           semester: row.semester || null,
           requestedAt: row.createdAt ? formatDateTime(row.createdAt) : null,
           hasSubmissionNote: canViewSubmissionNote,

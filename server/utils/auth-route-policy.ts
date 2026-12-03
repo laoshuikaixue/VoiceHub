@@ -70,6 +70,7 @@ function matchesMethod(policy: RoutePolicy, method: string): boolean {
 }
 
 export function isPublicApiPath(pathname: string, method: string): boolean {
+  if (/^\/api\/songs\/[1-9]\d*\/play-url$/.test(pathname) && ['GET', 'HEAD'].includes(method.toUpperCase())) return true
   return (
     PUBLIC_API_EXACT_ROUTES.some(
       (policy) => pathname === policy.path && matchesMethod(policy, method)

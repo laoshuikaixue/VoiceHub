@@ -84,15 +84,18 @@ export function presignStorageUrl(options: PresignOptions): {
   const credentialScope = `${dateStamp}/${target.signingRegion}/${SERVICE}/aws4_request`
   const canonicalUri = normalizeCanonicalUri(target.basePath, key)
 
-  const signedHeaderNames: string[] = ['host']
-  const canonicalHeaderLines: string[] = [`host:${target.host}`]
-  if (method === 'PUT' && contentType) {
-    signedHeaderNames.push('content-type')
-    canonicalHeaderLines.push(`content-type:${contentType}`)
+  const headers: Record<string, string> = {}
+  for (const [rawName, rawValue] of Object.entries(options.headers || {})) {
+    const name = rawName.toLowerCase()
+    if (!/^[a-z0-9-]+$/.test(name) || ['host', 'authorization', 'cookie'].includes(name) || /[\r\n]/.test(rawValue)) {
+      throw new Error('存储签名请求头无效')
+    }
+    headers[name] = rawValue.trim().replace(/\s+/g, ' ')
   }
-  signedHeaderNames.sort()
+  if (method === 'PUT' && contentType) headers['content-type'] = contentType
+  const signedHeaderNames = ['host', ...Object.keys(headers)].sort()
   const signedHeaders = signedHeaderNames.join(';')
-  const canonicalHeaders = `${canonicalHeaderLines.sort().join('\n')}\n`
+  const canonicalHeaders = signedHeaderNames.map((name) => `${name}:${name === 'host' ? target.host : headers[name]}\n`).join('')
 
   const canonicalQuery = buildCanonicalQuery([
     ['X-Amz-Algorithm', ALGORITHM],
@@ -121,8 +124,9 @@ export function presignStorageUrl(options: PresignOptions): {
   const signature = hmac(getSignatureKey(secretKey, dateStamp, target.signingRegion), stringToSign).toString('hex')
   const url = `${target.protocol}//${target.host}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`
 
-  const headers: Record<string, string> = {}
-  if (method === 'PUT' && contentType) headers['Content-Type'] = contentType
-
+  if (headers['content-type']) {
+    headers['Content-Type'] = headers['content-type']
+    delete headers['content-type']
+  }
   return { url, method, headers, key, expiresIn }
 }

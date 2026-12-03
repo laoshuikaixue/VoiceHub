@@ -29,13 +29,17 @@
         </div>
 
         <template v-if="config.enabled">
-          <input
-            ref="fileInputRef"
-            type="file"
-            class="hidden"
+          <StorageFileUpload
+            ref="uploadRef"
+            endpoint="/api/admin/storage/song-audio/uploads"
             :accept="acceptAttribute"
-            @change="handleFileSelected"
-          >
+            :disabled="disabled || !canWrite"
+            :validate="validateAndRead"
+            @complete="handleCompleted"
+            @error="handleUploadError"
+            @progress="progress = $event"
+            @uploading-change="setUploading"
+          />
           <div class="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -75,6 +79,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
+import StorageFileUpload from '~/components/UI/Common/StorageFileUpload.vue'
 import { Check, Trash2, Upload, X } from '@lucide/vue'
 import { AUDIO_UPLOAD_DEFAULT_LIMITS, validateAudioFile } from '~/utils/audio-upload'
 import { useLocale } from '~/utils/locale'
@@ -85,12 +90,13 @@ import { useToast } from '~/composables/useToast'
 
 const props = defineProps({
   storageKey: { type: String, default: null },
+  storageFileId: { type: String, default: null },
   durationSeconds: { type: Number, default: null },
   disabled: { type: Boolean, default: false },
   maxFileSizeMb: { type: Number, default: null },
   allowedExtensions: { type: Array, default: null }
 })
-const emit = defineEmits(['update:storageKey', 'update:durationSeconds', 'uploading-change'])
+const emit = defineEmits(['update:storageKey', 'update:storageFileId', 'update:durationSeconds', 'uploading-change'])
 
 // 时长口径与歌曲时长校验一致
 const MIN_DURATION_SECONDS = 30
@@ -113,14 +119,11 @@ const configLoading = ref(false)
 const config = ref({ enabled: false, maxFileSizeMb: null, allowedExtensions: [] })
 const uploading = ref(false)
 const progress = ref(0)
-const fileInputRef = ref(null)
-let xhr = null
+const uploadRef = ref(null)
 let pendingAudio = null
 let cancelDurationRead = null
 let objectUrl = ''
-let cancelled = false
-
-const hasStorageKey = computed(() => Boolean(props.storageKey))
+const hasStorageKey = computed(() => Boolean(props.storageKey || props.storageFileId))
 // 无可上传内容时整体隐藏，避免在每首歌的弹窗里显示无意义提示
 const showUploader = computed(() => canWrite.value && (
   hasStorageKey.value || (configLoaded.value && config.value.enabled)
@@ -181,19 +184,7 @@ watch(canWrite, (allowed) => {
   if (allowed && !configLoaded.value && !configLoading.value) loadConfig()
 })
 
-const openFilePicker = () => {
-  if (props.disabled || uploading.value) return
-  fileInputRef.value?.click()
-}
-
-const handleFileSelected = (event) => {
-  const file = event?.target?.files?.[0]
-  if (file) uploadFile(file)
-}
-
-const resetFileInput = () => {
-  if (fileInputRef.value) fileInputRef.value.value = ''
-}
+const openFilePicker = () => uploadRef.value?.open()
 
 const revokeObjectUrl = () => {
   if (!objectUrl) return
@@ -202,13 +193,16 @@ const revokeObjectUrl = () => {
 }
 
 // 用 <audio> 元数据读取时长，读完立即释放 objectURL
-const readAudioDuration = (file) =>
+const readAudioDuration = (file, signal) =>
   new Promise((resolve, reject) => {
     revokeObjectUrl()
     objectUrl = URL.createObjectURL(file)
     const audio = new Audio()
     pendingAudio = audio
+    const timeout = setTimeout(() => fail(), 15_000)
     const cleanup = () => {
+      clearTimeout(timeout)
+      signal.removeEventListener('abort', fail)
       audio.onloadedmetadata = null
       audio.onerror = null
       audio.removeAttribute('src')
@@ -221,6 +215,8 @@ const readAudioDuration = (file) =>
       reject(new Error('duration-read-failed'))
     }
     cancelDurationRead = fail
+    signal.addEventListener('abort', fail, { once: true })
+    if (signal.aborted) { fail(); return }
     audio.preload = 'metadata'
     audio.onloadedmetadata = () => {
       const value = Number(audio.duration)
@@ -231,145 +227,52 @@ const readAudioDuration = (file) =>
     audio.src = objectUrl
   })
 
-// 仅使用预签名返回的请求头；Content-Type 是否包含由服务端签名配置决定
-const putFile = (presigned, file) =>
-  new Promise((resolve, reject) => {
-    const request = new XMLHttpRequest()
-    xhr = request
-    request.upload.addEventListener('progress', (event) => {
-      if (event.lengthComputable && event.total > 0) {
-        progress.value = Math.min(99, Math.round((event.loaded / event.total) * 100))
-      }
-    })
-    request.addEventListener('load', () => {
-      xhr = null
-      if (request.status >= 200 && request.status < 300) resolve()
-      else reject(new Error(`upload-failed-${request.status}`))
-    })
-    request.addEventListener('error', () => {
-      xhr = null
-      reject(new Error('upload-network-error'))
-    })
-    request.addEventListener('abort', () => {
-      xhr = null
-      reject(new Error('upload-cancelled'))
-    })
-    request.open(String(presigned.method || 'PUT').toUpperCase(), presigned.uploadUrl)
-    const headers = presigned.headers && typeof presigned.headers === 'object' ? presigned.headers : {}
-    for (const [name, value] of Object.entries(headers)) {
-      if (value != null) request.setRequestHeader(name, String(value))
-    }
-    request.send(file)
-  })
-
-const uploadFile = async (file) => {
+const validateAndRead = async (file, signal) => {
   const limits = effectiveLimits.value
-  const validation = validateAudioFile(file, limits)
-  if (!validation.ok) {
-    if (validation.code === 'type') {
-      showToast(uploadText('invalidType', limits.allowedExtensions.join('/')), 'error')
-    } else if (validation.code === 'size') {
-      showToast(uploadText('invalidSize', limits.maxFileSizeMb), 'error')
-    } else {
-      showToast(uploadText('uploadFailed'), 'error')
-    }
-    resetFileInput()
-    return
+  const result = validateAudioFile(file, limits)
+  if (!result.ok) {
+    showToast(result.code === 'type' ? uploadText('invalidType', limits.allowedExtensions.join('/')) :
+      uploadText('invalidSize', limits.maxFileSizeMb), 'error')
+    return false
   }
-
-  cancelled = false
-  uploading.value = true
-  progress.value = 0
-  emit('uploading-change', true)
-
-  try {
-    let duration = 0
-    try {
-      duration = await readAudioDuration(file)
-    } catch {
-      if (!cancelled) showToast(uploadText('durationFailed'), 'error')
-      return
-    }
-    if (cancelled) return
-    if (!Number.isFinite(duration)) {
-      showToast(uploadText('durationFailed'), 'error')
-      return
-    }
-    if (duration < MIN_DURATION_SECONDS || duration > MAX_DURATION_SECONDS) {
-      showToast(uploadText('durationInvalid'), 'error')
-      return
-    }
-
-    let presigned = null
-    try {
-      presigned = await $fetch('/api/admin/storage/presign', {
-        method: 'POST',
-        // 内容类型由服务端按扩展名固定，客户端不上送
-        body: {
-          fileName: file.name,
-          fileSize: file.size
-        }
-      })
-    } catch (error) {
-      console.error('获取上传地址失败:', error)
-      showToast(localizeServerError(error, uploadText('presignFailed')), 'error')
-      return
-    }
-    if (cancelled) return
-    if (!presigned?.uploadUrl) {
-      showToast(uploadText('presignFailed'), 'error')
-      return
-    }
-
-    try {
-      await putFile(presigned, file)
-    } catch (error) {
-      if (!cancelled) {
-        console.error('上传音频文件失败:', error)
-        showToast(uploadText('uploadFailed'), 'error')
-      }
-      return
-    }
-    if (cancelled) return
-
-    progress.value = 100
-    emit('update:storageKey', presigned.key || null)
-    emit('update:durationSeconds', Math.round(duration))
-    showToast(uploadText('uploaded'), 'success')
-  } catch (error) {
-    if (!cancelled) {
-      console.error('上传音频文件失败:', error)
-      showToast(uploadText('uploadFailed'), 'error')
-    }
-  } finally {
-    uploading.value = false
-    progress.value = 0
-    emit('uploading-change', false)
-    resetFileInput()
+  let duration
+  try { duration = await readAudioDuration(file, signal) }
+  catch {
+    if (!signal.aborted) showToast(uploadText('durationFailed'), 'error')
+    return false
   }
+  if (!Number.isFinite(duration) || duration < MIN_DURATION_SECONDS || duration > MAX_DURATION_SECONDS) {
+    showToast(uploadText('durationInvalid'), 'error')
+    return false
+  }
+  return { durationSeconds: Math.round(duration) }
+}
+const handleCompleted = result => {
+  emit('update:storageKey', null)
+  emit('update:storageFileId', result.fileId)
+  emit('update:durationSeconds', result.metadata.durationSeconds)
+  showToast(uploadText('uploaded'), 'success')
+}
+const handleUploadError = error => showToast(localizeServerError(error, uploadText('uploadFailed')), 'error')
+const setUploading = value => {
+  uploading.value = value
+  if (value) progress.value = 0
+  emit('uploading-change', value)
 }
 
-const cancelUpload = () => {
-  if (!uploading.value) return
-  cancelled = true
-  if (xhr) xhr.abort()
-  if (cancelDurationRead) cancelDurationRead()
-  revokeObjectUrl()
-}
+const cancelUpload = () => uploadRef.value?.cancel()
 
 const removeFile = () => {
   if (props.disabled || uploading.value) return
+  uploadRef.value?.discardReady()
   emit('update:storageKey', null)
+  emit('update:storageFileId', null)
   emit('update:durationSeconds', null)
   showToast(uploadText('removed'), 'info')
 }
 
 onBeforeUnmount(() => {
-  cancelled = true
-  if (xhr) {
-    xhr.abort()
-    xhr = null
-  }
+  if (cancelDurationRead) cancelDurationRead()
   if (pendingAudio) {
     pendingAudio.onloadedmetadata = null
     pendingAudio.onerror = null

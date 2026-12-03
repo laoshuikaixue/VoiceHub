@@ -1249,7 +1249,7 @@
                 v-model="editForm.playUrl"
                 type="text"
                 placeholder="http://..."
-                :disabled="Boolean(editForm.storageKey)"
+                :disabled="Boolean(editForm.storageKey || editForm.storageFileId)"
                 class="w-full bg-bg-primary border border-border-secondary rounded-lg px-4 py-3 text-sm text-text-primary focus:outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               />
               <input
@@ -1257,7 +1257,7 @@
                 v-model="addForm.playUrl"
                 type="text"
                 placeholder="http://..."
-                :disabled="Boolean(addForm.storageKey)"
+                :disabled="Boolean(addForm.storageKey || addForm.storageFileId)"
                 class="w-full bg-bg-primary border border-border-secondary rounded-lg px-4 py-3 text-sm text-text-primary focus:outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               />
               <p
@@ -1280,7 +1280,7 @@
                 {{ showEditModal ? editPlayUrlValidation.error : addPlayUrlValidation.error }}
               </p>
               <p
-                v-if="activeForm.storageKey"
+                v-if="activeForm.storageKey || activeForm.storageFileId"
                 class="text-[10px] text-text-tertiary font-bold px-1 flex items-center gap-1"
               >
                 <Music :size="10" /> {{ uploadText('boundHint') }}
@@ -1289,9 +1289,11 @@
 
             <AdminSongAudioUpload
               :storage-key="activeForm.storageKey || null"
+              :storage-file-id="activeForm.storageFileId || null"
               :duration-seconds="activeAudioDurationSeconds"
               :disabled="showEditModal ? editLoading : addLoading"
               @update:storage-key="setActiveStorageKey"
+              @update:storage-file-id="setActiveStorageFileId"
               @update:duration-seconds="setActiveAudioDuration"
               @uploading-change="audioUploading = $event"
             />
@@ -1570,6 +1572,7 @@ const editForm = ref({
   cover: '',
   playUrl: '',
   storageKey: null,
+  storageFileId: null,
   durationSeconds: ''
 })
 const showSourceReplaceModal = ref(false)
@@ -1604,6 +1607,7 @@ const addForm = ref({
   cover: '',
   playUrl: '',
   storageKey: null,
+  storageFileId: null,
   durationSeconds: ''
 })
 
@@ -1615,6 +1619,10 @@ const activeAudioDurationSeconds = computed(() => {
 })
 const setActiveStorageKey = (value) => {
   activeForm.value.storageKey = value
+}
+const setActiveStorageFileId = value => {
+  activeForm.value.storageFileId = value
+  if (value) activeForm.value.playUrl = ''
 }
 const setActiveAudioDuration = (value) => {
   activeForm.value.durationSeconds = value == null ? '' : value
@@ -2443,6 +2451,7 @@ const editSong = (song) => {
     // 存储歌曲的 playUrl 是服务端按配置动态生成的，不回填到可编辑字段
     playUrl: song.storageKey ? '' : song.playUrl || '',
     storageKey: song.storageKey || null,
+    storageFileId: song.storageFileId || null,
     durationSeconds: song.durationSeconds || ''
   }
   editSourceSelection.value = null
@@ -2501,6 +2510,7 @@ const applySourceReplacement = (payload) => {
   // 绑定存储对象时同时解除绑定，保存后由服务端清理旧文件
   editForm.value.playUrl = ''
   editForm.value.storageKey = null
+  editForm.value.storageFileId = null
   editSourceSelection.value = payload.selectionToken
     ? {
         musicPlatform: editForm.value.musicPlatform,
@@ -2585,6 +2595,7 @@ const saveEditSong = async () => {
       cover: editForm.value.cover || null,
       playUrl: editForm.value.playUrl || null,
       storageKey: editForm.value.storageKey || null,
+      storageFileId: editForm.value.storageFileId || (editForm.value.storageKey ? undefined : null),
       durationSeconds:
         editForm.value.durationSeconds === '' || editForm.value.durationSeconds == null
           ? null
@@ -2712,6 +2723,7 @@ const cancelEditSong = () => {
     cover: '',
     playUrl: '',
     storageKey: null,
+    storageFileId: null,
     durationSeconds: ''
   }
   originalEditSubmissionNote.value = ''
@@ -2755,6 +2767,7 @@ const openAddSongModal = () => {
     cover: '',
     playUrl: '',
     storageKey: null,
+    storageFileId: null,
     durationSeconds: ''
   }
   showAddSongModal.value = true
@@ -2829,7 +2842,7 @@ const saveAddSong = async () => {
       musicId: addForm.value.musicId || null,
       cover: addForm.value.cover || null,
       playUrl: addForm.value.playUrl || null,
-      storageKey: addForm.value.storageKey || null,
+      storageFileId: addForm.value.storageFileId || null,
       durationSeconds:
         addForm.value.durationSeconds === '' || addForm.value.durationSeconds == null
           ? null
@@ -2850,6 +2863,7 @@ const saveAddSong = async () => {
       cover: '',
       playUrl: '',
       storageKey: null,
+      storageFileId: null,
       durationSeconds: ''
     }
     clearSelectedUser()
@@ -2879,6 +2893,7 @@ const cancelAddSong = () => {
     cover: '',
     playUrl: '',
     storageKey: null,
+    storageFileId: null,
     durationSeconds: ''
   }
   addCoverValidation.value = { valid: true, error: '', validating: false }
