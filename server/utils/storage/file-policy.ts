@@ -41,8 +41,8 @@ export function matchesStorageFileHeader(extension: string, bytes: Uint8Array): 
   const text = (offset: number, length: number) => String.fromCharCode(...bytes.subarray(offset, offset + length))
   if (bytes.length < 12) return false
   switch (extension) {
-    case 'mp3': return text(0, 3) === 'ID3' || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0 && (bytes[1] & 6) !== 0)
-    case 'aac': return text(0, 3) === 'ID3' || (bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0)
+    case 'mp3': return text(0, 3) === 'ID3' || (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0 && (bytes[1]! & 6) !== 0)
+    case 'aac': return text(0, 3) === 'ID3' || (bytes[0] === 0xff && (bytes[1]! & 0xf6) === 0xf0)
     case 'm4a': return text(4, 4) === 'ftyp'
     case 'flac': return text(0, 4) === 'fLaC'
     case 'wav': return text(0, 4) === 'RIFF' && text(8, 4) === 'WAVE'
@@ -57,7 +57,7 @@ export function matchesStorageFileHeader(extension: string, bytes: Uint8Array): 
 
 export function assertVerifiedObject(headers: Headers, file: { expectedSize: number; contentType: string }) {
   const size = Number(headers.get('content-length'))
-  const contentType = headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+  const contentType = headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
   const etag = headers.get('etag')
   if (!Number.isSafeInteger(size) || size <= 0 || size !== file.expectedSize || contentType !== file.contentType || !etag) {
     throw new StorageConfigError(SERVER_ERROR_CODES.STORAGE_FILE_VERIFY_FAILED, '对象元信息与上传声明不一致')

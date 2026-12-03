@@ -4,6 +4,7 @@ import { ORGANIZATION_LABEL_FIELDS, parseOrganizationLabel } from '~/utils/organ
 import { defineEventHandler, readBody } from 'h3'
 import { db } from '~/drizzle/db'
 import { restorePluginRecord } from '~~/server/utils/music-source-plugins/backup'
+import { quarantineStorageForRestore, restoreStorageRecord } from '~~/server/utils/storage/file-backup'
 import {
   adminAuditLogs,
   apiKeyPermissions,
@@ -70,6 +71,7 @@ export default defineEventHandler(async (event) => {
     throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '无效的请求参数')
   }
 
+  await quarantineStorageForRestore()
   // 转换映射对象为Map
   const userIdMapping = new Map(
     Object.entries(mappings?.users || {}).map(([k, v]) => [Number(k), Number(v)])
@@ -128,6 +130,12 @@ export default defineEventHandler(async (event) => {
     try {
       await db.transaction(async (tx) => {
         switch (tableName) {
+          case 'storageFiles':
+          case 'storageFileReferences':
+          case 'storageCleanupJobs':
+            await restoreStorageRecord(tx, tableName, record, songIdMapping)
+            stats.created++
+            break
           case 'musicSourcePlugins':
           case 'musicSourcePluginRevisions':
           case 'musicSourceConfigState':

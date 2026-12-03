@@ -253,6 +253,9 @@ async function checkSchemaConsistency(sql) {
     ['card_code_assignment_status', ['ASSIGNED', 'USED', 'RECYCLED', 'FAILED']]
   ]
   const requiredTables = [
+    'StorageFile',
+    'StorageFileReference',
+    'StorageCleanupJob',
     'api_keys',
     'api_key_permissions',
     'api_logs',

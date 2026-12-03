@@ -84,6 +84,8 @@ export default defineEventHandler(async (event) => {
       requesterId = requesterUser?.id || null
     }
 
+    if (requesterId == null) throw createApiError(404, SERVER_ERROR_CODES.SONG_REQUESTER_NOT_FOUND, '投稿人不存在')
+
     // 检查歌曲是否已存在
     const existingSongResult = await db
       .select()
@@ -123,9 +125,11 @@ export default defineEventHandler(async (event) => {
       })
       .returning()
 
+      if (!created) throw fileError('STORAGE_OPERATION_FAILED', 500)
       if (body.storageFileId) {
         const key = await bindSongStorageFile(tx, created.id, body.storageFileId, user.id)
         const [bound] = await tx.update(songs).set({ storageKey: key, playUrl: null }).where(eq(songs.id, created.id)).returning()
+        if (!bound) throw fileError('STORAGE_OPERATION_FAILED', 500)
         return bound
       }
       return created

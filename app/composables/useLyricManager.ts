@@ -4,6 +4,7 @@ import { useMusicSources } from './useMusicSources'
 import { useLyricSettings } from './useLyricSettings'
 import { useLocale } from '~/utils/locale'
 import { getPersistedSongId } from '~/utils/pluginPlatform'
+import { lyricTrackDuration, lyricTrackIdentity } from '~/utils/lyric/trackIdentity'
 import {
   parseSmartLrc,
   alignLyrics,
@@ -225,7 +226,7 @@ export const useLyricManager = () => {
   const fetchLyric = async (track: any, options?: { force?: boolean }) => {
     if (!track?.id) return
 
-    const trackId = track.id.toString()
+    const trackId = lyricTrackIdentity(track)
 
     // 已有歌词且非新歌曲，直接复用（force 用于切换歌词来源后强制重拉）
     if (!options?.force && currentTrackId.value === trackId && lyrics.value.length > 0) return
@@ -244,8 +245,8 @@ export const useLyricManager = () => {
     const priority = settings.lyricPriority.value
 
     try {
-      const platform = track.musicPlatform || 'netease'
-      const musicId = track.musicId || track.id
+      const platform = track.musicPlatform || ''
+      const musicId = track.musicId || ''
 
       console.log(`[LyricManager] 开始获取歌词: ${track.title} (${platform}:${musicId})`)
 
@@ -255,7 +256,8 @@ export const useLyricManager = () => {
         title: track.title,
         artist: track.artist,
         album: track.album,
-        duration: track.duration,
+        duration: lyricTrackDuration(track),
+        audioVersion: track.audioVersion,
         priority,
         onProgress: ({ data, stage }) => {
           if (token !== currentToken) return
@@ -303,13 +305,10 @@ export const useLyricManager = () => {
     managerScope = effectScope(true)
     managerScope.run(() => {
       watch(
-        () => audioPlayer.getCurrentSong().value,
-        (newTrack, oldTrack) => {
-          // 歌曲切换（包括 id 变化和从有到无）
-          const newId = newTrack?.id?.toString() ?? null
-          const oldId = oldTrack?.id?.toString() ?? null
-          if (newId === oldId) return
-
+        () => lyricTrackIdentity(audioPlayer.getCurrentSong().value),
+        (newIdentity, oldIdentity) => {
+          if (newIdentity === oldIdentity) return
+          const newTrack = audioPlayer.getCurrentSong().value
           if (newTrack) {
             fetchLyric(newTrack)
           } else {

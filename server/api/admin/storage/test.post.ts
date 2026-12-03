@@ -17,7 +17,7 @@ const SELF_CHECK_KEY_PREFIX = '_selfcheck'
 // 一键自检：允许未保存先测；复用已保存密钥时目标必须与已保存配置一致
 export default defineEventHandler(async (event) => {
   const body = (await readBody(event)) || {}
-  const savedRuntime = await loadSongStorageRuntimeConfig()
+  const savedRuntime = await loadSongStorageRuntimeConfig(undefined, true)
   const saved = savedRuntime?.config || null
 
   let merged: StorageConfig
@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
       now: getServerDate(),
       origin,
       keyPrefix: SELF_CHECK_KEY_PREFIX,
-      signedContentType: savedRuntime?.signedContentType !== false && (body as Record<string, unknown>).signedContentType !== false
+      signedContentType: typeof body.signedContentType === 'boolean' ? body.signedContentType : savedRuntime?.signedContentType !== false
     })
   } catch (error: any) {
     await recordAdminAudit(event, 'storage.test', {

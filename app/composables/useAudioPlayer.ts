@@ -1,5 +1,6 @@
 import { computed, readonly, ref } from 'vue'
 import { isStoragePlayback, resolveStoragePlayback } from '~/utils/storage-playback'
+import { lyricTrackDuration } from '~/utils/lyric/trackIdentity'
 import { isBilibiliSong } from '~/utils/bilibiliSource'
 import { getDirectPlayUrl, hasPlayableSource } from '~/utils/playbackSource'
 import { useMusicSources } from '~/composables/useMusicSources'
@@ -615,14 +616,15 @@ export function useAudioPlayer() {
     }
 
     // 歌词预载：静默请求，参数与正式取词路径一致以命中 getLyrics 的请求缓存
-    if (song.musicPlatform && song.musicId) {
+    if ((song.musicPlatform && song.musicId) || (isStoragePlayback(song) && song.title && song.artist)) {
       try {
         const { getLyrics } = useMusicSources()
         getLyrics(song.musicPlatform as 'netease' | 'tencent', song.musicId, {
           title: song.title,
           artist: song.artist,
           album: song.album || undefined,
-          duration: song.duration || undefined,
+          duration: lyricTrackDuration(song),
+          audioVersion: song.audioVersion,
           priority: useLyricSettings().lyricPriority.value
         }).catch(() => {})
       } catch (error) {

@@ -15,7 +15,7 @@ export async function storageApi<T>(event: H3Event, permission: string, action: 
     const origin = getRequestHeader(event, 'origin')
     if (origin && getRequestHeader(event, 'sec-fetch-site') !== 'same-origin') {
       try {
-        const host = (getRequestHeader(event, 'x-forwarded-host') || getRequestHeader(event, 'host') || '').split(',')[0].trim()
+        const host = ((getRequestHeader(event, 'x-forwarded-host') || getRequestHeader(event, 'host') || '').split(',')[0] || '').trim()
         const protocol = `${getSafeRequestProtocol(event)}:`
         if (!host || !isTrustedOrigin(normalizeOrigin(origin, protocol), normalizeOrigin(host, protocol))) throw new Error('跨源请求')
       } catch { throw createApiError(403, codes.COMMON_INSUFFICIENT_PERMISSION, '请求来源无效') }

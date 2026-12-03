@@ -6,6 +6,7 @@ import { useMusicSources } from './useMusicSources'
 import { useLyricSettings } from './useLyricSettings'
 import { useLocale } from '~/utils/locale'
 import { getPersistedSongId } from '~/utils/pluginPlatform'
+import { lyricTrackDuration } from '~/utils/lyric/trackIdentity'
 
 export interface ParsedLyricLine {
   time: number
@@ -219,13 +220,6 @@ export const useLyrics = () => {
     musicId: string,
     meta?: { title?: string; artist?: string; album?: string; selectionToken?: string }
   ): Promise<void> => {
-    if (!platform || !musicId) {
-      console.error('[useLyrics] fetchLyrics 参数错误:', { platform, musicId })
-      error.value = lyricMessages.value.missingParams
-      _resetState()
-      return
-    }
-
     const token = ++currentToken
     isLoading.value = true
     error.value = null
@@ -241,7 +235,8 @@ export const useLyrics = () => {
         title: meta?.title ?? currentSong?.title ?? '',
         artist: meta?.artist ?? currentSong?.artist ?? '',
         album: meta?.album ?? currentSong?.album ?? '',
-        duration: currentSong?.duration,
+        duration: lyricTrackDuration(currentSong),
+        audioVersion: currentSong?.audioVersion,
         priority: useLyricSettings().lyricPriority.value,
         onProgress: ({ data }) => {
           if (token !== currentToken) return

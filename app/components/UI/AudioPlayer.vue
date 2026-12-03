@@ -1136,9 +1136,9 @@ const handleLoaded = async () => {
   )
 
   // 如果歌曲有平台信息，主动获取并等待歌词加载完成后单独传递歌词
-  if (props.song?.musicPlatform && props.song?.musicId) {
+  if ((props.song?.musicPlatform && props.song?.musicId) || props.song?.audioSource === 'storage') {
     // 主动触发歌词获取
-    await control.lyrics.fetchLyrics(props.song.musicPlatform, props.song.musicId, {
+    await control.lyrics.fetchLyrics(props.song.musicPlatform || '', props.song.musicId || '', {
       title: props.song.title,
       artist: props.song.artist,
       album: props.song.album
