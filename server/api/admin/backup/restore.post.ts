@@ -43,6 +43,8 @@ import { restoreAstrbotBindings } from '~~/server/utils/astrbot-backup'
 import { validateThemeConfig } from '~~/server/utils/theme-config'
 import { createApiError } from '~~/server/utils/apiError'
 import { clearDefaultPlayTime } from '~~/server/utils/play-time-default'
+import { readBroadcastPolicyBackup } from '~~/server/utils/play-slot'
+import { prepareBroadcastSafetyChange } from '~~/server/services/broadcastPlayback'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { normalizeScheduleVisibilitySettings } from '~~/server/utils/system-settings-defaults'
 import { syncAllSequences } from '~~/server/utils/sequence-sync'
@@ -1045,7 +1047,7 @@ export default defineEventHandler(async (event) => {
 
                       case 'playTimes':
                         // 动态构建播放时段数据，自动跳过不存在的字段
-                        const playTimeData: any = {}
+                        const playTimeData: any = readBroadcastPolicyBackup(record)
                         const playTimeFields = ['name', 'startTime', 'endTime', 'description', 'weekdays']
 
                         playTimeFields.forEach((field) => {
@@ -1238,6 +1240,7 @@ export default defineEventHandler(async (event) => {
                           'siteTitle',
                           ...ORGANIZATION_LABEL_FIELDS,
                           'siteLogoUrl',
+                          'broadcastEnhancedSafety',
                           'schoolLogoHomeUrl',
                           'schoolLogoPrintUrl',
                           'siteDescription',
@@ -1377,6 +1380,13 @@ export default defineEventHandler(async (event) => {
                         for (const field of ['scheduleDaysBefore', 'scheduleDaysAfter']) {
                           if (Object.prototype.hasOwnProperty.call(systemSettingsData, field) && (systemSettingsData[field] !== null && (!Number.isInteger(systemSettingsData[field]) || systemSettingsData[field] < 1 || systemSettingsData[field] > 730))) {
                             throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, `${field} 必须是 1-730 的正整数`)
+                          }
+                        }
+                        if (Object.hasOwn(systemSettingsData, 'broadcastEnhancedSafety')) {
+                          if (hasAdminPermission(user, 'system-settings:secrets') && typeof systemSettingsData.broadcastEnhancedSafety === 'boolean') {
+                            await prepareBroadcastSafetyChange(tx, systemSettingsData.broadcastEnhancedSafety)
+                          } else {
+                            delete systemSettingsData.broadcastEnhancedSafety
                           }
                         }
                         systemSettingsData = normalizeScheduleVisibilitySettings(systemSettingsData)

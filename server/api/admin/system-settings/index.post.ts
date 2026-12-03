@@ -3,6 +3,7 @@ import { ORGANIZATION_LABEL_FIELDS, parseOrganizationLabel } from '~/utils/organ
 import { db } from '~/drizzle/db'
 import { astrbotBindings, astrbotBindTickets, systemSettings } from '~/drizzle/schema'
 import { eq, isNotNull } from 'drizzle-orm'
+import { prepareBroadcastSafetyChange } from '~~/server/services/broadcastPlayback'
 import { SMTP_PASSWORD_MASK, SECRET_FIELD_MASK, maskSystemSettingsSecrets } from './secretMask'
 import { findSuperAdminOnlySettingFields, stripSuperAdminOnlySettingFields } from '~/utils/settingsPermissions'
 import { isValidAstrbotWeeklyConfigInput, normalizeAstrbotWeeklyConfig } from '~~/server/utils/astrbot-weekly-config'
@@ -1509,6 +1510,12 @@ export default defineEventHandler(async (event) => {
       updateData[field] = days
     }
 
+    if (body.broadcastEnhancedSafety !== undefined) {
+      if (typeof body.broadcastEnhancedSafety !== 'boolean') {
+        throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '增强安全控制模式必须是布尔值')
+      }
+      updateData.broadcastEnhancedSafety = body.broadcastEnhancedSafety
+    }
     if (isAdminSettingsScope(scope)) {
       updateData = pickScopeSettings(scope, updateData)
     }
@@ -1529,8 +1536,10 @@ export default defineEventHandler(async (event) => {
     } else {
       // 如果存在，更新设置
       const id = settings.id
-      if (['astrbotToken', 'astrbotEnabled', 'astrbotPlatforms'].some((field) => Object.hasOwn(updateData, field))) {
+      const updatesBroadcastSafety = Object.hasOwn(updateData, 'broadcastEnhancedSafety')
+      if (updatesBroadcastSafety || ['astrbotToken', 'astrbotEnabled', 'astrbotPlatforms'].some((field) => Object.hasOwn(updateData, field))) {
         settings = await db.transaction(async (tx) => {
+          if (updatesBroadcastSafety) await prepareBroadcastSafetyChange(tx, updateData.broadcastEnhancedSafety)
           const [before] = await tx.select().from(systemSettings).where(eq(systemSettings.id, id)).for('update')
           const [after] = await tx.update(systemSettings).set(updateData).where(eq(systemSettings.id, id)).returning()
           if (before && after && isAstrbotBindingConfigChange(before, after)) {

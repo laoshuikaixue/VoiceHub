@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   if (range && !/^bytes=\d*-\d*$/.test(range)) throw pluginError('PLUGIN_INVALID_CONFIG', 400)
   const ticketHeaders = { ...ticket.headers, ...(range ? { range } : {}) }
   // serverless：先探测重定向链终点，终点为 https 直链时 302 让浏览器直连，音频流不经过函数
-  if (IS_SERVERLESS) {
+  if (IS_SERVERLESS && ticket.preferProxy !== true) {
     const probed = await probeFinalUrl(ticket.url, { headers: ticketHeaders, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(limits.mediaProbeMs)]) })
     if (probed && probed.url !== ticket.url && probed.url.startsWith('https://')) {
       setHeader(event, 'cache-control', 'private, no-store')

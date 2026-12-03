@@ -22,6 +22,7 @@ export const normalizeScheduleVisibilitySettings = (settings) => {
 }
 
 export const SYSTEM_SETTINGS_DEFAULTS = {
+  broadcastEnhancedSafety: true,
   telemetryEnabled: true,
   enablePlayTimeSelection: false,
   playSlotRequired: false,

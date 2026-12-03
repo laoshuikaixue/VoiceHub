@@ -118,6 +118,7 @@
 import {
   LayoutDashboard,
   CalendarDays,
+  Radio,
   Printer,
   Music2,
   BarChart3,
@@ -186,7 +187,8 @@ const menuGroups = computed(() => [
         label: locale.value.menu?.dataAnalysis || '数据分析',
         id: 'data-analysis',
         permissionId: 'data-analysis'
-      }
+      },
+      { icon: Radio, label: locale.value.menu?.playback || '播放控制', id: 'playback' }
     ]
   },
   {
