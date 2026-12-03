@@ -24,8 +24,12 @@ export const buildRedisKey = (...parts: Array<string | number>) =>
 const createRedisClient = () => {
   const redisClient = createClient({
     url: process.env.REDIS_URL,
+    // redis 6 默认 RESP3 并启用维护通知/命令超时，固定 RESP2 并显式还原 v5 默认值，保持既有回包形状与超时行为
+    RESP: 2,
+    commandOptions: { timeout: undefined },
     socket: {
       connectTimeout: CONNECT_TIMEOUT_MS,
+      keepAliveInitialDelay: 5000,
       reconnectStrategy: (retries) =>
         retries >= MAX_CONNECT_RETRIES
           ? new Error('Redis 短期状态服务连接重试次数已用尽')
