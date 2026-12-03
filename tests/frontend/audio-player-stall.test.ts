@@ -112,6 +112,8 @@ test('超时进入错误恢复后仍计入连续失败保护', async () => {
     window: { location: { href: 'https://voicehub.example/', origin: 'https://voicehub.example' }, $showNotification() {} },
     isFallbackHandling: ref(false), navigator: { onLine: true }, MediaError: { MEDIA_ERR_DECODE: 3, MEDIA_ERR_SRC_NOT_SUPPORTED: 4 },
     trySwitchPlaybackSource: async () => { switches++; return false },
+    retryDirectPlayUrlOnce: async () => false,
+    isRetryingDirectPlay: false,
     props: { isPlaylistMode: true }, control: { playMode: ref('order') },
     consecutiveSkipCount: failures, MAX_CONSECUTIVE_SKIP: 3,
     audioPlayerLocale: ref({ consecutiveFailures: '连续失败' }),
@@ -151,7 +153,7 @@ function previewFixture(t) {
   ], {
     activeSong, audioPlayer, control, watch, nextTick,
     isFallbackHandling: ref(false), isClosing: ref(false), isClosed: ref(false),
-    failedPlaybackSources: ref([]), lastOpenedFallbackSongId: ref(null),
+    failedPlaybackSources: ref([]), lastOpenedFallbackSongId: ref(null), retriedDirectPlayKeys: new Set(),
     enhanced: { resetRetryState() {} }, resetNeteaseScrobbleState() {},
     isBilibiliSong: () => false, getQuality: () => 8, getCachedMusicUrlSource: () => 'preview-source',
     isInvalidTencentAudio: () => false, isPreviewClipDuration, normalizeDurationSeconds,

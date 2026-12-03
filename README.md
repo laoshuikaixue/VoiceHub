@@ -788,6 +788,7 @@ VoiceHub/
 │   │   │   ├── OAuthConfigManager.vue # OAuth 配置管理
 │   │   │   ├── OAuthBindingsModal.vue # OAuth 绑定详情弹窗
 │   │   │   ├── OverviewDashboard.vue  # 管理概览仪表板
+│   │   │   ├── BroadcastPlayback.vue  # 播放控制与无人值守
 │   │   │   ├── PlayTimeManager.vue    # 播放时间管理
 │   │   │   ├── PermissionMatrix.vue  # 权限矩阵页
 │   │   │   ├── ProviderConfigSection.vue # OAuth 提供商配置组件
@@ -916,6 +917,7 @@ VoiceHub/
 │   │   ├── useAudioPlayerControl.ts # 音频播放器控制hooks
 │   │   ├── useAudioPlayerEnhanced.ts # 增强音频播放器hooks
 │   │   ├── useAudioPlayerSync.ts # 音频播放器同步hooks
+│   │   ├── useBroadcastMedia.ts # 播出音源加载与 Blob 预缓存
 │   │   ├── useAudioQuality.ts  # 音质管理hooks
 │   │   ├── useAudioVisualizer.ts # 音频可视化hooks
 │   │   ├── useAuth.ts          # 认证功能hooks
@@ -1030,6 +1032,7 @@ VoiceHub/
 │       ├── admin-permissions.ts # 后台权限码目录与有效权限解析
 │       ├── audio-upload.ts     # 音频上传扩展名/大小校验（唯一权威）
 │       ├── bilibiliSource.ts  # 哔哩哔哩音源
+│       ├── broadcast-session.ts # 播出租约期限与连接监测
 │       ├── cover-theme.ts    # 封面取色与歌词主题色（AMLL 调色板）
 │       ├── debounce.ts       # 防抖工具
 │       ├── esaCaptcha.ts     # 阿里云 ESA AI验证码区域与服务端节点共享常量
@@ -1043,6 +1046,7 @@ VoiceHub/
 │       ├── pluginResolver.ts   # 插件音源搜索、歌词与媒体解析接入
 │       ├── pluginPlatform.ts # 插件音源平台键、插件 ID 与音质映射（LX Music / MusicFree）
 │       ├── platforms.ts       # 平台元数据共享（白名单/显示名/图标）
+│       ├── playbackSource.ts  # 歌曲可播来源判定与自定义直链读取（唯一权威）
 │       ├── playerLayout.ts    # 播放器布局模式与自由拖拽坐标解析
 │       ├── blacklist.ts       # 歌曲类型黑名单候选值共享（语种/曲风）
 │       ├── sentryUpstreamMusicErrors.ts # Sentry 上游音源错误过滤
@@ -1062,6 +1066,7 @@ VoiceHub/
 │       ├── custom-css-policy.ts # 自定义CSS安全策略
 │       ├── oauth.ts           # OAuth工具
 │       ├── autoSchedule.ts    # 自动排期算法
+│       ├── schedule-duration.ts # 排期时长汇总与播出结束估算
 │       ├── schedulePlayTime.ts # 排期播出时段判定（带时段排期统计）
 │       ├── schedulePlaylist.ts # 排期队列身份匹配与续播位置
 │       ├── schedulePlaylistRefresh.ts # 排期队列按需串行刷新与旧结果丢弃
@@ -1170,6 +1175,12 @@ VoiceHub/
 │   │   │   ├── permissions/         # 权限矩阵API
 │   │   │   │   ├── matrix.get.ts    # 读取角色权限模板与持有者统计
 │   │   │   │   └── matrix.put.ts    # 保存角色权限模板（安全阀校验）
+│   │   │   ├── playback/            # 播放控制API
+│   │   │   │   ├── [id].put.ts      # 保存时段播出策略
+│   │   │   │   ├── control.post.ts  # 播出控制命令
+│   │   │   │   ├── index.get.ts     # 播出歌单与连接查询
+│   │   │   │   ├── remote.post.ts   # 远程解除值守与紧急停播
+│   │   │   │   └── sync.post.ts     # 播出状态同步与续租
 │   │   │   ├── play-times/          # 播放时间管理API
 │   │   │   │   ├── [id].ts          # 播放时间操作
 │   │   │   │   ├── index.post.ts    # 创建播放时间
@@ -1480,6 +1491,7 @@ VoiceHub/
 │   ├── services/           # 业务服务层
 │   │   ├── apiLogService.ts # API日志服务
 │   │   ├── autoBackupService.ts # 自动备份服务
+│   │   ├── broadcastPlayback.ts # 播出租约与命令事务
 │   │   ├── cardCodeDeleteService.ts # 点歌券删除服务
 │   │   ├── cardCodeAssignmentService.ts # 点歌券派发与回收服务
 │   │   ├── cardCodeGeneratorService.ts # 点歌券券码生成与入库服务
@@ -1491,6 +1503,7 @@ VoiceHub/
 │   │   ├── oauthConfigService.ts # OAuth提供商配置与状态服务
 │   │   ├── passwordSecurityService.ts # 密码操作审计与限流服务
 │   │   ├── securityService.ts # 安全服务
+│   │   ├── songPlayedService.ts # 已播标记与通知服务
 │   │   ├── songRequestService.ts # 点歌投稿服务
 │   │   ├── smtpService.ts  # SMTP邮件服务
 │   │   ├── systemBoardService.ts # 系统看板数据聚合服务
@@ -1513,7 +1526,7 @@ VoiceHub/
 │   │   ├── astrbot-share-link.ts # 点歌分享链接识别与 ID 提取
 │   │   ├── astrbot-song-search.ts # 机器人点歌统一音源搜索与候选归一化
 │   │   ├── astrbot-song-sources.ts # 机器人点歌各音源原始搜索取数
-│   │   ├── astrbot-weekly-config.ts # 本周歌单显示配置与排版归一化（唯一权威）
+│   │   ├── astrbot-weekly-config.ts # 本周歌单显示配置与排版归一化
 │   │   ├── astrbot-error-telemetry.ts # 群聊异常通知的脱敏与限长
 │   │   ├── astrbot-backup.ts # 四平台绑定备份恢复
 │   │   ├── auth.ts         # 认证工具函数
@@ -1521,6 +1534,7 @@ VoiceHub/
 │   │   ├── backup-filename.ts # 备份文件名白名单与路径遍历校验
 │   │   ├── backup-test-credentials.ts # 备份测试凭证生成与校验
 │   │   ├── bilibiliWbi.ts  # Bilibili WBI签名工具
+│   │   ├── broadcast-command.ts # 播出命令鉴权与审计封装
 │   │   ├── captcha.ts      # 图形验证码生成工具
 │   │   ├── captchaStore.ts # 分布式短期状态与验证码哈希存储
 │   │   ├── card-code-delete-handler.ts # 点歌券删除开放API处理器
@@ -1789,6 +1803,16 @@ app/assets/css/themes/
    - 支持多种音质切换（标准、HQ、无损、Hi-Res等）
    - 实时切换音质并保持播放进度
 5. 查看通知中心获取歌曲状态更新
+
+### 播放控制
+
+在「内容管理 → 播放控制」按日期和时段查看已发布歌单，当天有效时段可手动开播、暂停、继续、切歌或结束场次。全站同一时刻仅允许一个播出控制终端，关闭页面或重启电脑后需重新启用值守。
+
+定时播放需先把时段设为自动，再在连接音响的电脑上启用无人值守。播放页面必须保持前台、允许站点播放音频并禁止电脑休眠：隐藏标签页可能被浏览器暂停计时，导致租约过期或错过自动开播。自动开播只在时段开始后 20 秒内触发，返回页面不会补播。
+
+时段可选择到点截停或播完当前曲目后结束；仅自然完播会按开关标记已播，跳过、失败和截停不标记。有权限的管理员可远程关闭无人值守（当前场次继续），或长按「紧急停播」结束当前场次（后续时段值守仍有效）。
+
+「增强安全控制模式」默认开启，播出端失联即停播并退出值守。关闭后已获服务端授权的歌单可按原时段边界继续、重连再同步，但失联终端可能仍在播放且新页面不会自动接管；确认旧终端已停止后，由管理员结束场次并解除值守，或开启该模式等待租约过期。新的自动场次始终由服务端下发。
 
 ### 管理员
 

@@ -1,5 +1,5 @@
 {
-  "id": "4ec7b2c4-e90f-4432-b2e5-ce87a6a27543",
+  "id": "7a0f5358-1e6d-4164-952c-2f71125c4c1c",
   "prevId": "4755716d-fca4-45db-8b78-d5a68d1bb5d4",
   "version": "7",
   "dialect": "postgresql",
@@ -981,6 +981,133 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.BroadcastPlayback": {
+      "name": "BroadcastPlayback",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "device": {
+          "name": "device",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "userId": {
+          "name": "userId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "authSession": {
+          "name": "authSession",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expiresAt": {
+          "name": "expiresAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "armedAt": {
+          "name": "armedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "run": {
+          "name": "run",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "playDate": {
+          "name": "playDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "slotId": {
+          "name": "slotId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "queue": {
+          "name": "queue",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cursor": {
+          "name": "cursor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.BroadcastStart": {
+      "name": "BroadcastStart",
+      "schema": "",
+      "columns": {
+        "playDate": {
+          "name": "playDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slotId": {
+          "name": "slotId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "BroadcastStart_slotId_PlayTime_id_fk": {
+          "name": "BroadcastStart_slotId_PlayTime_id_fk",
+          "tableFrom": "BroadcastStart",
+          "tableTo": "PlayTime",
+          "columnsFrom": [
+            "slotId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "BroadcastStart_playDate_slotId_pk": {
+          "name": "BroadcastStart_playDate_slotId_pk",
+          "columns": [
+            "playDate",
+            "slotId"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -2388,6 +2515,33 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "broadcastAutoStart": {
+          "name": "broadcastAutoStart",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "broadcastAutoChangedAt": {
+          "name": "broadcastAutoChangedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "broadcastStopAtEnd": {
+          "name": "broadcastStopAtEnd",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "broadcastMarkPlayed": {
+          "name": "broadcastMarkPlayed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {
@@ -3129,12 +3283,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "storageKey": {
-          "name": "storageKey",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "musicPlatform": {
           "name": "musicPlatform",
           "type": "text",
@@ -3329,6 +3477,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "broadcastEnhancedSafety": {
+          "name": "broadcastEnhancedSafety",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "playSlotRequired": {
           "name": "playSlotRequired",
@@ -4112,111 +4267,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
-        },
-        "songStorageEnabled": {
-          "name": "songStorageEnabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "songStorageProvider": {
-          "name": "songStorageProvider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'custom-s3'"
-        },
-        "songStorageAccessMode": {
-          "name": "songStorageAccessMode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'public'"
-        },
-        "songStorageAccountId": {
-          "name": "songStorageAccountId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "songStorageEndpoint": {
-          "name": "songStorageEndpoint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "songStorageRegion": {
-          "name": "songStorageRegion",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "songStorageBucket": {
-          "name": "songStorageBucket",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "songStorageAccessKey": {
-          "name": "songStorageAccessKey",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "songStorageSecretKey": {
-          "name": "songStorageSecretKey",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "songStoragePublicBaseUrl": {
-          "name": "songStoragePublicBaseUrl",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "songStoragePathPrefix": {
-          "name": "songStoragePathPrefix",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'songs'"
-        },
-        "songStorageMaxFileSizeMb": {
-          "name": "songStorageMaxFileSizeMb",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 100
-        },
-        "songStorageAllowedExtensions": {
-          "name": "songStorageAllowedExtensions",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'mp3,m4a,flac,wav,ogg,aac'"
-        },
-        "songStoragePresignPutExpiresSeconds": {
-          "name": "songStoragePresignPutExpiresSeconds",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 900
-        },
-        "songStorageSignedUrlTtlSeconds": {
-          "name": "songStorageSignedUrlTtlSeconds",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 43200
-        },
-        "songStorageSignedContentType": {
-          "name": "songStorageSignedContentType",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
         },
         "apiLogLevel": {
           "name": "apiLogLevel",

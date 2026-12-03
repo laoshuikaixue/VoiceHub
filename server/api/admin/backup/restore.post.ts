@@ -44,6 +44,8 @@ import { restoreAstrbotBindings } from '~~/server/utils/astrbot-backup'
 import { validateThemeConfig } from '~~/server/utils/theme-config'
 import { createApiError } from '~~/server/utils/apiError'
 import { clearDefaultPlayTime } from '~~/server/utils/play-time-default'
+import { readBroadcastPolicyBackup } from '~~/server/utils/play-slot'
+import { prepareBroadcastSafetyChange } from '~~/server/services/broadcastPlayback'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { normalizeScheduleVisibilitySettings } from '~~/server/utils/system-settings-defaults'
 import { syncAllSequences } from '~~/server/utils/sequence-sync'
@@ -1051,7 +1053,7 @@ export default defineEventHandler(async (event) => {
 
                       case 'playTimes':
                         // 动态构建播放时段数据，自动跳过不存在的字段
-                        const playTimeData: any = {}
+                        const playTimeData: any = readBroadcastPolicyBackup(record)
                         const playTimeFields = ['name', 'startTime', 'endTime', 'description', 'weekdays']
 
                         playTimeFields.forEach((field) => {
@@ -1244,6 +1246,7 @@ export default defineEventHandler(async (event) => {
                           'siteTitle',
                           ...ORGANIZATION_LABEL_FIELDS,
                           'siteLogoUrl',
+                          'broadcastEnhancedSafety',
                           'schoolLogoHomeUrl',
                           'schoolLogoPrintUrl',
                           'siteDescription',
@@ -1399,6 +1402,13 @@ export default defineEventHandler(async (event) => {
                         for (const field of ['scheduleDaysBefore', 'scheduleDaysAfter']) {
                           if (Object.prototype.hasOwnProperty.call(systemSettingsData, field) && (systemSettingsData[field] !== null && (!Number.isInteger(systemSettingsData[field]) || systemSettingsData[field] < 1 || systemSettingsData[field] > 730))) {
                             throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, `${field} 必须是 1-730 的正整数`)
+                          }
+                        }
+                        if (Object.hasOwn(systemSettingsData, 'broadcastEnhancedSafety')) {
+                          if (hasAdminPermission(user, 'system-settings:secrets') && typeof systemSettingsData.broadcastEnhancedSafety === 'boolean') {
+                            await prepareBroadcastSafetyChange(tx, systemSettingsData.broadcastEnhancedSafety)
+                          } else {
+                            delete systemSettingsData.broadcastEnhancedSafety
                           }
                         }
                         systemSettingsData = normalizeScheduleVisibilitySettings(systemSettingsData)
@@ -2618,11 +2628,7 @@ export default defineEventHandler(async (event) => {
                         console.warn(`暂不支持恢复表: ${tableName}`)
                         return // 跳出当前事务，不处理此记录
                     }
-                  },
-                  {
-                    timeout: 15000, // 每个记录事务15秒超时
-                    maxWait: 3000 // 最大等待时间3秒
-                  } as any
+                  }
                 )
 
                 // 成功处理，跳出重试循环
@@ -2669,11 +2675,15 @@ export default defineEventHandler(async (event) => {
               }
             }
 
-            // 如果所有重试都失败了，记录错误
-            if (retryCount > maxRetries && lastError) {
+            // 不可重试错误或重试耗尽都必须上报，避免恢复接口在零写入时仍返回成功
+            if (lastError) {
+              const failure = lastError as any
+              const detail = String(failure?.cause?.message || failure?.message || failure)
+                .split('\n')[0]
+                .slice(0, 200)
               console.error(`恢复记录最终失败 (${tableName}):`, lastError)
               restoreResults.details.errors.push(
-                `${tableName}: ${lastError.message} (重试${maxRetries}次后失败)`
+                `${tableName}: ${detail}${retryCount > 1 ? `（重试${retryCount - 1}次后失败）` : '（不可重试）'}`
               )
               consecutiveErrors++
 
@@ -2683,7 +2693,7 @@ export default defineEventHandler(async (event) => {
                 consecutiveErrors = 0
                 console.warn(`由于连续错误，将批处理大小调整为: ${batchSize}`)
               }
-            } else if (retryCount <= maxRetries) {
+            } else {
               // 成功处理，重置连续错误计数
               consecutiveErrors = 0
             }

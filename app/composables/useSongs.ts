@@ -249,6 +249,7 @@ export const useSongs = (options: { pageSize?: number; compact?: boolean } = {})
             cover: schedule.song.cover || null,
             musicPlatform: schedule.song.musicPlatform || null,
             musicId: schedule.song.musicId || null,
+            playUrl: schedule.song.playUrl || null,
             durationSeconds: schedule.song.durationSeconds || null,
             usedCardCode: schedule.song.usedCardCode === true,
             hasSubmissionNote: schedule.song.hasSubmissionNote === true,

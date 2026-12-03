@@ -327,6 +327,7 @@ import { getBilibiliUrl, getCoverThumbUrl } from '~/utils/url'
 import { scrobbleSong } from '~/utils/neteaseApi'
 import { useLocale } from '~/utils/locale'
 import { isBilibiliSong } from '~/utils/bilibiliSource'
+import { getDirectPlayUrl } from '~/utils/playbackSource'
 import { PLATFORM_AUTHORIZED_PLATFORMS } from '~/utils/platforms'
 import { markPlaybackUrlInvalid } from '~/utils/invalidPlaybackUrls'
 import { isPreviewClipDuration, normalizeDurationSeconds } from '~/utils/preview-duration'
@@ -415,6 +416,8 @@ const NETEASE_SCROBBLE_MIN_SECONDS = 30
 const NETEASE_SCROBBLE_SHORT_AUDIO_RATIO = 0.8
 const MAX_NETEASE_SCROBBLE_RETRIES = 3
 const failedPlaybackSources = ref<string[]>([])
+// 已重载过直链的歌曲，避免同一首歌反复失败循环
+const retriedDirectPlayKeys = new Set()
 const neteaseScrobbleReportedKey = ref<string | null>(null)
 const neteaseScrobblePendingKey = ref<string | null>(null)
 const neteaseScrobbleRetryCount = ref(0)
@@ -485,7 +488,7 @@ const resolveFallbackUrl = () => {
   const song = activeSong.value
   if (!song) return null
 
-  const playUrl = normalizeHttpUrl(song.playUrl)
+  const playUrl = normalizeHttpUrl(getDirectPlayUrl(song))
   if (playUrl) return playUrl
 
   if (isBilibiliSong(song)) {
@@ -583,6 +586,7 @@ watch(
       lastOpenedFallbackSongId.value = null
       isFallbackHandling.value = false
       failedPlaybackSources.value = []
+      retriedDirectPlayKeys.clear()
       resetNeteaseScrobbleState()
       enhanced.resetRetryState()
     }
@@ -1187,8 +1191,36 @@ const handleLoaded = async () => {
   }, 100)
 }
 
+// 自定义直链歌曲无平台音源可换，失败后先重载一次再走打开原链接兜底
+// 重载/起播期间会再次触发 error 事件，用该标记忽略重入，避免连续失败计数被加两次
+let isRetryingDirectPlay = false
+const retryDirectPlayUrlOnce = async () => {
+  if (isRetryingDirectPlay) return false
+  const song = activeSong.value
+  const directUrl = getDirectPlayUrl(song)
+  if (!song?.id || !directUrl || isBilibiliSong(song)) return false
+  if (song.musicPlatform && song.musicId) return false
+  const songKey = getPreviewSongKey(song)
+  const element = audioPlayer.value
+  if (!songKey || !element || retriedDirectPlayKeys.has(songKey)) return false
+  retriedDirectPlayKeys.add(songKey)
+  isRetryingDirectPlay = true
+  control.hasError.value = false
+  try {
+    element.load()
+    await element.play()
+    return true
+  } catch {
+    return false
+  } finally {
+    isRetryingDirectPlay = false
+  }
+}
+
 const handleError = async (error, options = { skipSourceSwitch: false }) => {
   clearStallWatch()
+  // 直链重载过程中产生的错误由重试流程自行处理，避免重复计数与重复兜底
+  if (isRetryingDirectPlay) return
   // 忽略主动清空 src 或关闭播放器导致的错误
   const audioEl = audioPlayer.value
   if (
@@ -1230,6 +1262,9 @@ const handleError = async (error, options = { skipSourceSwitch: false }) => {
     const switchedSource = await trySwitchPlaybackSource()
     if (switchedSource) return
   }
+
+  // 自定义直链歌曲无平台音源可换，失败后先重载直链一次
+  if (await retryDirectPlayUrlOnce()) return
 
   // 连续失败保护：对任意平台的歌曲在列表播放模式下都计入连续失败计数
   if (props.isPlaylistMode && control.playMode.value !== 'off') {
