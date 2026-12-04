@@ -4120,6 +4120,7 @@ export const admin = {
     maintenanceHint: '仅清理已登记且不再引用的文件。历史回填每批处理 100 首，保留云端对象。',
     cleanupRefresh: '查看状态',
     cleanupRun: '执行一批清理',
+    cleanupRequeue: '重新排队保留任务',
     backfill: '登记历史文件',
     maintenanceDone: '本批次处理完成',
     cleanupStates: { pending: '等待清理', running: '清理中', done: '已完成', held: '保留待核实' },
@@ -6073,5 +6074,7 @@ export const serverErrors = {
   STORAGE_TARGET_IN_USE: '当前存储仍有文件或清理任务，无法更改存储目标',
   STORAGE_UPLOAD_LIMIT: '未完成的上传过多，请先保存或取消已有上传',
   STORAGE_OPERATION_FAILED: '存储操作失败，请检查配置后重试',
+    STORAGE_PLAYBACK_UNAVAILABLE: '存储播放地址不可用，请稍后重试',
+    STORAGE_PLAYBACK_CHANGED: '歌曲文件已变更，请刷新列表',
   SYSTEM_BOARD_FAILED: '系统看板数据异常，请稍后重试'
 } as const

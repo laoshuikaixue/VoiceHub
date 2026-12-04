@@ -32,9 +32,10 @@ test('未过期直接复用，过期后按歌曲 ID 续签且并发合并', asyn
   assert.equal(stale.playUrlExpiresAt > Date.now(), true)
 })
 
-test('资源版本变化时不把新链接写回旧歌曲', async () => {
+test('资源版本变化时不把新链接写回旧歌曲，并带可本地化错误码', async () => {
   const stale = { id: 2, audioSource: 'storage', audioVersion: 'old', playUrl: null }
-  await assert.rejects(() => resolveStoragePlayback(stale), /已变更/)
+  await assert.rejects(() => resolveStoragePlayback(stale), (error: any) => error.data?.code === 'STORAGE_PLAYBACK_CHANGED')
+  await assert.rejects(() => resolveStoragePlayback({ audioSource: 'storage', playUrl: null }), (error: any) => error.data?.code === 'STORAGE_PLAYBACK_UNAVAILABLE')
 })
 
 test('歌词身份包含文件版本与秒级时长，续签不触发重新匹配', () => {

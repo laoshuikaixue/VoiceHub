@@ -49,7 +49,7 @@ const REQUIRED_LOCALE_KEYS = [
   'publicBaseUrl', 'publicBaseUrlPlaceholder', 'publicBaseUrlHint', 'advanced', 'pathPrefix', 'pathPrefixHint',
   'maxFileSizeMb', 'allowedExtensions', 'allowedExtensionsHint', 'presignPutExpires', 'signedUrlTtl',
   'signedContentType', 'signedContentTypeHint', 'test', 'testHint', 'testPassed', 'testFailed', 'testDegraded', 'docs',
-  'save', 'saving', 'maintenance', 'maintenanceHint', 'cleanupRefresh', 'cleanupRun', 'backfill', 'maintenanceDone', 'cleanupStates',
+  'save', 'saving', 'maintenance', 'maintenanceHint', 'cleanupRefresh', 'cleanupRun', 'cleanupRequeue', 'backfill', 'maintenanceDone', 'cleanupStates',
   'cleanupRecent', 'cleanupAttempts', 'groupConnection', 'groupCredentials', 'groupAccess'
 ]
 
@@ -147,7 +147,9 @@ test('文件维护是与自检并列的独立卡片', () => {
   assertIncludes(storageManager, [
     "runMaintenance('status')",
     "runMaintenance('cleanup')",
+    "runMaintenance('requeue')",
     "runMaintenance('backfill')",
+    "'/api/admin/storage/cleanup/requeue'",
     'cleanupStatus.recent',
     'cleanupStatus.counts'
   ], '文件维护')

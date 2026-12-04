@@ -160,7 +160,9 @@ test('新增错误码在常量与中英词典三处同步', () => {
     'SONG_STORAGE_NOT_CONFIGURED',
     'SONG_STORAGE_FILE_TOO_LARGE',
     'SONG_STORAGE_TYPE_NOT_ALLOWED',
-    'SONG_STORAGE_PROVIDER_UNSUPPORTED'
+    'SONG_STORAGE_PROVIDER_UNSUPPORTED',
+    'STORAGE_PLAYBACK_UNAVAILABLE',
+    'STORAGE_PLAYBACK_CHANGED'
   ] as const
   for (const code of codes) {
     assert.equal(SERVER_ERROR_CODES[code], code)

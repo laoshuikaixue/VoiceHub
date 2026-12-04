@@ -1029,9 +1029,10 @@ VoiceHub/
 │       │   ├── lyricText.ts   # 歌词行文本/音译提取
 │       │   ├── lyricStripper.ts # 歌词清理
 │       │   ├── parseLrc.ts    # LRC格式解析
-│       │   └── qrc-parser.ts  # QRC格式解析
+│       │   ├── qrc-parser.ts  # QRC格式解析
+│       │   └── trackIdentity.ts # 歌词身份与时长口径（存储文件版本）
 │       ├── admin-permissions.ts # 后台权限码目录与有效权限解析
-│       ├── audio-upload.ts     # 音频上传扩展名/大小校验（唯一权威）
+│       ├── audio-upload.ts     # 音频上传扩展名/大小校验
 │       ├── bilibiliSource.ts  # 哔哩哔哩音源
 │       ├── broadcast-session.ts # 播出租约期限与连接监测
 │       ├── cover-theme.ts    # 封面取色与歌词主题色（AMLL 调色板）
@@ -1247,6 +1248,7 @@ VoiceHub/
 │   │   │   │   ├── cleanup.get.ts   # 清理任务状态
 │   │   │   │   ├── backfill.post.ts # 登记历史 storageKey
 │   │   │   │   ├── cleanup/drain.post.ts # 执行一批持久化清理
+│   │   │   │   ├── cleanup/requeue.post.ts # 把保留的清理任务重新排队
 │   │   │   │   ├── song-audio/uploads/ # 歌曲音频上传会话（签发、查询、完成、取消）
 │   │   │   │   └── song-cover/uploads/ # 歌曲内嵌封面上传会话
 │   │   │   ├── system-settings/     # 系统设置API
@@ -1630,6 +1632,7 @@ VoiceHub/
 │   │   │   ├── file-api.ts  # 后台接口权限、同源与错误封装
 │   │   │   ├── file-backup.ts # 文件表备份清单、恢复写入与恢复前保护
 │   │   │   ├── file-cleanup.ts # 持久化清理任务领取与执行
+│   │   │   ├── cleanup-policy.ts # 清理保留判定与重新排队规则
 │   │   │   ├── file-policy.ts # 业务策略、目标指纹与文件头校验
 │   │   │   ├── file-store.ts # 上传会话、歌曲引用绑定与历史回填
 │   │   │   ├── file-upload.ts # 完成校验与成品登记
@@ -2037,6 +2040,7 @@ psql -h localhost -U username -d database_name < backup.sql
 - 预签名上传的声明大小由前端与服务端校验，实际体积上限建议在桶侧配置对象大小与内容类型策略兜底；上传 `Content-Type` 由服务端按扩展名固定，不接受客户端自选。
 - OpenList 等缺少 ETag 或条件复制能力的网关：服务端将临时对象流式下载到临时文件，核对实际大小、类型、文件头后转存至独立成品 key，并读回核对完整 SHA-256；浏览器无法用原上传签名覆盖成品。该路径需要额外存储带宽与临时磁盘空间，单进程最多同时转存两个文件，校验超时为 10 分钟，函数托管的更短时长限制仍适用。
 - 「一键自检」与备份目标遵循同一出站策略：默认放行私网（内网 MinIO 是常见部署），设置环境变量 `BACKUP_BLOCK_PRIVATE_NETWORK=true` 可收紧为非公网即拒。
+- 备份恢复与清空只改数据库：既有云对象标记为保留（`legacy`），其清理任务保持 `held`，需人工核对后再处理；「文件维护」中的「重新排队保留任务」只会重新排队未被标记为历史保留的任务，领取时仍会复核引用与存储目标。
 - `storage:write` 属于凭据级权限（可修改外部存储端点与凭据），默认授予内置 ADMIN 模板；需要更严格隔离时请在权限矩阵中收回。通用系统设置接口仍把存储字段视为超管专属。
 - 升级顺序：先执行 `pnpm db:migrate` 再启动新版本；迁移未执行时读接口会降级为无播放地址。
 - 私有桶播放地址有有效期，超长播放队列或跨部署导入可能失效，可适当调大签名有效期。

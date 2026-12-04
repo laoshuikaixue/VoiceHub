@@ -9,6 +9,7 @@ import { storageTargetHash } from './file-policy'
 import { isStorageKeyInPrefix } from './song-storage'
 import { lockStorage, queueStorageCleanup } from './file-store'
 import { storageRequest } from './file-upload'
+import { CLEANUP_HELD_REASON, cleanupJobMustHold, heldJobRequeueable, shouldCheckCoverReference } from './cleanup-policy'
 import { storageCoverUrl, STORAGE_COVER_URL_PREFIX, STORAGE_COVER_URL_SUFFIX } from '../../../app/utils/storage-cover.ts'
 
 async function queueExpiredFiles() {
@@ -38,17 +39,22 @@ async function claimCleanup() {
     if (!job) return null
     const runtime = await loadSongStorageRuntimeConfig(tx, true)
     const [file] = job.fileId ? await tx.select().from(storageFiles).where(eq(storageFiles.id, job.fileId)).limit(1).for('update') : []
-    const safe = runtime && file && !file.legacy && storageTargetHash(runtime.config) === job.targetHash &&
-      isStorageKeyInPrefix(runtime.config, job.objectKey)
+    // 配置不完整时目标指纹无法解析，按不安全处理并保留任务。
+    let safe: boolean
+    try {
+      safe = Boolean(runtime && file && !file.legacy && storageTargetHash(runtime.config) === job.targetHash &&
+        isStorageKeyInPrefix(runtime.config, job.objectKey))
+    } catch { safe = false }
+    const currentObject = file?.objectKey === job.objectKey
     const [reference] = file ? await tx.select().from(storageFileReferences).where(eq(storageFileReferences.fileId, file.id)).limit(1) : []
     const [legacyReference] = await tx.select({ id: songs.id }).from(songs).where(eq(songs.storageKey, job.objectKey)).limit(1)
-    const [coverReference] = job.fileId
-      ? await tx.select({ id: songs.id }).from(songs).where(eq(songs.cover, storageCoverUrl(job.fileId))).limit(1)
+    const [coverReference] = shouldCheckCoverReference(currentObject, job.fileId)
+      ? await tx.select({ id: songs.id }).from(songs).where(eq(songs.cover, storageCoverUrl(job.fileId!))).limit(1)
       : []
-    const currentObject = file?.objectKey === job.objectKey
-    if (!safe || legacyReference || coverReference || currentObject && (reference || !['delete-pending', 'deleting'].includes(file.status))) {
+    if (cleanupJobMustHold({ safe, legacyReference: Boolean(legacyReference), coverReference: Boolean(coverReference),
+      reference: Boolean(reference), currentObject, fileStatus: file?.status ?? null })) {
       await tx.update(storageCleanupJobs).set({ status: 'held', leaseToken: null, leaseUntil: null,
-        lastError: '目标不匹配、归属不明或对象仍被引用' }).where(eq(storageCleanupJobs.id, job.id))
+        lastError: CLEANUP_HELD_REASON }).where(eq(storageCleanupJobs.id, job.id))
       return null
     }
     if (currentObject) await tx.update(storageFiles).set({ status: 'deleting', updatedAt: now }).where(eq(storageFiles.id, file.id))
@@ -97,6 +103,28 @@ export async function drainStorageCleanup() {
     sql`NOT EXISTS (SELECT 1 FROM ${storageCleanupJobs} j WHERE j."fileId" = ${storageFiles.id} AND j.status <> 'done')`
   ))
   return { success: true, completed, failed }
+}
+
+/** 把保留任务重新排队；领取时仍会复核引用与目标，历史保留文件不参与。 */
+export async function requeueHeldStorageCleanup() {
+  return db.transaction(async tx => {
+    await lockStorage(tx)
+    const now = getServerDate()
+    const held = await tx.select({ id: storageCleanupJobs.id, fileId: storageCleanupJobs.fileId })
+      .from(storageCleanupJobs).where(eq(storageCleanupJobs.status, 'held')).for('update')
+    let requeued = 0
+    let skipped = 0
+    for (const job of held) {
+      const [file] = job.fileId
+        ? await tx.select({ legacy: storageFiles.legacy }).from(storageFiles).where(eq(storageFiles.id, job.fileId)).limit(1)
+        : []
+      if (!heldJobRequeueable(file)) { skipped++; continue }
+      await tx.update(storageCleanupJobs).set({ status: 'pending', availableAt: now, attempts: 0,
+        lastError: null, leaseToken: null, leaseUntil: null }).where(eq(storageCleanupJobs.id, job.id))
+      requeued++
+    }
+    return { success: true, requeued, skipped }
+  })
 }
 
 export async function storageCleanupStatus() {

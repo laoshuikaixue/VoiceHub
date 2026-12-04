@@ -174,6 +174,7 @@ export const ADMIN_ROUTE_RULES: readonly AdminRouteRule[] = [
   { p: 'storage/song-cover/uploads/*/complete', m: ['POST'], any: ['songs:write'] },
   { p: 'storage/cleanup', m: GET_METHODS, any: ['storage:read'] },
   { p: 'storage/cleanup/drain', m: ['POST'], any: ['storage:write'] },
+  { p: 'storage/cleanup/requeue', m: ['POST'], any: ['storage:write'] },
   { p: 'storage/backfill', m: ['POST'], any: ['storage:write'] },
   { p: 'db-status', m: GET_METHODS, any: ['database:read'] },
   { p: 'database/performance', m: GET_METHODS, any: ['database:read'] },

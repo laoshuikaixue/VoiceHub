@@ -15,8 +15,18 @@ export const storageBackupTables = {
 }
 export const storageClearOrder = [storageFileReferences, storageCleanupJobs, storageFiles] as const
 
+const hasRunningCleanupJob = async () => {
+  const [running] = await db.select({ id: storageCleanupJobs.id }).from(storageCleanupJobs)
+    .where(and(eq(storageCleanupJobs.status, 'running'), gt(storageCleanupJobs.leaseUntil, getServerDate()))).limit(1)
+  return Boolean(running)
+}
+
 // 恢复和清空只影响数据库；所有既有云对象转为保留，不随引用恢复过程自动删除。
 export async function quarantineStorageForRestore() {
+  // 清理任务通常在数秒内结束；短暂等待可避免恢复被正在执行的任务中断。
+  for (let attempt = 0; attempt < 20 && await hasRunningCleanupJob(); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
   await db.transaction(async tx => {
     await lockStorage(tx)
     const [running] = await tx.select({ id: storageCleanupJobs.id }).from(storageCleanupJobs)
@@ -33,13 +43,16 @@ export async function restoreStorageRecord(tx: StorageTx, tableName: string, rec
   await lockStorage(tx)
   if (tableName === 'storageFiles') {
     const id = storageFileId(record.id)
-    if (record.purpose !== 'song-audio' || !isValidStorageKey(record.objectKey) || !/^[a-f0-9]{64}$/.test(record.targetHash)) throw fileError()
+    // 音频与封面都按原用途恢复，封面没有引用行，靠 songs.cover 关联。
+    if (!['song-audio', 'song-cover'].includes(record.purpose) || !isValidStorageKey(record.objectKey) || !/^[a-f0-9]{64}$/.test(record.targetHash)) throw fileError()
     const [existing] = await tx.select().from(storageFiles).where(eq(storageFiles.id, id)).limit(1)
     if (existing) {
-      if (existing.targetHash !== record.targetHash || existing.objectKey !== record.objectKey) throw fileError('STORAGE_FILE_CONFLICT', 409)
+      if (existing.targetHash !== record.targetHash || existing.objectKey !== record.objectKey || existing.purpose !== record.purpose) {
+        throw fileError('STORAGE_FILE_CONFLICT', 409)
+      }
       return
     }
-    await tx.insert(storageFiles).values({ id, purpose: 'song-audio', targetHash: record.targetHash,
+    await tx.insert(storageFiles).values({ id, purpose: record.purpose, targetHash: record.targetHash,
       objectKey: record.objectKey, fileName: String(record.fileName || '').slice(0, 255), extension: String(record.extension || '').slice(0, 10),
       contentType: String(record.contentType || 'application/octet-stream').slice(0, 100),
       expectedSize: Number.isSafeInteger(record.size) && record.size >= 0 ? record.size : 0,

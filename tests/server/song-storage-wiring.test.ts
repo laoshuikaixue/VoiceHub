@@ -42,6 +42,10 @@ test('存储端点按实际方法与业务权限开放，签发用 songs:write�
   assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/cleanup/drain', 'POST'), {
     all: ['priv:admin-console'], any: ['storage:write'], deny: false, fallback: false
   })
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/cleanup/requeue', 'POST'), {
+    all: ['priv:admin-console'], any: ['storage:write'], deny: false, fallback: false
+  })
+  assert.equal(resolveAdminRouteGuard('/api/admin/storage/cleanup/requeue', 'GET')?.fallback, true)
   assert.equal(resolveAdminRouteGuard('/api/admin/storage/presign', 'DELETE')?.fallback, true)
   assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/test', 'POST'), {
     all: ['priv:admin-console'], any: ['storage:write'], deny: false, fallback: false
@@ -88,6 +92,16 @@ test('写接口只接受完成校验的文件 ID，删除链路改为登记持�
   const content = read('../../server/api/storage/files/[fileId]/content.get.ts')
   assert.match(content, /purpose !== 'song-cover'/)
   assert.match(content, /sendRedirect/)
+  // 恢复按原用途写回，封面记录不能被丢弃
+  const backup = read('../../server/utils/storage/file-backup.ts')
+  assert.match(backup, /\['song-audio', 'song-cover'\]\.includes\(record\.purpose\)/)
+  assert.match(backup, /purpose: record\.purpose/)
+  assert.match(backup, /hasRunningCleanupJob/)
+  // 封面引用只在任务对象是当前成品 key 时判定，避免临时对象被永久保留
+  const cleanup = read('../../server/utils/storage/file-cleanup.ts')
+  assert.match(cleanup, /shouldCheckCoverReference\(currentObject, job\.fileId\)/)
+  assert.match(cleanup, /requeueHeldStorageCleanup/)
+  assert.match(read('../../server/api/admin/storage/cleanup/requeue.post.ts'), /requeueHeldStorageCleanup/)
 })
 
 test('系统设置保存时校验存储配置，密钥只返回掩码', () => {

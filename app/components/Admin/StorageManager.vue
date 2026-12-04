@@ -387,6 +387,9 @@
             <button v-if="canWrite" type="button" :class="actionClass" :disabled="maintenanceBusy" @click="runMaintenance('cleanup')">
               <Trash2 :size="13" /> {{ locale.cleanupRun }}
             </button>
+            <button v-if="canWrite" type="button" :class="actionClass" :disabled="maintenanceBusy" @click="runMaintenance('requeue')">
+              <RotateCcw :size="13" /> {{ locale.cleanupRequeue }}
+            </button>
             <button v-if="canWrite" type="button" :class="actionClass" :disabled="maintenanceBusy" @click="runMaintenance('backfill')">
               <History :size="13" /> {{ locale.backfill }}
             </button>
@@ -441,7 +444,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { HardDrive, Settings2, Save, Zap, ExternalLink, CheckCircle, XCircle, Wrench, RefreshCw, Trash2, History } from '@lucide/vue'
+import { HardDrive, Settings2, Save, Zap, ExternalLink, CheckCircle, XCircle, Wrench, RefreshCw, RotateCcw, Trash2, History } from '@lucide/vue'
 import CustomSelect from '~/components/UI/Common/CustomSelect.vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import PasswordField from '~/components/UI/Common/PasswordField.vue'
@@ -489,6 +492,7 @@ const runMaintenance = async operation => {
   maintenanceError.value = ''
   try {
     if (operation === 'cleanup') await $fetch('/api/admin/storage/cleanup/drain', { method: 'POST' })
+    if (operation === 'requeue') await $fetch('/api/admin/storage/cleanup/requeue', { method: 'POST' })
     if (operation === 'backfill') await $fetch('/api/admin/storage/backfill', { method: 'POST' })
     cleanupStatus.value = await $fetch('/api/admin/storage/cleanup')
     if (operation !== 'status') showToast(locale.value.maintenanceDone, 'success')

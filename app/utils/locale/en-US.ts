@@ -4229,6 +4229,7 @@ export const admin = {
     maintenanceHint: 'Only registered, unreferenced objects are cleaned. Legacy registration handles 100 songs per batch and preserves stored objects.',
     cleanupRefresh: 'View status',
     cleanupRun: 'Clean batch',
+    cleanupRequeue: 'Requeue held tasks',
     backfill: 'Register legacy',
     maintenanceDone: 'Batch processed',
     cleanupStates: { pending: 'Pending', running: 'Running', done: 'Done', held: 'Held for review' },
@@ -6279,5 +6280,7 @@ export const serverErrors = {
   STORAGE_TARGET_IN_USE: 'Files or cleanup tasks still use this storage target',
   STORAGE_UPLOAD_LIMIT: 'Too many pending uploads. Save or cancel existing uploads first.',
   STORAGE_OPERATION_FAILED: 'Storage operation failed. Check the configuration and retry.',
+    STORAGE_PLAYBACK_UNAVAILABLE: 'Storage playback URL is unavailable. Please retry later.',
+    STORAGE_PLAYBACK_CHANGED: 'The song file changed. Please refresh the list.',
   SYSTEM_BOARD_FAILED: 'System board data is unavailable. Please retry later.'
 } as const
