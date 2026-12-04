@@ -4316,6 +4316,12 @@ export const admin = {
       remove: 'Remove',
       uploading: 'Uploading',
       uploadingProgress: 'Uploading {0}%',
+      uploadingFile: 'Uploading {0}',
+      phaseValidating: 'Reading file info: {0}',
+      phaseVerifying: 'Verifying file: {0}',
+      uploadedFile: 'Uploaded: {0} ({1})',
+      metadataFilled: 'Title and artist filled from the file',
+      coverFailed: 'Embedded cover upload failed. Set the cover manually later.',
       uploadFailed: 'Upload failed',
       presignFailed: 'Failed to get upload URL',
       invalidType: 'Unsupported file type. Allowed: {0}',
@@ -4327,7 +4333,7 @@ export const admin = {
       removed: 'Audio file removed',
       boundHint: 'This song uses a storage object; play URL comes from storage config.',
       uploadBeforeSave: 'Wait for the upload to finish before saving',
-      hint: 'Supports mp3/m4a/flac/wav/ogg/aac; duration is read automatically.'
+      hint: 'Supports mp3/m4a/flac/wav/ogg/aac; duration, tags and embedded cover are read automatically.'
     }
   },
   smtpManager: {

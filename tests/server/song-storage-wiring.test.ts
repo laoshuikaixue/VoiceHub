@@ -28,6 +28,13 @@ test('存储端点按实际方法与业务权限开放，签发用 songs:write�
   assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/song-audio/uploads/42/complete', 'POST'), {
     all: ['priv:admin-console'], any: ['songs:write'], deny: false, fallback: false
   })
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/song-cover/uploads', 'POST'), {
+    all: ['priv:admin-console'], any: ['songs:write'], deny: false, fallback: false
+  })
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/song-cover/uploads/42/complete', 'POST'), {
+    all: ['priv:admin-console'], any: ['songs:write'], deny: false, fallback: false
+  })
+  assert.equal(resolveAdminRouteGuard('/api/admin/storage/song-cover/uploads', 'PUT')?.fallback, true)
   assert.equal(resolveAdminRouteGuard('/api/admin/storage/song-audio/uploads', 'PUT')?.fallback, true)
   assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/cleanup', 'GET'), {
     all: ['priv:admin-console'], any: ['storage:read'], deny: false, fallback: false
@@ -73,8 +80,14 @@ test('写接口只接受完成校验的文件 ID，删除链路改为登记持�
   const replay = read('../../server/api/admin/replay-requests/index.get.ts')
   assert.match(replay, /storageKey: undefined/)
   const presign = read('../../server/api/admin/storage/presign.post.ts')
-  assert.match(presign, /createStorageUpload/)
+  assert.match(presign, /createStorageUpload\(event, 'song-audio'/)
   assert.doesNotMatch(presign, /buildPresignUploadPayload/)
+  // 内嵌封面只接受本站已校验的图片文件
+  assert.match(add, /assertStorageCoverFile/)
+  assert.match(update, /assertStorageCoverFile/)
+  const content = read('../../server/api/storage/files/[fileId]/content.get.ts')
+  assert.match(content, /purpose !== 'song-cover'/)
+  assert.match(content, /sendRedirect/)
 })
 
 test('系统设置保存时校验存储配置，密钥只返回掩码', () => {

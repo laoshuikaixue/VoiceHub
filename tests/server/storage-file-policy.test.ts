@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getStoragePolicy, matchesStorageFileHeader, storageTargetHash, validateStorageUpload, assertVerifiedObject } from '../../server/utils/storage/file-policy.ts'
+import { getStoragePolicy, getStoragePolicyLimits, matchesStorageFileHeader, storageTargetHash, validateStorageUpload, assertVerifiedObject } from '../../server/utils/storage/file-policy.ts'
 import { mapSongStorageSettings, songStoragePlayback } from '../../server/utils/storage/song-storage.ts'
 import { presignStorageUrl } from '../../server/utils/storage/s3-presign.ts'
 
@@ -15,6 +15,17 @@ test('未开放业务不能借通用模块上传图片或任意文件', () => {
   assert.throws(() => validateStorageUpload('song-audio', 'test.svg', 1024, { maxFileSizeMb: 100, allowedExtensions: ['svg'] }))
   assert.throws(() => validateStorageUpload('song-audio', 'test.png', 1024, { maxFileSizeMb: 100, allowedExtensions: ['png'] }))
   assert.equal(validateStorageUpload('song-audio', 'test.mp3', 1024, runtime).contentType, 'audio/mpeg')
+})
+
+test('封面策略只接受图片类型与自身大小上限', () => {
+  const limits = getStoragePolicyLimits('song-cover')!
+  assert.equal(limits.maxFileSizeMb, 10)
+  assert.deepEqual(limits.allowedExtensions, ['jpg', 'jpeg', 'png', 'webp', 'gif'])
+  assert.equal(getStoragePolicyLimits('song-audio'), null)
+  assert.equal(validateStorageUpload('song-cover', 'cover.PNG', 2048, limits).contentType, 'image/png')
+  assert.throws(() => validateStorageUpload('song-cover', 'cover.svg', 2048, limits))
+  assert.throws(() => validateStorageUpload('song-cover', 'cover.mp3', 2048, limits))
+  assert.throws(() => validateStorageUpload('song-cover', 'cover.png', 11 * 1024 * 1024, limits))
 })
 
 test('文件头验证拒绝 HTML 伪装，图片类别可复用验证', () => {

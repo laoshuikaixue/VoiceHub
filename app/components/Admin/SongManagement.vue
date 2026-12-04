@@ -1294,6 +1294,8 @@
               :disabled="showEditModal ? editLoading : addLoading"
               @update:storage-key="setActiveStorageKey"
               @update:storage-file-id="setActiveStorageFileId"
+              @update:cover="setActiveCover"
+              @metadata="applyAudioMetadata"
               @update:duration-seconds="setActiveAudioDuration"
               @uploading-change="audioUploading = $event"
             />
@@ -1390,6 +1392,7 @@ import { usePlatformConfig } from '~/composables/usePlatformConfig'
 import { BUILTIN_PLATFORMS, getPlatformDisplayName } from '~/utils/platforms'
 import { isBilibiliSong } from '~/utils/bilibiliSource'
 import { normalizeForMatch } from '~/utils/song-name-normalize'
+import { isStorageCoverUrl } from '~/utils/storage-cover'
 import { validateUrl, getCoverThumbUrl } from '~/utils/url'
 import { formatDuration, getBeijingDateString, getBeijingWeekday } from '~/utils/timeUtils'
 import dayjs from 'dayjs'
@@ -1623,6 +1626,20 @@ const setActiveStorageKey = (value) => {
 const setActiveStorageFileId = value => {
   activeForm.value.storageFileId = value
   if (value) activeForm.value.playUrl = ''
+}
+// 上传解析出的标签只填入空字段，不覆盖管理员已填内容。
+const applyAudioMetadata = ({ title, artist }) => {
+  const form = activeForm.value
+  let filled = false
+  if (title && !form.title.trim()) { form.title = title; filled = true }
+  if (artist && !form.artist.trim()) { form.artist = artist; filled = true }
+  if (filled) showNotification(uploadText('metadataFilled'), 'success')
+}
+const setActiveCover = value => {
+  if (!value) return
+  activeForm.value.cover = value
+  if (showEditModal.value) editCoverValidation.value = { valid: true, error: '', validating: false }
+  else addCoverValidation.value = { valid: true, error: '', validating: false }
 }
 const setActiveAudioDuration = (value) => {
   activeForm.value.durationSeconds = value == null ? '' : value
@@ -3107,7 +3124,7 @@ onMounted(async () => {
 
 // URL验证函数
 const validateAddCoverUrl = async (url) => {
-  if (!url) {
+  if (!url || isStorageCoverUrl(url)) {
     addCoverValidation.value = { valid: true, error: '', validating: false }
     return
   }
@@ -3137,7 +3154,7 @@ const validateAddPlayUrl = async (url) => {
 }
 
 const validateEditCoverUrl = async (url) => {
-  if (!url) {
+  if (!url || isStorageCoverUrl(url)) {
     editCoverValidation.value = { valid: true, error: '', validating: false }
     return
   }

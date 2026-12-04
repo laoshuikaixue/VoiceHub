@@ -1056,6 +1056,9 @@ VoiceHub/
 │       ├── song-name-normalize.ts # 歌曲名称归一化匹配
 │       ├── storage-file-types.ts # 前后端共用的文件类型元数据
 │       ├── storage-playback.ts # 存储歌曲播放地址续签
+│       ├── storage-upload.ts # 通用文件直传流程（签发、PUT、完成校验）
+│       ├── storage-cover.ts # 站内封面地址生成与解析
+│       ├── audio-metadata.ts # 音频标签解析与文件名回退
 │       ├── storageProviders.ts # 存储厂商展示副本（与服务端预设契约一致）
 │       ├── neteaseApi.ts      # 网易云音乐API
 │       ├── neteaseCatalog.ts  # 网易云曲库播放响应的歌曲、音质与试听标记核验
@@ -1244,7 +1247,8 @@ VoiceHub/
 │   │   │   │   ├── cleanup.get.ts   # 清理任务状态
 │   │   │   │   ├── backfill.post.ts # 登记历史 storageKey
 │   │   │   │   ├── cleanup/drain.post.ts # 执行一批持久化清理
-│   │   │   │   └── song-audio/uploads/ # 歌曲音频上传会话（签发、查询、完成、取消）
+│   │   │   │   ├── song-audio/uploads/ # 歌曲音频上传会话（签发、查询、完成、取消）
+│   │   │   │   └── song-cover/uploads/ # 歌曲内嵌封面上传会话
 │   │   │   ├── system-settings/     # 系统设置API
 │   │   │   │   ├── [scope].ts       # 按模块隔离的配置读取与更新
 │   │   │   │   ├── env-oauth-import.post.ts # 导入环境变量OAuth配置
@@ -1425,9 +1429,12 @@ VoiceHub/
 │   │   ├── legal-consent.post.ts     # 条款同意记录API
 │   │   ├── legal-documents.get.ts    # 协议文档公开查询API
 │   │   ├── site-config.get.ts       # 站点配置API
+│   │   ├── storage/        # 通用文件存储读取API
+│   │   │   └── files/[fileId]/content.get.ts # 封面图按当前存储配置跳转读取
 │   │   ├── songs/          # 歌曲相关API
 │   │   │   ├── [id]/                # 歌曲详情操作
 │   │   │   │   ├── update.put.ts    # 更新歌曲信息
+│   │   │   │   ├── play-url.get.ts  # 存储歌曲播放地址续签
 │   │   │   │   └── voters.get.ts    # 获取投票人员
 │   │   │   ├── collaborators/       # 联合投稿管理
 │   │   │   │   └── reply.post.ts    # 处理联合投稿邀请
@@ -2021,7 +2028,9 @@ psql -h localhost -U username -d database_name < backup.sql
 
 ### 直传流程
 
-选文件 → 前端校验扩展名与大小 → 读取本地音频时长（30 秒–1 小时）→ `POST /api/admin/storage/song-audio/uploads` 登记上传会话并取得临时地址 → XHR PUT 直传并显示进度 → `POST .../{fileId}/complete` 由服务端校验实际大小、类型、文件头并复制到成品 key → 保存歌曲时只提交 `storageFileId`。播放地址由读接口按存储配置生成，私有桶链接到期后按歌曲 ID 续签。
+选文件 → 前端校验扩展名与大小 → 读取本地音频时长（30 秒–1 小时）与标签 → `POST /api/admin/storage/song-audio/uploads` 登记上传会话并取得临时地址 → XHR PUT 直传并显示进度 → `POST .../{fileId}/complete` 由服务端校验实际大小、类型、文件头并复制到成品 key → 保存歌曲时只提交 `storageFileId`。播放地址由读接口按存储配置生成，私有桶链接到期后按歌曲 ID 续签。
+
+上传完成后界面显示文件名与大小；标签里的歌名、歌手会填入空字段（不覆盖已填内容），内嵌封面会另存为 `song-cover` 文件并把 `cover` 设为站内固定地址 `/api/storage/files/{fileId}/content`，由本站按当前存储配置跳转读取，私有桶也不会过期。
 
 ### 注意事项
 

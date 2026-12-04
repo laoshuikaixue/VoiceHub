@@ -21,10 +21,10 @@ export async function storageRequest(config: StorageConfig, key: string, method:
   return fetchSafeOutbound(signed.url, { method, headers: signed.headers, signal, maxBytes })
 }
 
-export async function completeStorageUpload(event: H3Event, id: string) {
+export async function completeStorageUpload(event: H3Event, id: string, purpose: string) {
   const claim = await withPermissionTransaction(event, async tx => {
     await lockStorage(tx)
-    const file = await readOwnedStorageFile(tx, id, event.context.user.id)
+    const file = await readOwnedStorageFile(tx, id, event.context.user.id, purpose)
     if (file.status === 'ready') return { ready: true as const, file }
     const now = getServerDate()
     if (!['uploading', 'verifying'].includes(file.status) || file.expiresAt <= now ||
@@ -44,7 +44,7 @@ export async function completeStorageUpload(event: H3Event, id: string) {
     const verified = await verifyAndPromoteStorageFile(claim.config, claim.file, claim.destination, storageRequest)
     return await withPermissionTransaction(event, async tx => {
       await lockStorage(tx)
-      const file = await readOwnedStorageFile(tx, id, event.context.user.id)
+      const file = await readOwnedStorageFile(tx, id, event.context.user.id, purpose)
       if (file.status !== 'verifying' || file.verifyToken !== claim.token || !file.verifyUntil || file.verifyUntil <= getServerDate()) {
         throw fileError('STORAGE_FILE_CONFLICT', 409)
       }

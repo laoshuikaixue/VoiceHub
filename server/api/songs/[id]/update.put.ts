@@ -14,7 +14,7 @@ import { getServerDate } from '~~/server/utils/serverTime'
 import { validatePlayDateString } from '~~/server/utils/play-slot'
 import { getClientIP } from '~~/server/utils/ip-utils'
 import { hasAdminPermission } from '~~/app/utils/admin-permissions'
-import { bindSongStorageFile, lockStorage, fileError } from '~~/server/utils/storage/file-store'
+import { bindSongStorageFile, lockStorage, fileError, assertStorageCoverFile } from '~~/server/utils/storage/file-store'
 import { withPermissionTransaction } from '~~/server/utils/permission-admin'
 import { StorageConfigError } from '~~/server/utils/storage/provider'
 
@@ -232,6 +232,7 @@ export default defineEventHandler(async (event) => {
       await lockStorage(tx)
       const [lockedSong] = await tx.select().from(songs).where(eq(songs.id, songId)).limit(1).for('update')
       if (!lockedSong) throw createApiError(404, SERVER_ERROR_CODES.SONG_NOT_FOUND, '歌曲不存在')
+      if (body.cover !== undefined && body.cover !== lockedSong.cover) await assertStorageCoverFile(tx, body.cover, user.id)
       if (body.storageKey && body.storageKey !== lockedSong.storageKey) throw fileError()
       if (typeof body.storageFileId === 'string' && body.storageFileId) {
         updateData.storageKey = await bindSongStorageFile(tx, songId, body.storageFileId, user.id)

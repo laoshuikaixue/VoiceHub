@@ -4,7 +4,7 @@ import { and, eq, or } from 'drizzle-orm'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { hasAdminPermission } from '~~/app/utils/admin-permissions'
-import { bindSongStorageFile, lockStorage, fileError } from '~~/server/utils/storage/file-store'
+import { bindSongStorageFile, lockStorage, fileError, assertStorageCoverFile } from '~~/server/utils/storage/file-store'
 import { withPermissionTransaction } from '~~/server/utils/permission-admin'
 import { StorageConfigError } from '~~/server/utils/storage/provider'
 
@@ -105,6 +105,7 @@ export default defineEventHandler(async (event) => {
     // 创建歌曲
     const newSong = await withPermissionTransaction(event, async tx => {
       await lockStorage(tx)
+      await assertStorageCoverFile(tx, body.cover, user.id)
       const [created] = await tx
       .insert(songs)
       .values({

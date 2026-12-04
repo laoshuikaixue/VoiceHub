@@ -12,6 +12,14 @@ export function getStoragePolicy(purpose: string) {
   return STORAGE_UPLOAD_POLICIES[purpose as keyof typeof STORAGE_UPLOAD_POLICIES]
 }
 
+// 策略自带限制时优先使用；null 表示沿用存储配置里的歌曲音频限制。
+export function getStoragePolicyLimits(purpose: string) {
+  const policy = getStoragePolicy(purpose)
+  return policy.maxFileSizeMb && policy.extensions
+    ? { maxFileSizeMb: policy.maxFileSizeMb, allowedExtensions: [...policy.extensions] }
+    : null
+}
+
 export function storageTargetHash(config: StorageConfig): string {
   const target = resolveStorageTarget(config)
   return createHash('sha256').update(JSON.stringify([

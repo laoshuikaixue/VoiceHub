@@ -7,8 +7,9 @@ import { SERVER_ERROR_CODES as codes, STORAGE_UPLOAD_LIMITS as limits } from '..
 import { getServerDate } from '../serverTime'
 import { withPermissionTransaction, type PermissionTransaction } from '../permission-admin'
 import { loadSongStorageRuntimeConfig } from './settings'
-import { storageTargetHash, validateStorageUpload } from './file-policy'
+import { storageTargetHash, validateStorageUpload, getStoragePolicyLimits } from './file-policy'
 import { normalizeStoragePathPrefix, isStorageKeyInPrefix } from './song-storage'
+import { parseStorageCoverUrl, storageCoverUrl, STORAGE_COVER_URL_PREFIX, STORAGE_COVER_URL_SUFFIX } from '../../../app/utils/storage-cover.ts'
 import { presignStorageUrl } from './s3-presign'
 import { validateStorageConfig } from './provider'
 import type { StorageConfig } from './types'
@@ -27,24 +28,25 @@ export async function queueStorageCleanup(tx: StorageTx, fileId: string, targetH
   await tx.insert(storageCleanupJobs).values({ id: randomUUID(), fileId, targetHash, objectKey, kind, availableAt }).onConflictDoNothing()
 }
 
-export async function createStorageUpload(event: H3Event, body: { fileName?: unknown; fileSize?: unknown }) {
+export async function createStorageUpload(event: H3Event, purpose: string, body: { fileName?: unknown; fileSize?: unknown }) {
   return withPermissionTransaction(event, async tx => {
     await lockStorage(tx)
     const runtime = await loadSongStorageRuntimeConfig(tx)
     if (!runtime || validateStorageConfig(runtime.config).length) throw fileError('SONG_STORAGE_NOT_CONFIGURED')
     const active = await tx.select({ id: storageFiles.id }).from(storageFiles).where(and(
       eq(storageFiles.ownerId, event.context.user.id), inArray(storageFiles.status, ['uploading', 'verifying', 'ready']),
-      sql`NOT EXISTS (SELECT 1 FROM ${storageFileReferences} r WHERE r."fileId" = ${storageFiles.id})`
+      sql`NOT EXISTS (SELECT 1 FROM ${storageFileReferences} r WHERE r."fileId" = ${storageFiles.id})`,
+      sql`NOT EXISTS (SELECT 1 FROM ${songs} s WHERE s.cover = ${STORAGE_COVER_URL_PREFIX} || ${storageFiles.id}::text || ${STORAGE_COVER_URL_SUFFIX})`
     )).limit(limits.MAX_PENDING_PER_USER)
     if (active.length >= limits.MAX_PENDING_PER_USER) throw fileError('STORAGE_UPLOAD_LIMIT', 429)
-    const file = validateStorageUpload('song-audio', body.fileName, body.fileSize, runtime)
+    const file = validateStorageUpload(purpose, body.fileName, body.fileSize, getStoragePolicyLimits(purpose) || runtime)
     const id = randomUUID()
     const now = getServerDate()
     const targetHash = storageTargetHash(runtime.config)
     const temporaryKey = `${normalizeStoragePathPrefix(runtime.config.pathPrefix)}/_uploads/${id}.${file.extension}`
     const uploadExpiresAt = new Date(now.getTime() + runtime.presignPutExpiresSeconds * 1000)
     const expiresAt = new Date(now.getTime() + limits.ORPHAN_TTL_MS)
-    await tx.insert(storageFiles).values({ id, ownerId: event.context.user.id, purpose: 'song-audio', targetHash,
+    await tx.insert(storageFiles).values({ id, ownerId: event.context.user.id, purpose, targetHash,
       temporaryKey, ...file, uploadExpiresAt, expiresAt })
     await queueStorageCleanup(tx, id, targetHash, temporaryKey, 'temporary',
       new Date(uploadExpiresAt.getTime() + limits.UPLOAD_CLEANUP_GRACE_MS))
@@ -55,25 +57,26 @@ export async function createStorageUpload(event: H3Event, body: { fileName?: unk
   })
 }
 
-export async function readOwnedStorageFile(tx: StorageTx, id: string, ownerId: number) {
+export async function readOwnedStorageFile(tx: StorageTx, id: string, ownerId: number, purpose: string) {
   const [file] = await tx.select().from(storageFiles).where(eq(storageFiles.id, storageFileId(id))).limit(1).for('update')
-  if (!file || file.ownerId !== ownerId || file.purpose !== 'song-audio' || file.legacy) throw fileError()
+  if (!file || file.ownerId !== ownerId || file.purpose !== purpose || file.legacy) throw fileError()
   return file
 }
 
-export async function getStorageUpload(event: H3Event, id: string) {
+export async function getStorageUpload(event: H3Event, id: string, purpose: string) {
   return withPermissionTransaction(event, async tx => {
-    const file = await readOwnedStorageFile(tx, id, event.context.user.id)
+    const file = await readOwnedStorageFile(tx, id, event.context.user.id, purpose)
     return { success: true, fileId: file.id, status: file.status, size: file.size, contentType: file.contentType }
   })
 }
 
-export async function cancelStorageUpload(event: H3Event, id: string) {
+export async function cancelStorageUpload(event: H3Event, id: string, purpose: string) {
   return withPermissionTransaction(event, async tx => {
     await lockStorage(tx)
-    const file = await readOwnedStorageFile(tx, id, event.context.user.id)
+    const file = await readOwnedStorageFile(tx, id, event.context.user.id, purpose)
     const [reference] = await tx.select().from(storageFileReferences).where(eq(storageFileReferences.fileId, file.id)).limit(1)
-    if (reference) throw fileError('STORAGE_FILE_CONFLICT', 409)
+    const [cover] = await tx.select({ id: songs.id }).from(songs).where(eq(songs.cover, storageCoverUrl(file.id))).limit(1)
+    if (reference || cover) throw fileError('STORAGE_FILE_CONFLICT', 409)
     if (['deleted', 'deleting', 'delete-pending'].includes(file.status)) return { success: true }
     await tx.update(storageFiles).set({ status: 'delete-pending', verifyToken: null, verifyUntil: null, updatedAt: getServerDate() }).where(eq(storageFiles.id, file.id))
     if (file.objectKey) await queueStorageCleanup(tx, file.id, file.targetHash, file.objectKey, 'final')
@@ -108,7 +111,7 @@ export async function bindSongStorageFile(tx: StorageTx, songId: number, value: 
     if (!file || !['ready', 'retained'].includes(file.status)) throw fileError()
     return file.objectKey
   }
-  const file = await readOwnedStorageFile(tx, id, ownerId)
+  const file = await readOwnedStorageFile(tx, id, ownerId, 'song-audio')
   const runtime = await loadSongStorageRuntimeConfig(tx)
   if (!runtime || file.targetHash !== storageTargetHash(runtime.config) || file.status !== 'ready' ||
     !file.objectKey || file.expiresAt <= getServerDate()) throw fileError()
@@ -117,6 +120,14 @@ export async function bindSongStorageFile(tx: StorageTx, songId: number, value: 
   await releaseSongStorageFile(tx, songId)
   await tx.insert(storageFileReferences).values({ id: randomUUID(), fileId: id, songId })
   return file.objectKey
+}
+
+// 封面地址只接受本站已校验完成的图片文件，且只有上传者本人能绑定；同一封面可被多首歌共用。
+export async function assertStorageCoverFile(tx: StorageTx, cover: unknown, ownerId: number) {
+  const id = parseStorageCoverUrl(cover)
+  if (!id) return
+  const [file] = await tx.select().from(storageFiles).where(eq(storageFiles.id, id)).limit(1).for('update')
+  if (!file || file.purpose !== 'song-cover' || file.legacy || file.status !== 'ready' || file.ownerId !== ownerId) throw fileError()
 }
 
 export async function assertStorageTargetUnused(tx: StorageTx, oldConfig: StorageConfig, nextConfig: StorageConfig) {

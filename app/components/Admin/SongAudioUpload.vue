@@ -18,6 +18,9 @@
           <p class="flex items-center gap-1.5 text-[11px] font-bold text-text-secondary">
             <Check :size="12" class="text-success" /> {{ uploadText('boundHint') }}
           </p>
+          <p v-if="uploadedFile" class="text-[10px] text-text-tertiary font-medium break-all">
+            {{ uploadText('uploadedFile', uploadedFile.name, formatFileSize(uploadedFile.size)) }}
+          </p>
           <button
             type="button"
             :disabled="disabled || uploading"
@@ -36,8 +39,10 @@
             :bound-id="storageFileId"
             :disabled="disabled || !canWrite"
             :validate="validateAndRead"
+            @select="handleSelect"
             @complete="handleCompleted"
             @error="handleUploadError"
+            @phase="phase = $event"
             @progress="progress = $event"
             @uploading-change="setUploading"
           />
@@ -62,8 +67,11 @@
           </div>
           <div v-if="uploading" class="flex items-center gap-2 px-1">
             <AppSpinner :size="14" />
-            <span class="text-[10px] font-bold text-primary">{{ progressText }}</span>
+            <span class="text-[10px] font-bold text-primary break-all">{{ phaseText }}</span>
           </div>
+          <p v-else-if="uploadError" class="text-[10px] text-error font-medium px-1 break-all">
+            {{ uploadError }}
+          </p>
           <p v-else class="text-[10px] text-text-disabled font-medium px-1">
             {{ uploadText('hint') }}
           </p>
@@ -82,7 +90,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import StorageFileUpload from '~/components/UI/Common/StorageFileUpload.vue'
 import { Check, Trash2, Upload, X } from '@lucide/vue'
-import { AUDIO_UPLOAD_DEFAULT_LIMITS, validateAudioFile } from '~/utils/audio-upload'
+import { AUDIO_UPLOAD_DEFAULT_LIMITS, formatFileSize, validateAudioFile } from '~/utils/audio-upload'
+import { readAudioFileMetadata, toCoverUploadFile } from '~/utils/audio-metadata'
+import { uploadStorageFile } from '~/utils/storage-upload'
+import { storageCoverUrl } from '~/utils/storage-cover'
 import { useLocale } from '~/utils/locale'
 import { formatLocaleValue, useServerErrors } from '~/composables/useLocaleText'
 import { usePermissions } from '~/composables/usePermissions'
@@ -97,7 +108,7 @@ const props = defineProps({
   maxFileSizeMb: { type: Number, default: null },
   allowedExtensions: { type: Array, default: null }
 })
-const emit = defineEmits(['update:storageKey', 'update:storageFileId', 'update:durationSeconds', 'uploading-change'])
+const emit = defineEmits(['update:storageKey', 'update:storageFileId', 'update:durationSeconds', 'update:cover', 'metadata', 'uploading-change'])
 
 // 时长口径与歌曲时长校验一致
 const MIN_DURATION_SECONDS = 30
@@ -120,6 +131,10 @@ const configLoading = ref(false)
 const config = ref({ enabled: false, maxFileSizeMb: null, allowedExtensions: [] })
 const uploading = ref(false)
 const progress = ref(0)
+const phase = ref('idle')
+const currentFile = ref(null)
+const uploadedFile = ref(null)
+const uploadError = ref('')
 const uploadRef = ref(null)
 let pendingAudio = null
 let cancelDurationRead = null
@@ -155,6 +170,13 @@ const acceptAttribute = computed(() =>
   effectiveLimits.value.allowedExtensions.map((item) => `.${item}`).join(',')
 )
 const progressText = computed(() => uploadText('uploadingProgress', progress.value))
+const phaseText = computed(() => {
+  const name = currentFile.value?.name || ''
+  if (phase.value === 'validating') return uploadText('phaseValidating', name)
+  if (phase.value === 'verifying') return uploadText('phaseVerifying', name)
+  if (phase.value === 'uploading') return `${uploadText('uploadingFile', name)} ${progressText.value}`
+  return progressText.value
+})
 
 const loadConfig = async () => {
   if (configLoading.value) return
@@ -236,6 +258,7 @@ const validateAndRead = async (file, signal) => {
       uploadText('invalidSize', limits.maxFileSizeMb), 'error')
     return false
   }
+  const metadataPromise = readAudioFileMetadata(file)
   let duration
   try { duration = await readAudioDuration(file, signal) }
   catch {
@@ -246,15 +269,33 @@ const validateAndRead = async (file, signal) => {
     showToast(uploadText('durationInvalid'), 'error')
     return false
   }
-  return { durationSeconds: Math.round(duration) }
+  return { durationSeconds: Math.round(duration), metadata: await metadataPromise }
 }
-const handleCompleted = result => {
+const handleSelect = (file) => {
+  currentFile.value = file
+  uploadError.value = ''
+}
+const handleCompleted = async (result) => {
+  uploadedFile.value = { name: result.fileName, size: result.fileSize }
   emit('update:storageKey', null)
   emit('update:storageFileId', result.fileId)
   emit('update:durationSeconds', result.metadata.durationSeconds)
+  emit('metadata', { title: result.metadata.title || '', artist: result.metadata.artist || '' })
   showToast(uploadText('uploaded'), 'success')
+  const coverFile = toCoverUploadFile(result.metadata.picture, result.metadata.title || result.fileName)
+  if (!coverFile) return
+  try {
+    const uploaded = await uploadStorageFile('/api/admin/storage/song-cover/uploads', coverFile)
+    emit('update:cover', storageCoverUrl(uploaded.fileId))
+  } catch (error) {
+    console.error('内嵌封面上传失败:', error)
+    showToast(uploadText('coverFailed'), 'warning')
+  }
 }
-const handleUploadError = error => showToast(localizeServerError(error, uploadText('uploadFailed')), 'error')
+const handleUploadError = (error) => {
+  uploadError.value = localizeServerError(error, uploadText('uploadFailed'))
+  showToast(uploadError.value, 'error')
+}
 const setUploading = value => {
   uploading.value = value
   if (value) progress.value = 0
@@ -266,6 +307,7 @@ const cancelUpload = () => uploadRef.value?.cancel()
 const removeFile = () => {
   if (props.disabled || uploading.value) return
   uploadRef.value?.discardReady()
+  uploadedFile.value = null
   emit('update:storageKey', null)
   emit('update:storageFileId', null)
   emit('update:durationSeconds', null)

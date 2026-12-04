@@ -8,6 +8,7 @@ const root = new URL('../../', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8')
 const component = read('app/components/Admin/SongAudioUpload.vue')
 const uploader = read('app/components/UI/Common/StorageFileUpload.vue')
+const uploadFlow = read('app/utils/storage-upload.ts')
 const management = read('app/components/Admin/SongManagement.vue')
 
 type TextSection = Record<string, unknown>
@@ -52,14 +53,16 @@ test('上传组件只使用既有文案键，存储上传分区双语结构一�
   assert.deepEqual(Object.keys(zhUpload).sort(), Object.keys(enUpload).sort())
 })
 
-test('组件读取存储配置并通过通用上传组件签发、完成与取消', () => {
+test('组件读取存储配置并通过通用上传流程签发、完成与取消', () => {
   assert.match(component, /\$fetch\('\/api\/admin\/storage\/config'/)
   assert.match(component, /<StorageFileUpload/)
   assert.match(component, /endpoint="\/api\/admin\/storage\/song-audio\/uploads"/)
-  assert.match(uploader, /new XMLHttpRequest\(\)/)
-  assert.match(uploader, /request\.open\('PUT', signed\.uploadUrl\)/)
-  assert.match(uploader, /request\.send\(file\)/)
-  assert.match(uploader, /\/complete/)
+  assert.match(uploader, /uploadStorageFile\(props\.endpoint, file/)
+  assert.match(uploadFlow, /new XMLHttpRequest\(\)/)
+  assert.match(uploadFlow, /request\.open\('PUT', signed\.uploadUrl\)/)
+  assert.match(uploadFlow, /request\.send\(file\)/)
+  assert.match(uploadFlow, /\/complete/)
+  assert.match(uploadFlow, /onSession\?\.\(signed\.fileId\)/)
   assert.match(uploader, /method: 'DELETE'/)
   assert.match(component, /validateAudioFile/)
   assert.match(component, /AppSpinner/)
@@ -68,17 +71,23 @@ test('组件读取存储配置并通过通用上传组件签发、完成与取�
 })
 
 test('上传请求头只取预签名返回值，不自行设置 Content-Type', () => {
-  assert.match(uploader, /signed\.headers/)
-  assert.ok(!uploader.includes("setRequestHeader('Content-Type'"), 'Content-Type 只能来自预签名返回')
+  assert.match(uploadFlow, /signed\.headers/)
+  assert.ok(!uploadFlow.includes("setRequestHeader('Content-Type'"), 'Content-Type 只能来自预签名返回')
 })
 
-test('组件支持读取时长、替换、移除与上传中取消', () => {
+test('组件支持读取时长与标签、上传内嵌封面、替换、移除与上传中取消', () => {
   assert.match(component, /URL\.createObjectURL\(file\)/)
   assert.match(component, /URL\.revokeObjectURL\(objectUrl\)/)
+  assert.match(component, /readAudioFileMetadata\(file\)/)
+  assert.match(component, /toCoverUploadFile\(result\.metadata\.picture/)
+  assert.match(component, /uploadStorageFile\('\/api\/admin\/storage\/song-cover\/uploads'/)
+  assert.match(component, /emit\('metadata'/)
+  assert.match(component, /emit\('update:cover'/)
   assert.match(component, /emit\('update:storageFileId'/)
   assert.match(component, /emit\('update:durationSeconds'/)
   assert.match(component, /emit\('uploading-change'/)
-  assert.match(uploader, /xhr\?\.abort\(\)/)
+  assert.match(component, /uploadedFile\.value = \{ name: result\.fileName, size: result\.fileSize \}/)
+  assert.match(uploadFlow, /signal\?\.addEventListener\('abort', \(\) => request\.abort\(\)/)
   assert.match(uploader, /onBeforeUnmount\(\(\) => \{/)
   assert.match(component, /can\('songs:write'\)/)
 })
@@ -98,6 +107,14 @@ test('新增与更新请求体携带文件 ID，编辑时回填已有绑定', ()
   assert.match(management, /storageFileId: editForm\.value\.storageFileId/)
   assert.match(management, /storageFileId: song\.storageFileId \|\| null/)
   assert.match(management, /storageFileId: null/)
+})
+
+test('上传后自动填入空字段并绑定内嵌封面，存储封面地址跳过外链校验', () => {
+  assert.match(management, /@metadata="applyAudioMetadata"/)
+  assert.match(management, /@update:cover="setActiveCover"/)
+  assert.match(management, /if \(title && !form\.title\.trim\(\)\)/)
+  assert.match(management, /if \(artist && !form\.artist\.trim\(\)\)/)
+  assert.match(management, /isStorageCoverUrl\(url\)/)
 })
 
 test('已有存储文件时展示绑定提示，上传中禁止保存', () => {

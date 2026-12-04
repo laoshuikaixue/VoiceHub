@@ -9,13 +9,15 @@ import { storageTargetHash } from './file-policy'
 import { isStorageKeyInPrefix } from './song-storage'
 import { lockStorage, queueStorageCleanup } from './file-store'
 import { storageRequest } from './file-upload'
+import { storageCoverUrl, STORAGE_COVER_URL_PREFIX, STORAGE_COVER_URL_SUFFIX } from '../../../app/utils/storage-cover.ts'
 
 async function queueExpiredFiles() {
   await db.transaction(async tx => {
     await lockStorage(tx)
     const expired = await tx.select().from(storageFiles).where(and(eq(storageFiles.legacy, false),
       inArray(storageFiles.status, ['uploading', 'verifying', 'ready']), lte(storageFiles.expiresAt, getServerDate()),
-      sql`NOT EXISTS (SELECT 1 FROM ${storageFileReferences} r WHERE r."fileId" = ${storageFiles.id})`
+      sql`NOT EXISTS (SELECT 1 FROM ${storageFileReferences} r WHERE r."fileId" = ${storageFiles.id})`,
+      sql`NOT EXISTS (SELECT 1 FROM ${songs} s WHERE s.cover = ${STORAGE_COVER_URL_PREFIX} || ${storageFiles.id}::text || ${STORAGE_COVER_URL_SUFFIX})`
     )).limit(limits.CLEANUP_BATCH).for('update')
     for (const file of expired) {
       if (file.verifyUntil && file.verifyUntil > getServerDate()) continue
@@ -40,8 +42,11 @@ async function claimCleanup() {
       isStorageKeyInPrefix(runtime.config, job.objectKey)
     const [reference] = file ? await tx.select().from(storageFileReferences).where(eq(storageFileReferences.fileId, file.id)).limit(1) : []
     const [legacyReference] = await tx.select({ id: songs.id }).from(songs).where(eq(songs.storageKey, job.objectKey)).limit(1)
+    const [coverReference] = job.fileId
+      ? await tx.select({ id: songs.id }).from(songs).where(eq(songs.cover, storageCoverUrl(job.fileId))).limit(1)
+      : []
     const currentObject = file?.objectKey === job.objectKey
-    if (!safe || legacyReference || currentObject && (reference || !['delete-pending', 'deleting'].includes(file.status))) {
+    if (!safe || legacyReference || coverReference || currentObject && (reference || !['delete-pending', 'deleting'].includes(file.status))) {
       await tx.update(storageCleanupJobs).set({ status: 'held', leaseToken: null, leaseUntil: null,
         lastError: '目标不匹配、归属不明或对象仍被引用' }).where(eq(storageCleanupJobs.id, job.id))
       return null

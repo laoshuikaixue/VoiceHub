@@ -4207,6 +4207,12 @@ export const admin = {
       remove: '移除文件',
       uploading: '上传中',
       uploadingProgress: '上传中 {0}%',
+      uploadingFile: '正在上传 {0}',
+      phaseValidating: '正在读取文件信息：{0}',
+      phaseVerifying: '正在校验文件：{0}',
+      uploadedFile: '已上传：{0}（{1}）',
+      metadataFilled: '已根据文件自动填入歌名与歌手',
+      coverFailed: '内嵌封面上传失败，可稍后手动填写封面',
       uploadFailed: '文件上传失败',
       presignFailed: '获取上传地址失败',
       invalidType: '不支持的文件类型，可用：{0}',
@@ -4218,7 +4224,7 @@ export const admin = {
       removed: '已移除音频文件',
       boundHint: '该歌曲使用对象存储文件，播放地址由存储配置生成。',
       uploadBeforeSave: '请等待音频上传完成再保存',
-      hint: '支持 mp3/m4a/flac/wav/ogg/aac，上传后自动读取时长。'
+      hint: '支持 mp3/m4a/flac/wav/ogg/aac，上传后自动读取时长、标签与内嵌封面。'
     }
   },
   smtpManager: {
