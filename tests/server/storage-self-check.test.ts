@@ -104,6 +104,7 @@ test('条件复制失败或响应体报错时判定失败', async () => {
   })
   const result = await runStorageSelfCheck(config(), { now, fetcher, origin: ORIGIN })
   assert.equal(stepOf(result.steps, 'copy')?.ok, false)
+  assert.equal(stepOf(result.steps, 'copy')?.code, 'copyFailed')
 })
 
 test('上传被拒绝时只返回上传步骤并给出可操作提示', async () => {
@@ -129,6 +130,7 @@ test('读取内容不一致时判定读取步骤失败', async () => {
   assert.equal(stepOf(result.steps, 'read')?.ok, false)
   assert.match(stepOf(result.steps, 'read')?.message || '', /内容/)
   assert.equal(stepOf(result.steps, 'read')?.code, 'contentMismatch')
+  assert.deepEqual(stepOf(result.steps, 'read')?.params, [SELF_CHECK_CONTENT.length, 'other-content'.length, 'text/plain;charset=UTF-8'])
 })
 
 test('CORS 预检缺少放行头时提示配置桶策略', async () => {

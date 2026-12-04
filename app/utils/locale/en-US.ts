@@ -4298,9 +4298,10 @@ export const admin = {
     testStepOk: 'Passed',
     testStepResults: {
       configInvalid: 'Storage config incomplete. Check required fields.',
-      networkFailure: '{0} failed: cannot reach the storage endpoint',
+      networkFailure: '{0} failed: cannot reach the storage endpoint ({1})',
       httpFailure: '{0} failed ({1}): check AccessKey/SecretKey, endpoint region, bucket and CORS',
-      contentMismatch: 'Read failed: content does not match the uploaded object',
+      contentMismatch: 'Read content mismatch: expected {0} bytes, received {1} bytes, type {2}',
+      copyFailed: 'Conditional copy failed ({0}): the storage may not support copying by source ETag',
       publicMissing: 'Public mode requires a usable public base URL',
       publicHttpFailure: 'Public access failed ({0}): check bucket public read and public base URL',
       corsFailed: 'CORS preflight failed: allow this site Origin, methods PUT/GET/HEAD and content-type header'

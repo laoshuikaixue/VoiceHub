@@ -428,7 +428,7 @@ const testStepDetail = (step) => {
   const params = step.code === 'httpFailure'
     ? [label, ...(step.params || [])]
     : step.code === 'networkFailure'
-      ? [label]
+      ? [label, ...(step.params || [])]
       : [...(step.params || [])]
   return formatLocale(template, '', ...params)
 }

@@ -11,6 +11,7 @@ export type StorageSelfCheckFailureCode =
   | 'networkFailure'
   | 'httpFailure'
   | 'contentMismatch'
+  | 'copyFailed'
   | 'publicMissing'
   | 'publicHttpFailure'
   | 'corsFailed'
@@ -147,7 +148,8 @@ export async function runStorageSelfCheck(
   const readResult = await runStep(async () => {
     const response = await fetcher(get.url, { method: 'GET', headers: options.origin ? { Origin: options.origin } : undefined })
     return { status: response.status, ok: response.ok, etag: response.headers.get('etag'),
-      cors: !!options.origin && storageCorsAllowed(response, options.origin), text: response.ok ? await response.text() : '' }
+      contentType: response.headers.get('content-type') || '', text: response.ok ? await response.text() : '',
+      cors: !!options.origin && storageCorsAllowed(response, options.origin) }
   })
   if (!readResult.ok) {
     const detail = failureDetail(readResult.error)
@@ -167,7 +169,15 @@ export async function runStorageSelfCheck(
       message: describeStorageHttpFailure(readResult.value.status, '读取测试对象')
     })
   } else if (readResult.value.text.trim() !== SELF_CHECK_CONTENT) {
-    steps.push({ id: 'read', ok: false, code: 'contentMismatch', message: '读取测试对象失败：内容与上传内容不一致' })
+    const received = readResult.value.text.trim()
+    console.warn('[StorageSelfCheck] 读取内容不一致:', JSON.stringify({
+      key, status: readResult.value.status, contentType: readResult.value.contentType,
+      expectedBytes: SELF_CHECK_CONTENT.length, receivedBytes: received.length,
+      receivedPrefix: received.slice(0, 64)
+    }))
+    steps.push({ id: 'read', ok: false, code: 'contentMismatch',
+      params: [SELF_CHECK_CONTENT.length, received.length, readResult.value.contentType || '未知'],
+      message: '读取测试对象失败：内容与上传内容不一致' })
   } else {
     steps.push({ id: 'read', ok: true, message: '可读回测试对象且内容一致' })
   }
@@ -180,9 +190,12 @@ export async function runStorageSelfCheck(
   const copied = await runStep(async () => {
     const response = await fetcher(copy.url, { method: 'PUT', headers: copy.headers })
     const body = await response.text()
-    return response.ok && /<(?:\w+:)?CopyObjectResult(?:\s|>)/.test(body) && !/<(?:\w+:)?Error(?:\s|>)/.test(body)
+    return { ok: response.ok && /<(?:\w+:)?CopyObjectResult(?:\s|>)/.test(body) && !/<(?:\w+:)?Error(?:\s|>)/.test(body), status: response.status }
   })
-  steps.push({ id: 'copy', ok: copied.ok && copied.value, code: copied.ok && copied.value ? undefined : 'contentMismatch', message: '条件复制校验' })
+  const copyDetail = !copied.ok ? failureDetail(copied.error) : copied.value.ok ? '' : `HTTP ${copied.value.status}`
+  if (copyDetail) console.warn('[StorageSelfCheck] 条件复制失败:', copyDetail)
+  steps.push({ id: 'copy', ok: copied.ok && copied.value.ok, code: copyDetail ? 'copyFailed' : undefined,
+    params: copyDetail ? [copyDetail] : undefined, message: '条件复制校验' })
 
   // 3. 公有模式：公网地址可直接访问（需在删除前检查，否则对象已被清理必然 404）
   if (config.accessMode === 'public') {
