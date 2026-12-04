@@ -4,8 +4,8 @@ import { getStoragePolicy, getStoragePolicyLimits, matchesStorageFileHeader, sto
 import { mapSongStorageSettings, songStoragePlayback } from '../../server/utils/storage/song-storage.ts'
 import { presignStorageUrl } from '../../server/utils/storage/s3-presign.ts'
 
-const runtime = mapSongStorageSettings({ songStorageAccessMode: 'private', songStorageEndpoint: 'https://s3.example.com',
-  songStorageBucket: 'voicehub', songStorageAccessKey: 'test', songStorageSecretKey: 'test', songStorageSignedUrlTtlSeconds: 300 })
+const runtime = mapSongStorageSettings({ storageAccessMode: 'private', storageEndpoint: 'https://s3.example.com',
+  storageBucket: 'voicehub', storageAccessKey: 'test', storageSecretKey: 'test', storageSignedUrlTtlSeconds: 300 })
 const now = new Date('2026-12-03T00:00:00Z')
 
 test('未开放业务不能借通用模块上传图片或任意文件', () => {

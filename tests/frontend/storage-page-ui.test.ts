@@ -11,6 +11,8 @@ import * as storageProviders from '../../app/utils/storageProviders.ts'
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 
 const storageManager = read('app/components/Admin/StorageManager.vue')
+const passwordField = read('app/components/UI/Common/PasswordField.vue')
+const collapsibleSection = read('app/components/UI/Common/CollapsibleSection.vue')
 const dashboard = read('app/pages/dashboard.vue')
 const sidebar = read('app/components/Admin/Sidebar.vue')
 
@@ -18,24 +20,24 @@ const assertIncludes = (source: string, snippets: string[], label: string) => {
   for (const snippet of snippets) assert.ok(source.includes(snippet), `${label}: 缺少 ${snippet}`)
 }
 
-// 16 个 songStorage* 配置字段：与后端 scope 白名单逐项对齐
+// 16 个 storage* 配置字段：与后端 scope 白名单逐项对齐
 const STORAGE_FIELDS = [
-  'songStorageEnabled',
-  'songStorageProvider',
-  'songStorageAccessMode',
-  'songStorageAccountId',
-  'songStorageEndpoint',
-  'songStorageRegion',
-  'songStorageBucket',
-  'songStorageAccessKey',
-  'songStorageSecretKey',
-  'songStoragePublicBaseUrl',
-  'songStoragePathPrefix',
-  'songStorageMaxFileSizeMb',
-  'songStorageAllowedExtensions',
-  'songStoragePresignPutExpiresSeconds',
-  'songStorageSignedUrlTtlSeconds',
-  'songStorageSignedContentType'
+  'storageEnabled',
+  'storageProvider',
+  'storageAccessMode',
+  'storageAccountId',
+  'storageEndpoint',
+  'storageRegion',
+  'storageBucket',
+  'storageAccessKey',
+  'storageSecretKey',
+  'storagePublicBaseUrl',
+  'storagePathPrefix',
+  'storageMaxFileSizeMb',
+  'storageAllowedExtensions',
+  'storagePresignPutExpiresSeconds',
+  'storageSignedUrlTtlSeconds',
+  'storageSignedContentType'
 ]
 
 const REQUIRED_LOCALE_KEYS = [
@@ -47,7 +49,8 @@ const REQUIRED_LOCALE_KEYS = [
   'publicBaseUrl', 'publicBaseUrlPlaceholder', 'publicBaseUrlHint', 'advanced', 'pathPrefix', 'pathPrefixHint',
   'maxFileSizeMb', 'allowedExtensions', 'allowedExtensionsHint', 'presignPutExpires', 'signedUrlTtl',
   'signedContentType', 'signedContentTypeHint', 'test', 'testHint', 'testPassed', 'testFailed', 'testDegraded', 'docs',
-  'save', 'saving', 'maintenance', 'maintenanceHint', 'cleanupRefresh', 'cleanupRun', 'backfill', 'maintenanceDone', 'cleanupStates'
+  'save', 'saving', 'maintenance', 'maintenanceHint', 'cleanupRefresh', 'cleanupRun', 'backfill', 'maintenanceDone', 'cleanupStates',
+  'cleanupRecent', 'cleanupAttempts', 'groupConnection', 'groupCredentials', 'groupAccess'
 ]
 
 test('存储配置页显式导入并渲染通用组件与图标', () => {
@@ -91,15 +94,15 @@ test('读取与保存走模块作用域接口，按权限禁用保存并本地�
   ], '接口与权限')
 })
 
-test('表单覆盖 16 个 songStorage* 字段，SecretKey 只提交新输入值', () => {
+test('表单覆盖 16 个 storage* 字段，SecretKey 只提交新输入值', () => {
   for (const field of STORAGE_FIELDS) assert.ok(storageManager.includes(field), `缺少字段：${field}`)
   assertIncludes(storageManager, [
-    'if (secretKeyInput.value) body.songStorageSecretKey = secretKeyInput.value',
-    'secretConfigured.value = Boolean(response.songStorageSecretKey)',
+    'if (secretKeyInput.value) body.storageSecretKey = secretKeyInput.value',
+    'secretConfigured.value = Boolean(response.storageSecretKey)',
     ":placeholder=\"secretConfigured ? locale.secretKeyPlaceholder : ''\""
   ], '密钥处理')
   assert.ok(!storageManager.includes('SECRET_FIELD_MASK'), '不应把掩码常量带入前端比较')
-  assert.ok(!storageManager.includes('songStorageSecretKey:'), '不应把掩码写入提交体')
+  assert.ok(!storageManager.includes('storageSecretKey:'), '不应把掩码写入提交体')
 })
 
 test('厂商预设驱动字段显隐、端点预览与文档链接', () => {
@@ -115,16 +118,47 @@ test('厂商预设驱动字段显隐、端点预览与文档链接', () => {
     'locale.value.addressingPath',
     'locale.value.addressingVirtual',
     'locale.value.providers',
-    'CollapsibleSection :title="locale.advanced"'
+    'CollapsibleSection variant="card" :title="locale.advanced"'
   ], '厂商预设')
+})
+
+test('输入控件统一外观，占位与标签不使用最暗文字层级', () => {
+  // 灰底配最暗一级文字在深色主题下几乎不可读
+  assert.ok(!storageManager.includes('placeholder-text-disabled'), '占位文字不得使用 text-disabled')
+  assert.ok(!storageManager.includes('font-black text-text-disabled uppercase'), '字段标签不得使用 text-disabled')
+  assert.match(storageManager, /placeholder-text-tertiary/)
+  assert.match(storageManager, /const inputClass = '[^']*bg-bg-tertiary[^']*placeholder-text-tertiary/)
+  assert.match(storageManager, /const labelClass = '[^']*text-text-secondary/)
+  // 普通输入框与密钥框共用同一套外观，密钥框通过 variant 切换而不改动备份页
+  assert.match(storageManager, /<PasswordField[\s\S]*?variant="field"/)
+  assert.match(passwordField, /variant: \{ type: String, default: 'panel' \}/)
+  assert.match(passwordField, /placeholder-text-tertiary/)
+  assert.match(storageManager, /<CollapsibleSection variant="card"/)
+  assert.match(collapsibleSection, /variant: \{ type: String, default: 'panel' \}/)
+})
+
+test('文件维护是与自检并列的独立卡片', () => {
+  const template = storageManager.slice(storageManager.indexOf('<template>'), storageManager.indexOf('</template>'))
+  const testHeading = template.indexOf('{{ locale.test }}')
+  const maintenanceHeading = template.indexOf('{{ locale.maintenance }}')
+  assert.ok(testHeading > 0 && maintenanceHeading > testHeading)
+  // 两个标题之间必须先关闭自检卡片，维护内容不得混在自检卡片里
+  assert.ok(template.slice(testHeading, maintenanceHeading).includes('</section>'))
+  assertIncludes(storageManager, [
+    "runMaintenance('status')",
+    "runMaintenance('cleanup')",
+    "runMaintenance('backfill')",
+    'cleanupStatus.recent',
+    'cleanupStatus.counts'
+  ], '文件维护')
 })
 
 test('一键自检提交当前表单并可先测后存，展示步骤与通过状态', () => {
   assertIncludes(storageManager, [
     "$fetch('/api/admin/storage/test', { method: 'POST', body: buildTestBody() })",
     'const buildTestBody = () => {',
-    'provider: current.songStorageProvider',
-    'accessMode: current.songStorageAccessMode',
+    'provider: current.storageProvider',
+    'accessMode: current.storageAccessMode',
     'body.secretKey = secretKeyInput.value',
     'locale.testSteps?.[step.id]',
     'locale.testPassed',
@@ -192,22 +226,22 @@ const useServerErrorsStub = () => ({
 })
 
 const savedConfig = {
-  songStorageEnabled: true,
-  songStorageProvider: 'r2',
-  songStorageAccessMode: 'private',
-  songStorageAccountId: 'acc123',
-  songStorageEndpoint: '',
-  songStorageRegion: '',
-  songStorageBucket: 'voicehub-songs',
-  songStorageAccessKey: 'AKTEST',
-  songStorageSecretKey: '********',
-  songStoragePublicBaseUrl: '',
-  songStoragePathPrefix: 'songs',
-  songStorageMaxFileSizeMb: 200,
-  songStorageAllowedExtensions: 'mp3,m4a',
-  songStoragePresignPutExpiresSeconds: 900,
-  songStorageSignedUrlTtlSeconds: 43200,
-  songStorageSignedContentType: true
+  storageEnabled: true,
+  storageProvider: 'r2',
+  storageAccessMode: 'private',
+  storageAccountId: 'acc123',
+  storageEndpoint: '',
+  storageRegion: '',
+  storageBucket: 'voicehub-songs',
+  storageAccessKey: 'AKTEST',
+  storageSecretKey: '********',
+  storagePublicBaseUrl: '',
+  storagePathPrefix: 'songs',
+  storageMaxFileSizeMb: 200,
+  storageAllowedExtensions: 'mp3,m4a',
+  storagePresignPutExpiresSeconds: 900,
+  storageSignedUrlTtlSeconds: 43200,
+  storageSignedContentType: true
 }
 
 async function mountStorage(codes: string[], options: { get?: any; getError?: any } = {}) {
@@ -265,11 +299,11 @@ async function mountStorage(codes: string[], options: { get?: any; getError?: an
   return { html, requests, values }
 }
 
-test('加载成功后渲染表单，保存只提交 songStorage* 字段且密钥仅在新输入时提交', async () => {
+test('加载成功后渲染表单，保存只提交 storage* 字段且密钥仅在新输入时提交', async () => {
   const view = await mountStorage(['storage:read', 'storage:write'], { get: savedConfig })
   assert.equal(view.values.loaded.value, true)
-  assert.equal(view.values.form.value.songStorageProvider, 'r2')
-  assert.equal(view.values.form.value.songStorageMaxFileSizeMb, 200)
+  assert.equal(view.values.form.value.storageProvider, 'r2')
+  assert.equal(view.values.form.value.storageMaxFileSizeMb, 200)
   assert.equal(view.values.secretConfigured.value, true)
   assert.equal(view.values.secretKeyInput.value, '')
   assert.match(view.html, /存储配置/)
@@ -283,18 +317,18 @@ test('加载成功后渲染表单，保存只提交 songStorage* 字段且密钥
   const saveRequest = view.requests.find((request) => request.options.method === 'POST' && request.path === '/api/admin/system-settings/storage')
   assert.ok(saveRequest, '保存请求')
   const body = saveRequest!.options.body
-  assert.deepEqual(Object.keys(body).filter((key) => key.startsWith('songStorage')).sort(),
-    STORAGE_FIELDS.filter((field) => field !== 'songStorageSecretKey').sort())
+  assert.deepEqual(Object.keys(body).filter((key) => key.startsWith('storage')).sort(),
+    STORAGE_FIELDS.filter((field) => field !== 'storageSecretKey').sort())
   assert.ok(!Object.values(body).includes('********'), '掩码不得回传')
-  assert.equal(body.songStorageProvider, 'r2')
-  assert.equal(body.songStorageAccessMode, 'private')
+  assert.equal(body.storageProvider, 'r2')
+  assert.equal(body.storageAccessMode, 'private')
 
   view.values.secretKeyInput.value = 'NEWSECRET'
   await view.values.saveConfig()
   const saves = view.requests.filter((request) => request.options.method === 'POST' && request.path === '/api/admin/system-settings/storage')
   const latest = saves.at(-1)!.options.body
-  assert.equal(Object.keys(latest).filter((key) => key.startsWith('songStorage')).length, 16)
-  assert.equal(latest.songStorageSecretKey, 'NEWSECRET')
+  assert.equal(Object.keys(latest).filter((key) => key.startsWith('storage')).length, 16)
+  assert.equal(latest.storageSecretKey, 'NEWSECRET')
 })
 
 test('一键自检提交配置字段并展示步骤与失败状态', async () => {
@@ -330,30 +364,30 @@ test('只读权限禁用保存与自检，读取失败展示本地化错误且�
 
 test('未启用时保存空配置不被必需字段校验拦截，自检仍要求字段完整', async () => {
   const emptyConfig = {
-    songStorageEnabled: false,
-    songStorageProvider: 'custom-s3',
-    songStorageAccessMode: 'public',
-    songStorageAccountId: null,
-    songStorageEndpoint: null,
-    songStorageRegion: null,
-    songStorageBucket: null,
-    songStorageAccessKey: null,
-    songStorageSecretKey: null,
-    songStoragePublicBaseUrl: null,
-    songStoragePathPrefix: 'songs',
-    songStorageMaxFileSizeMb: 100,
-    songStorageAllowedExtensions: 'mp3,m4a,flac,wav,ogg,aac',
-    songStoragePresignPutExpiresSeconds: 900,
-    songStorageSignedUrlTtlSeconds: 43200,
-    songStorageSignedContentType: true
+    storageEnabled: false,
+    storageProvider: 'custom-s3',
+    storageAccessMode: 'public',
+    storageAccountId: null,
+    storageEndpoint: null,
+    storageRegion: null,
+    storageBucket: null,
+    storageAccessKey: null,
+    storageSecretKey: null,
+    storagePublicBaseUrl: null,
+    storagePathPrefix: 'songs',
+    storageMaxFileSizeMb: 100,
+    storageAllowedExtensions: 'mp3,m4a,flac,wav,ogg,aac',
+    storagePresignPutExpiresSeconds: 900,
+    storageSignedUrlTtlSeconds: 43200,
+    storageSignedContentType: true
   }
   const view = await mountStorage(['storage:read', 'storage:write'], { get: emptyConfig })
-  assert.equal(view.values.form.value.songStorageEnabled, false)
+  assert.equal(view.values.form.value.storageEnabled, false)
   await view.values.saveConfig()
   const saveRequest = view.requests.find((request) => request.options.method === 'POST' && request.path === '/api/admin/system-settings/storage')
   assert.ok(saveRequest, '关闭开关时应能保存')
-  assert.equal(saveRequest!.options.body.songStorageEnabled, false)
-  assert.equal(saveRequest!.options.body.songStorageProvider, 'custom-s3')
+  assert.equal(saveRequest!.options.body.storageEnabled, false)
+  assert.equal(saveRequest!.options.body.storageProvider, 'custom-s3')
   // 自检需要完整目标，缺失时直接给出本地提示且不发送请求
   await view.values.runTest()
   assert.equal(view.requests.filter((request) => request.path === '/api/admin/storage/test').length, 0)

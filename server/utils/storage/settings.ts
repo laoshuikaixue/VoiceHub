@@ -7,28 +7,28 @@ import type { StorageConfig } from './types.ts'
 export async function loadSongStorageRuntimeConfig(source: Pick<typeof db, 'select'> = db, includeDisabled = false): Promise<SongStorageRuntimeConfig | null> {
   const rows = await source
     .select({
-      songStorageEnabled: systemSettings.songStorageEnabled,
-      songStorageProvider: systemSettings.songStorageProvider,
-      songStorageAccessMode: systemSettings.songStorageAccessMode,
-      songStorageAccountId: systemSettings.songStorageAccountId,
-      songStorageEndpoint: systemSettings.songStorageEndpoint,
-      songStorageRegion: systemSettings.songStorageRegion,
-      songStorageBucket: systemSettings.songStorageBucket,
-      songStorageAccessKey: systemSettings.songStorageAccessKey,
-      songStorageSecretKey: systemSettings.songStorageSecretKey,
-      songStoragePublicBaseUrl: systemSettings.songStoragePublicBaseUrl,
-      songStoragePathPrefix: systemSettings.songStoragePathPrefix,
-      songStorageMaxFileSizeMb: systemSettings.songStorageMaxFileSizeMb,
-      songStorageAllowedExtensions: systemSettings.songStorageAllowedExtensions,
-      songStoragePresignPutExpiresSeconds: systemSettings.songStoragePresignPutExpiresSeconds,
-      songStorageSignedUrlTtlSeconds: systemSettings.songStorageSignedUrlTtlSeconds,
-      songStorageSignedContentType: systemSettings.songStorageSignedContentType
+      storageEnabled: systemSettings.storageEnabled,
+      storageProvider: systemSettings.storageProvider,
+      storageAccessMode: systemSettings.storageAccessMode,
+      storageAccountId: systemSettings.storageAccountId,
+      storageEndpoint: systemSettings.storageEndpoint,
+      storageRegion: systemSettings.storageRegion,
+      storageBucket: systemSettings.storageBucket,
+      storageAccessKey: systemSettings.storageAccessKey,
+      storageSecretKey: systemSettings.storageSecretKey,
+      storagePublicBaseUrl: systemSettings.storagePublicBaseUrl,
+      storagePathPrefix: systemSettings.storagePathPrefix,
+      storageMaxFileSizeMb: systemSettings.storageMaxFileSizeMb,
+      storageAllowedExtensions: systemSettings.storageAllowedExtensions,
+      storagePresignPutExpiresSeconds: systemSettings.storagePresignPutExpiresSeconds,
+      storageSignedUrlTtlSeconds: systemSettings.storageSignedUrlTtlSeconds,
+      storageSignedContentType: systemSettings.storageSignedContentType
     })
     .from(systemSettings)
     .limit(1)
 
   const row = rows[0]
-  if (!row || (!includeDisabled && !row.songStorageEnabled)) return null
+  if (!row || (!includeDisabled && !row.storageEnabled)) return null
   return mapSongStorageSettings(row)
 }
 

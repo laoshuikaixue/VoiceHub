@@ -128,7 +128,7 @@ export const songs = pgTable('Song', {
   preferredPlayTimeId: integer('preferredPlayTimeId'),
   cover: text('cover'),
   playUrl: text('playUrl'),
-  // 上传到对象存储的歌曲文件 key（与 SystemSettings.songStorage* 配置配合）
+  // 上传到对象存储的歌曲文件 key（与 SystemSettings.storage* 配置配合）
   storageKey: text('storageKey'),
   musicPlatform: text('musicPlatform'),
   musicId: text('musicId'),
@@ -608,23 +608,23 @@ export const systemSettings = pgTable('SystemSettings', {
   // 角色权限模板：按角色存权限码数组，NULL 时使用 app/utils/admin-permissions 内置默认模板
   rolePermissionTemplates: jsonb('rolePermissionTemplates').$type<Record<string, string[]> | null>(),
 
-  // 歌曲存储（S3 兼容对象存储）配置
-  songStorageEnabled: boolean('songStorageEnabled').default(false).notNull(),
-  songStorageProvider: text('songStorageProvider').default('custom-s3').notNull(),
-  songStorageAccessMode: text('songStorageAccessMode').default('public').notNull(),
-  songStorageAccountId: text('songStorageAccountId'),
-  songStorageEndpoint: text('songStorageEndpoint'),
-  songStorageRegion: text('songStorageRegion'),
-  songStorageBucket: text('songStorageBucket'),
-  songStorageAccessKey: text('songStorageAccessKey'),
-  songStorageSecretKey: text('songStorageSecretKey'),
-  songStoragePublicBaseUrl: text('songStoragePublicBaseUrl'),
-  songStoragePathPrefix: text('songStoragePathPrefix').default('songs').notNull(),
-  songStorageMaxFileSizeMb: integer('songStorageMaxFileSizeMb').default(100).notNull(),
-  songStorageAllowedExtensions: text('songStorageAllowedExtensions').default('mp3,m4a,flac,wav,ogg,aac').notNull(),
-  songStoragePresignPutExpiresSeconds: integer('songStoragePresignPutExpiresSeconds').default(900).notNull(),
-  songStorageSignedUrlTtlSeconds: integer('songStorageSignedUrlTtlSeconds').default(43200).notNull(),
-  songStorageSignedContentType: boolean('songStorageSignedContentType').default(true).notNull(),
+  // 通用文件存储（S3 兼容对象存储）配置
+  storageEnabled: boolean('storageEnabled').default(false).notNull(),
+  storageProvider: text('storageProvider').default('custom-s3').notNull(),
+  storageAccessMode: text('storageAccessMode').default('public').notNull(),
+  storageAccountId: text('storageAccountId'),
+  storageEndpoint: text('storageEndpoint'),
+  storageRegion: text('storageRegion'),
+  storageBucket: text('storageBucket'),
+  storageAccessKey: text('storageAccessKey'),
+  storageSecretKey: text('storageSecretKey'),
+  storagePublicBaseUrl: text('storagePublicBaseUrl'),
+  storagePathPrefix: text('storagePathPrefix').default('songs').notNull(),
+  storageMaxFileSizeMb: integer('storageMaxFileSizeMb').default(100).notNull(),
+  storageAllowedExtensions: text('storageAllowedExtensions').default('mp3,m4a,flac,wav,ogg,aac').notNull(),
+  storagePresignPutExpiresSeconds: integer('storagePresignPutExpiresSeconds').default(900).notNull(),
+  storageSignedUrlTtlSeconds: integer('storageSignedUrlTtlSeconds').default(43200).notNull(),
+  storageSignedContentType: boolean('storageSignedContentType').default(true).notNull(),
 
   // 日志管理：API 访问日志记录级别（off / errors / all），两类数据库日志保留天数（0 = 永久保留）
   apiLogLevel: text('apiLogLevel').default('all').notNull(),

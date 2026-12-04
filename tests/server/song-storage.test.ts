@@ -75,12 +75,12 @@ test('SystemSettings 行映射默认值与取值范围', () => {
   assert.equal(runtime.signedContentType, true)
 
   const clamped = mapSongStorageSettings({
-    songStorageAccessMode: 'private',
-    songStorageMaxFileSizeMb: 999999,
-    songStoragePresignPutExpiresSeconds: 60,
-    songStorageSignedUrlTtlSeconds: 99999999,
-    songStorageSignedContentType: false,
-    songStorageAllowedExtensions: 'mp3'
+    storageAccessMode: 'private',
+    storageMaxFileSizeMb: 999999,
+    storagePresignPutExpiresSeconds: 60,
+    storageSignedUrlTtlSeconds: 99999999,
+    storageSignedContentType: false,
+    storageAllowedExtensions: 'mp3'
   })
   assert.equal(clamped.config.accessMode, 'private')
   assert.equal(clamped.maxFileSizeMb, 5120)

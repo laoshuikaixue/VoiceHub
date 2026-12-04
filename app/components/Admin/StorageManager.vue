@@ -51,230 +51,246 @@
           <button
             type="button"
             role="switch"
-            :aria-checked="form.songStorageEnabled"
+            :aria-checked="form.storageEnabled"
             :aria-label="locale.enabled"
             class="relative w-10 h-5 rounded-full transition-colors shrink-0"
-            :class="form.songStorageEnabled ? 'bg-primary-hover' : 'bg-bg-tertiary'"
-            @click="form.songStorageEnabled = !form.songStorageEnabled"
+            :class="form.storageEnabled ? 'bg-primary-hover' : 'bg-bg-tertiary'"
+            @click="form.storageEnabled = !form.storageEnabled"
           >
             <span
               class="absolute top-1 w-3 h-3 bg-bg-secondary rounded-full transition-all"
-              :class="form.songStorageEnabled ? 'left-6' : 'left-1'"
+              :class="form.storageEnabled ? 'left-6' : 'left-1'"
             />
           </button>
         </div>
 
-        <div class="space-y-5 border-t border-border-secondary pt-5">
-          <!-- 厂商与寻址方式 -->
-          <div class="space-y-1.5">
-            <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.provider }}</span>
-            <CustomSelect
-              v-model="form.songStorageProvider"
-              :options="providerOptions"
-              :disabled="!canWrite"
-              class="w-full"
-            />
-            <p class="text-[10px] text-text-tertiary px-1">
-              {{ locale.providerHint }}
-            </p>
-            <p class="text-[10px] text-primary px-1">
-              {{ addressingLabel }}
-            </p>
-          </div>
+        <div class="space-y-6 border-t border-border-secondary pt-5">
+          <!-- 连接：厂商、区域、端点与存储桶 -->
+          <section class="space-y-4">
+            <h4 :class="groupTitleClass">
+              {{ locale.groupConnection }}
+            </h4>
 
-          <!-- 区域与 R2 账号 ID：按厂商必需的字段显示 -->
-          <div v-if="showRegion || showAccountId" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div v-if="showRegion" class="space-y-1.5">
-              <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.region }}</span>
+            <!-- 厂商与寻址方式 -->
+            <div class="space-y-1.5">
+              <span :class="labelClass">{{ locale.provider }}</span>
               <CustomSelect
-                v-if="regionOptions.length"
-                v-model="form.songStorageRegion"
-                :options="regionOptions"
+                v-model="form.storageProvider"
+                :options="providerOptions"
                 :disabled="!canWrite"
                 class="w-full"
               />
-              <input
-                v-else
-                v-model.trim="form.songStorageRegion"
-                type="text"
-                :placeholder="locale.regionPlaceholder"
-                class="w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-disabled focus:outline-none focus:border-border-tertiary"
-              >
-              <p class="text-[10px] text-text-tertiary px-1">
-                {{ locale.regionHint }}
+              <p :class="hintClass">
+                {{ locale.providerHint }}
+              </p>
+              <p class="text-[10px] text-primary px-1">
+                {{ addressingLabel }}
               </p>
             </div>
-            <div v-if="showAccountId" class="space-y-1.5">
-              <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.accountId }}</span>
+
+            <!-- 区域与 R2 账号 ID：按厂商必需的字段显示 -->
+            <div v-if="showRegion || showAccountId" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div v-if="showRegion" class="space-y-1.5">
+                <span :class="labelClass">{{ locale.region }}</span>
+                <CustomSelect
+                  v-if="regionOptions.length"
+                  v-model="form.storageRegion"
+                  :options="regionOptions"
+                  :disabled="!canWrite"
+                  class="w-full"
+                />
+                <input
+                  v-else
+                  v-model.trim="form.storageRegion"
+                  type="text"
+                  :placeholder="locale.regionPlaceholder"
+                  :class="inputClass"
+                >
+                <p :class="hintClass">
+                  {{ locale.regionHint }}
+                </p>
+              </div>
+              <div v-if="showAccountId" class="space-y-1.5">
+                <span :class="labelClass">{{ locale.accountId }}</span>
+                <input
+                  v-model.trim="form.storageAccountId"
+                  type="text"
+                  autocomplete="off"
+                  :placeholder="locale.accountIdPlaceholder"
+                  :class="inputClass"
+                >
+              </div>
+            </div>
+
+            <!-- 端点地址：留空按厂商模板生成 -->
+            <div class="space-y-1.5">
+              <span :class="labelClass">{{ locale.endpoint }}</span>
               <input
-                v-model.trim="form.songStorageAccountId"
+                v-model.trim="form.storageEndpoint"
                 type="text"
                 autocomplete="off"
-                :placeholder="locale.accountIdPlaceholder"
-                class="w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-disabled focus:outline-none focus:border-border-tertiary"
+                :placeholder="endpointPlaceholder"
+                :class="inputClass"
+              >
+              <p :class="hintClass">
+                {{ locale.endpointHint }}
+              </p>
+            </div>
+
+            <!-- 存储桶 -->
+            <div class="space-y-1.5">
+              <span :class="labelClass">{{ locale.bucket }}</span>
+              <input
+                v-model.trim="form.storageBucket"
+                type="text"
+                autocomplete="off"
+                :placeholder="locale.bucketPlaceholder"
+                :class="inputClass"
               >
             </div>
-          </div>
-
-          <!-- 端点地址：留空按厂商模板生成 -->
-          <div class="space-y-1.5">
-            <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.endpoint }}</span>
-            <input
-              v-model.trim="form.songStorageEndpoint"
-              type="text"
-              autocomplete="off"
-              :placeholder="endpointPlaceholder"
-              class="w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-disabled focus:outline-none focus:border-border-tertiary"
-            >
-            <p class="text-[10px] text-text-tertiary px-1">
-              {{ locale.endpointHint }}
-            </p>
-          </div>
-
-          <!-- 存储桶 -->
-          <div class="space-y-1.5">
-            <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.bucket }}</span>
-            <input
-              v-model.trim="form.songStorageBucket"
-              type="text"
-              autocomplete="off"
-              :placeholder="locale.bucketPlaceholder"
-              class="w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-disabled focus:outline-none focus:border-border-tertiary"
-            >
-          </div>
+          </section>
 
           <!-- 凭据：SecretKey 只显示掩码提示，留空表示保留 -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="space-y-1.5">
-              <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.accessKey }}</span>
-              <input
-                v-model.trim="form.songStorageAccessKey"
-                type="text"
-                autocomplete="off"
-                class="w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-disabled focus:outline-none focus:border-border-tertiary"
-              >
-            </div>
-            <div class="space-y-1.5">
+          <section class="space-y-4 border-t border-border-secondary pt-5">
+            <h4 :class="groupTitleClass">
+              {{ locale.groupCredentials }}
+            </h4>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="space-y-1.5">
+                <span :class="labelClass">{{ locale.accessKey }}</span>
+                <input
+                  v-model.trim="form.storageAccessKey"
+                  type="text"
+                  autocomplete="off"
+                  :class="inputClass"
+                >
+              </div>
               <PasswordField
                 v-model="secretKeyInput"
+                variant="field"
                 :label="locale.secretKey"
                 :placeholder="secretConfigured ? locale.secretKeyPlaceholder : ''"
               />
-              <p class="text-[10px] text-text-tertiary px-1">
-                {{ locale.secretKeyHint }}
+            </div>
+            <p :class="hintClass">
+              {{ locale.secretKeyHint }}
+            </p>
+          </section>
+
+          <!-- 访问方式：模式与公网访问地址 -->
+          <section class="space-y-4 border-t border-border-secondary pt-5">
+            <h4 :class="groupTitleClass">
+              {{ locale.groupAccess }}
+            </h4>
+            <div class="space-y-1.5">
+              <span :class="labelClass">{{ locale.accessMode }}</span>
+              <CustomSelect
+                v-model="form.storageAccessMode"
+                :options="accessModeOptions"
+                :disabled="!canWrite"
+                class="w-full"
+              />
+              <p :class="hintClass">
+                {{ locale.accessModeHint }}
               </p>
             </div>
-          </div>
 
-          <!-- 访问模式 -->
-          <div class="space-y-1.5">
-            <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.accessMode }}</span>
-            <CustomSelect
-              v-model="form.songStorageAccessMode"
-              :options="accessModeOptions"
-              :disabled="!canWrite"
-              class="w-full"
-            />
-            <p class="text-[10px] text-text-tertiary px-1">
-              {{ locale.accessModeHint }}
-            </p>
-          </div>
-
-          <!-- 公有模式的公网访问地址 -->
-          <div v-if="form.songStorageAccessMode === 'public'" class="space-y-1.5">
-            <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.publicBaseUrl }}</span>
-            <input
-              v-model.trim="form.songStoragePublicBaseUrl"
-              type="text"
-              autocomplete="off"
-              :placeholder="publicBaseUrlPlaceholder"
-              class="w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-disabled focus:outline-none focus:border-border-tertiary"
-            >
-            <p class="text-[10px] text-text-tertiary px-1">
-              {{ locale.publicBaseUrlHint }}
-            </p>
-          </div>
+            <!-- 公有模式的公网访问地址 -->
+            <div v-if="form.storageAccessMode === 'public'" class="space-y-1.5">
+              <span :class="labelClass">{{ locale.publicBaseUrl }}</span>
+              <input
+                v-model.trim="form.storagePublicBaseUrl"
+                type="text"
+                autocomplete="off"
+                :placeholder="publicBaseUrlPlaceholder"
+                :class="inputClass"
+              >
+              <p :class="hintClass">
+                {{ locale.publicBaseUrlHint }}
+              </p>
+            </div>
+          </section>
 
           <!-- 高级设置 -->
-          <CollapsibleSection :title="locale.advanced">
+          <CollapsibleSection variant="card" :title="locale.advanced">
             <div class="space-y-4 pt-4">
               <div class="space-y-1.5">
-                <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.pathPrefix }}</span>
+                <span :class="labelClass">{{ locale.pathPrefix }}</span>
                 <input
-                  v-model.trim="form.songStoragePathPrefix"
+                  v-model.trim="form.storagePathPrefix"
                   type="text"
                   autocomplete="off"
-                  class="w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-disabled focus:outline-none focus:border-border-tertiary"
+                  :class="inputClass"
                 >
-                <p class="text-[10px] text-text-tertiary px-1">
+                <p :class="hintClass">
                   {{ locale.pathPrefixHint }}
                 </p>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div class="space-y-1.5">
-                  <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.maxFileSizeMb }}</span>
+                  <span :class="labelClass">{{ locale.maxFileSizeMb }}</span>
                   <input
-                    v-model.number="form.songStorageMaxFileSizeMb"
+                    v-model.number="form.storageMaxFileSizeMb"
                     type="number"
                     min="1"
                     max="5120"
-                    class="w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-disabled focus:outline-none focus:border-border-tertiary"
+                    :class="inputClass"
                   >
                 </div>
                 <div class="space-y-1.5">
-                  <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.allowedExtensions }}</span>
+                  <span :class="labelClass">{{ locale.allowedExtensions }}</span>
                   <input
-                    v-model.trim="form.songStorageAllowedExtensions"
+                    v-model.trim="form.storageAllowedExtensions"
                     type="text"
                     autocomplete="off"
-                    class="w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-disabled focus:outline-none focus:border-border-tertiary"
+                    :class="inputClass"
                   >
-                  <p class="text-[10px] text-text-tertiary px-1">
+                  <p :class="hintClass">
                     {{ locale.allowedExtensionsHint }}
                   </p>
                 </div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div class="space-y-1.5">
-                  <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.presignPutExpires }}</span>
+                  <span :class="labelClass">{{ locale.presignPutExpires }}</span>
                   <input
-                    v-model.number="form.songStoragePresignPutExpiresSeconds"
+                    v-model.number="form.storagePresignPutExpiresSeconds"
                     type="number"
                     min="300"
                     max="3600"
-                    class="w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-disabled focus:outline-none focus:border-border-tertiary"
+                    :class="inputClass"
                   >
                 </div>
                 <div class="space-y-1.5">
-                  <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.signedUrlTtl }}</span>
+                  <span :class="labelClass">{{ locale.signedUrlTtl }}</span>
                   <input
-                    v-model.number="form.songStorageSignedUrlTtlSeconds"
+                    v-model.number="form.storageSignedUrlTtlSeconds"
                     type="number"
                     min="300"
                     max="604800"
-                    class="w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-disabled focus:outline-none focus:border-border-tertiary"
+                    :class="inputClass"
                   >
                 </div>
               </div>
               <div class="flex items-start justify-between gap-4">
                 <div class="space-y-1">
-                  <span class="block text-[10px] font-black text-text-disabled uppercase tracking-widest px-1">{{ locale.signedContentType }}</span>
-                  <p class="text-[10px] text-text-tertiary px-1">
+                  <span :class="labelClass">{{ locale.signedContentType }}</span>
+                  <p :class="hintClass">
                     {{ locale.signedContentTypeHint }}
                   </p>
                 </div>
                 <button
                   type="button"
                   role="switch"
-                  :aria-checked="form.songStorageSignedContentType"
+                  :aria-checked="form.storageSignedContentType"
                   :aria-label="locale.signedContentType"
                   class="relative w-10 h-5 rounded-full transition-colors shrink-0"
-                  :class="form.songStorageSignedContentType ? 'bg-primary-hover' : 'bg-bg-tertiary'"
-                  @click="form.songStorageSignedContentType = !form.songStorageSignedContentType"
+                  :class="form.storageSignedContentType ? 'bg-primary-hover' : 'bg-bg-tertiary'"
+                  @click="form.storageSignedContentType = !form.storageSignedContentType"
                 >
                   <span
                     class="absolute top-1 w-3 h-3 bg-bg-secondary rounded-full transition-all"
-                    :class="form.songStorageSignedContentType ? 'left-6' : 'left-1'"
+                    :class="form.storageSignedContentType ? 'left-6' : 'left-1'"
                   />
                 </button>
               </div>
@@ -294,86 +310,138 @@
         </div>
       </fieldset>
 
-      <!-- 一键自检 -->
-      <section class="xl:col-span-4 bg-bg-secondary-30 border border-border-secondary rounded-[2rem] p-6 space-y-5">
-        <h3 class="text-sm font-black text-text-primary uppercase tracking-widest flex items-center gap-2">
-          <Zap :size="16" class="text-warning" />
-          {{ locale.test }}
-        </h3>
-        <p class="text-xs text-text-tertiary">
-          {{ locale.testHint }}
-        </p>
-        <!-- 留空 SecretKey 时服务端复用已保存密钥：目标字段须与已保存配置一致 -->
-        <p v-if="secretConfigured && !secretKeyInput" class="text-[10px] text-warning leading-relaxed">
-          {{ locale.secretKeyPlaceholder }}
-        </p>
-        <button
-          type="button"
-          class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-bg-tertiary border border-border-secondary hover:border-border-tertiary hover:bg-bg-quaternary text-text-secondary text-xs font-bold rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          :disabled="testing || !canWrite"
-          @click="runTest"
-        >
-          <AppSpinner v-if="testing" :size="14" />
-          <Zap v-else :size="14" />
-          {{ testing ? locale.loading : locale.test }}
-        </button>
-        <div v-if="testResult" class="space-y-3">
-          <div
-            class="flex items-center gap-2 text-xs font-black"
-            :class="testResult.success ? 'text-success' : 'text-error'"
+      <div class="xl:col-span-4 space-y-8">
+        <!-- 一键自检 -->
+        <section class="bg-bg-secondary-30 border border-border-secondary rounded-[2rem] p-6 space-y-5">
+          <h3 class="text-sm font-black text-text-primary uppercase tracking-widest flex items-center gap-2">
+            <Zap :size="16" class="text-warning" />
+            {{ locale.test }}
+          </h3>
+          <p class="text-xs text-text-tertiary">
+            {{ locale.testHint }}
+          </p>
+          <!-- 留空 SecretKey 时服务端复用已保存密钥：目标字段须与已保存配置一致 -->
+          <p v-if="secretConfigured && !secretKeyInput" class="text-[10px] text-warning leading-relaxed">
+            {{ locale.secretKeyPlaceholder }}
+          </p>
+          <button
+            type="button"
+            class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-bg-tertiary border border-border-secondary hover:border-border-tertiary hover:bg-bg-quaternary text-text-secondary text-xs font-bold rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            :disabled="testing || !canWrite"
+            @click="runTest"
           >
-            <CheckCircle v-if="testResult.success" :size="16" />
-            <XCircle v-else :size="16" />
-            {{ testResult.success ? locale.testPassed : locale.testFailed }}
-          </div>
-          <p v-if="testResult.error" class="text-[11px] text-error break-all">
-            {{ testResult.error }}
-          </p>
-          <p v-if="testResult.degraded" class="text-[11px] text-warning break-all">
-            {{ locale.testDegraded }}
-          </p>
-          <ul v-if="testResult.steps.length" class="space-y-2">
-            <li
-              v-for="step in testResult.steps"
-              :key="step.id"
-              class="flex items-start gap-2 p-2.5 rounded-xl border text-[11px]"
-              :class="step.ok ? 'bg-success-10 border-success-20 text-success' : 'bg-error-10 border-error-20 text-error'"
+            <AppSpinner v-if="testing" :size="14" />
+            <Zap v-else :size="14" />
+            {{ testing ? locale.loading : locale.test }}
+          </button>
+          <div v-if="testResult" class="space-y-3">
+            <div
+              class="flex items-center gap-2 text-xs font-black"
+              :class="testResult.success ? 'text-success' : 'text-error'"
             >
-              <CheckCircle v-if="step.ok" :size="12" class="mt-0.5 shrink-0" />
-              <XCircle v-else :size="12" class="mt-0.5 shrink-0" />
-              <div class="min-w-0 space-y-0.5">
-                <p class="font-bold">
-                  {{ locale.testSteps?.[step.id] || step.id }}
-                </p>
-                <p class="opacity-80 break-all">
-                  {{ testStepDetail(step) }}
-                </p>
-              </div>
-            </li>
-          </ul>
-        </div>
-        <div class="space-y-3 border-t border-border-secondary pt-4">
-          <h3 class="text-sm font-bold text-text-primary">{{ locale.maintenance }}</h3>
-          <p class="text-xs text-text-tertiary">{{ locale.maintenanceHint }}</p>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" class="px-3 py-2 rounded-lg bg-bg-tertiary hover:bg-bg-quaternary text-xs" :disabled="maintenanceBusy" @click="runMaintenance('status')">{{ locale.cleanupRefresh }}</button>
-            <button v-if="canWrite" type="button" class="px-3 py-2 rounded-lg bg-bg-tertiary hover:bg-bg-quaternary text-xs" :disabled="maintenanceBusy" @click="runMaintenance('cleanup')">{{ locale.cleanupRun }}</button>
-            <button v-if="canWrite" type="button" class="px-3 py-2 rounded-lg bg-bg-tertiary hover:bg-bg-quaternary text-xs" :disabled="maintenanceBusy" @click="runMaintenance('backfill')">{{ locale.backfill }}</button>
+              <CheckCircle v-if="testResult.success" :size="16" />
+              <XCircle v-else :size="16" />
+              {{ testResult.success ? locale.testPassed : locale.testFailed }}
+            </div>
+            <p v-if="testResult.error" class="text-[11px] text-error break-all">
+              {{ testResult.error }}
+            </p>
+            <p v-if="testResult.degraded" class="text-[11px] text-warning break-all">
+              {{ locale.testDegraded }}
+            </p>
+            <ul v-if="testResult.steps.length" class="space-y-2">
+              <li
+                v-for="step in testResult.steps"
+                :key="step.id"
+                class="flex items-start gap-2 p-2.5 rounded-xl border text-[11px]"
+                :class="step.ok ? 'bg-success-10 border-success-20 text-success' : 'bg-error-10 border-error-20 text-error'"
+              >
+                <CheckCircle v-if="step.ok" :size="12" class="mt-0.5 shrink-0" />
+                <XCircle v-else :size="12" class="mt-0.5 shrink-0" />
+                <div class="min-w-0 space-y-0.5">
+                  <p class="font-bold">
+                    {{ locale.testSteps?.[step.id] || step.id }}
+                  </p>
+                  <p class="opacity-80 break-all">
+                    {{ testStepDetail(step) }}
+                  </p>
+                </div>
+              </li>
+            </ul>
           </div>
-          <AppSpinner v-if="maintenanceBusy" :size="16" />
-          <p v-if="maintenanceError" class="text-xs text-error">{{ maintenanceError }}</p>
-          <ul v-if="cleanupStatus" class="text-xs text-text-secondary space-y-1">
-            <li v-for="item in cleanupStatus.counts" :key="item.status">{{ locale.cleanupStates?.[item.status] }}: {{ item.count }}</li>
-          </ul>
-        </div>
-      </section>
+        </section>
+
+        <!-- 文件维护：清理任务状态与历史登记 -->
+        <section class="bg-bg-secondary-30 border border-border-secondary rounded-[2rem] p-6 space-y-5">
+          <h3 class="text-sm font-black text-text-primary uppercase tracking-widest flex items-center gap-2">
+            <Wrench :size="16" class="text-primary" />
+            {{ locale.maintenance }}
+          </h3>
+          <p class="text-xs text-text-tertiary">
+            {{ locale.maintenanceHint }}
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" :class="actionClass" :disabled="maintenanceBusy" @click="runMaintenance('status')">
+              <RefreshCw :size="13" /> {{ locale.cleanupRefresh }}
+            </button>
+            <button v-if="canWrite" type="button" :class="actionClass" :disabled="maintenanceBusy" @click="runMaintenance('cleanup')">
+              <Trash2 :size="13" /> {{ locale.cleanupRun }}
+            </button>
+            <button v-if="canWrite" type="button" :class="actionClass" :disabled="maintenanceBusy" @click="runMaintenance('backfill')">
+              <History :size="13" /> {{ locale.backfill }}
+            </button>
+          </div>
+          <div v-if="maintenanceBusy" class="flex items-center gap-2">
+            <AppSpinner :size="14" />
+            <span class="text-[10px] font-bold text-text-tertiary">{{ locale.loading }}</span>
+          </div>
+          <p v-if="maintenanceError" class="text-xs text-error break-all">
+            {{ maintenanceError }}
+          </p>
+          <div v-if="cleanupStatus" class="space-y-3">
+            <dl v-if="cleanupStatus.counts?.length" class="grid grid-cols-2 gap-2">
+              <div
+                v-for="item in cleanupStatus.counts"
+                :key="item.status"
+                class="rounded-xl border border-border-secondary bg-bg-tertiary px-3 py-2"
+              >
+                <dt class="text-[10px] text-text-tertiary">
+                  {{ locale.cleanupStates?.[item.status] || item.status }}
+                </dt>
+                <dd class="text-sm font-black text-text-primary">
+                  {{ item.count }}
+                </dd>
+              </div>
+            </dl>
+            <div v-if="cleanupStatus.recent?.length" class="space-y-2">
+              <h4 :class="groupTitleClass">
+                {{ locale.cleanupRecent }}
+              </h4>
+              <ul class="space-y-2">
+                <li
+                  v-for="job in cleanupStatus.recent"
+                  :key="job.id"
+                  class="rounded-xl border border-border-secondary px-3 py-2 space-y-1"
+                >
+                  <p class="text-[10px] font-bold text-text-secondary">
+                    {{ locale.cleanupStates?.[job.status] || job.status }} · {{ formatLocale(locale.cleanupAttempts, '', job.attempts) }}
+                  </p>
+                  <p v-if="job.lastError" class="text-[10px] text-error break-all">
+                    {{ job.lastError }}
+                  </p>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { HardDrive, Settings2, Save, Zap, ExternalLink, CheckCircle, XCircle } from '@lucide/vue'
+import { HardDrive, Settings2, Save, Zap, ExternalLink, CheckCircle, XCircle, Wrench, RefreshCw, Trash2, History } from '@lucide/vue'
 import CustomSelect from '~/components/UI/Common/CustomSelect.vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import PasswordField from '~/components/UI/Common/PasswordField.vue'
@@ -395,6 +463,13 @@ const { admin } = useLocale()
 const { localize: localizeServerError } = useServerErrors()
 const locale = computed(() => admin.value?.storageManager || {})
 const { format: formatLocale } = useLocaleText(locale)
+
+// 输入控件统一外观：占位与标签使用可读文字层级，避免灰底灰字
+const inputClass = 'w-full bg-bg-tertiary border border-border-secondary rounded-xl px-4 py-2.5 text-xs text-text-primary placeholder-text-tertiary focus:outline-none focus:border-primary-30 transition-colors'
+const labelClass = 'block text-[10px] font-black text-text-secondary uppercase tracking-widest px-1'
+const hintClass = 'text-[10px] text-text-tertiary px-1'
+const groupTitleClass = 'text-[11px] font-black text-text-secondary uppercase tracking-widest'
+const actionClass = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-bg-tertiary hover:bg-bg-quaternary border border-border-secondary text-text-secondary text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed'
 
 const canWrite = computed(() => can('storage:write'))
 const loaded = ref(false)
@@ -437,21 +512,21 @@ const testStepDetail = (step) => {
 }
 
 const createDefaultForm = () => ({
-  songStorageEnabled: false,
-  songStorageProvider: 'custom-s3',
-  songStorageAccessMode: 'public',
-  songStorageAccountId: '',
-  songStorageEndpoint: '',
-  songStorageRegion: '',
-  songStorageBucket: '',
-  songStorageAccessKey: '',
-  songStoragePublicBaseUrl: '',
-  songStoragePathPrefix: 'songs',
-  songStorageMaxFileSizeMb: 100,
-  songStorageAllowedExtensions: 'mp3,m4a,flac,wav,ogg,aac',
-  songStoragePresignPutExpiresSeconds: 900,
-  songStorageSignedUrlTtlSeconds: 43200,
-  songStorageSignedContentType: true
+  storageEnabled: false,
+  storageProvider: 'custom-s3',
+  storageAccessMode: 'public',
+  storageAccountId: '',
+  storageEndpoint: '',
+  storageRegion: '',
+  storageBucket: '',
+  storageAccessKey: '',
+  storagePublicBaseUrl: '',
+  storagePathPrefix: 'songs',
+  storageMaxFileSizeMb: 100,
+  storageAllowedExtensions: 'mp3,m4a,flac,wav,ogg,aac',
+  storagePresignPutExpiresSeconds: 900,
+  storageSignedUrlTtlSeconds: 43200,
+  storageSignedContentType: true
 })
 const form = ref(createDefaultForm())
 
@@ -459,7 +534,7 @@ const providerOptions = computed(() => STORAGE_PROVIDER_DISPLAY.map((provider) =
   value: provider.key,
   label: locale.value.providers?.[provider.key] || provider.key
 })))
-const preset = computed(() => getStorageProviderDisplay(form.value.songStorageProvider))
+const preset = computed(() => getStorageProviderDisplay(form.value.storageProvider))
 const addressingLabel = computed(() => (preset.value?.addressing === 'virtual'
   ? locale.value.addressingVirtual
   : locale.value.addressingPath) || '')
@@ -468,13 +543,13 @@ const showRegion = computed(() => Boolean(preset.value)
   && (preset.value.signingRegionRule === 'region' || preset.value.requiredFields.includes('region')))
 const showAccountId = computed(() => Boolean(preset.value?.requiredFields.includes('accountId')))
 const regionOptions = computed(() => (preset.value?.regions || []).map((region) => ({ value: region.id, label: region.label })))
-const endpointPlaceholder = computed(() => previewStorageEndpoint(form.value.songStorageProvider, {
-  region: form.value.songStorageRegion,
-  accountId: form.value.songStorageAccountId
+const endpointPlaceholder = computed(() => previewStorageEndpoint(form.value.storageProvider, {
+  region: form.value.storageRegion,
+  accountId: form.value.storageAccountId
 }) || locale.value.endpointPlaceholder || '')
-const publicBaseUrlPlaceholder = computed(() => previewStoragePublicBaseUrl(form.value.songStorageProvider, {
-  region: form.value.songStorageRegion,
-  bucket: form.value.songStorageBucket
+const publicBaseUrlPlaceholder = computed(() => previewStoragePublicBaseUrl(form.value.storageProvider, {
+  region: form.value.storageRegion,
+  bucket: form.value.storageBucket
 }) || locale.value.publicBaseUrlPlaceholder || '')
 const accessModeOptions = computed(() => [
   { value: 'public', label: locale.value.publicMode || 'public' },
@@ -483,13 +558,13 @@ const accessModeOptions = computed(() => [
 
 // 厂商必需字段映射到表单字段；密钥按“新输入或已配置”判断，避免误报缺失
 const requiredFieldFormKeys = {
-  accountId: 'songStorageAccountId',
-  endpoint: 'songStorageEndpoint',
-  region: 'songStorageRegion',
-  bucket: 'songStorageBucket',
-  accessKey: 'songStorageAccessKey',
-  secretKey: 'songStorageSecretKey',
-  publicBaseUrl: 'songStoragePublicBaseUrl'
+  accountId: 'storageAccountId',
+  endpoint: 'storageEndpoint',
+  region: 'storageRegion',
+  bucket: 'storageBucket',
+  accessKey: 'storageAccessKey',
+  secretKey: 'storageSecretKey',
+  publicBaseUrl: 'storagePublicBaseUrl'
 }
 const missingFields = computed(() => {
   const current = form.value
@@ -503,9 +578,9 @@ const missingFields = computed(() => {
     if (!value) missing.push(locale.value[field])
   }
   // 公有模式必须能解析出公网访问地址：厂商有模板时可留空
-  if (current.songStorageAccessMode === 'public'
+  if (current.storageAccessMode === 'public'
     && !preset.value?.publicUrlTemplate
-    && !String(current.songStoragePublicBaseUrl || '').trim()) {
+    && !String(current.storagePublicBaseUrl || '').trim()) {
     missing.push(locale.value.publicBaseUrl)
   }
   return missing
@@ -517,44 +592,44 @@ const toIntegerOr = (value, fallback) => {
 }
 const readText = (value) => String(value ?? '').trim()
 
-// 保存只提交 16 个 songStorage* 字段；SecretKey 仅在新输入时提交
+// 保存只提交 16 个 storage* 字段；SecretKey 仅在新输入时提交
 const buildSettingsBody = () => {
   const current = form.value
   const body = {
-    songStorageEnabled: Boolean(current.songStorageEnabled),
-    songStorageProvider: current.songStorageProvider,
-    songStorageAccessMode: current.songStorageAccessMode === 'private' ? 'private' : 'public',
-    songStorageAccountId: readText(current.songStorageAccountId),
-    songStorageEndpoint: readText(current.songStorageEndpoint),
-    songStorageRegion: readText(current.songStorageRegion),
-    songStorageBucket: readText(current.songStorageBucket),
-    songStorageAccessKey: readText(current.songStorageAccessKey),
-    songStoragePublicBaseUrl: readText(current.songStoragePublicBaseUrl),
-    songStoragePathPrefix: readText(current.songStoragePathPrefix),
-    songStorageMaxFileSizeMb: toIntegerOr(current.songStorageMaxFileSizeMb, 100),
-    songStorageAllowedExtensions: readText(current.songStorageAllowedExtensions),
-    songStoragePresignPutExpiresSeconds: toIntegerOr(current.songStoragePresignPutExpiresSeconds, 900),
-    songStorageSignedUrlTtlSeconds: toIntegerOr(current.songStorageSignedUrlTtlSeconds, 43200),
-    songStorageSignedContentType: Boolean(current.songStorageSignedContentType)
+    storageEnabled: Boolean(current.storageEnabled),
+    storageProvider: current.storageProvider,
+    storageAccessMode: current.storageAccessMode === 'private' ? 'private' : 'public',
+    storageAccountId: readText(current.storageAccountId),
+    storageEndpoint: readText(current.storageEndpoint),
+    storageRegion: readText(current.storageRegion),
+    storageBucket: readText(current.storageBucket),
+    storageAccessKey: readText(current.storageAccessKey),
+    storagePublicBaseUrl: readText(current.storagePublicBaseUrl),
+    storagePathPrefix: readText(current.storagePathPrefix),
+    storageMaxFileSizeMb: toIntegerOr(current.storageMaxFileSizeMb, 100),
+    storageAllowedExtensions: readText(current.storageAllowedExtensions),
+    storagePresignPutExpiresSeconds: toIntegerOr(current.storagePresignPutExpiresSeconds, 900),
+    storageSignedUrlTtlSeconds: toIntegerOr(current.storageSignedUrlTtlSeconds, 43200),
+    storageSignedContentType: Boolean(current.storageSignedContentType)
   }
-  if (secretKeyInput.value) body.songStorageSecretKey = secretKeyInput.value
+  if (secretKeyInput.value) body.storageSecretKey = secretKeyInput.value
   return body
 }
 
-// 自检端点接收配置字段（非 songStorage* 前缀），未保存也可直接测试
+// 自检端点接收配置字段（非 storage* 前缀），未保存也可直接测试
 const buildTestBody = () => {
   const current = form.value
   const body = {
-    provider: current.songStorageProvider,
-    accessMode: current.songStorageAccessMode === 'private' ? 'private' : 'public',
-    accountId: readText(current.songStorageAccountId),
-    endpoint: readText(current.songStorageEndpoint),
-    region: readText(current.songStorageRegion),
-    bucket: readText(current.songStorageBucket),
-    accessKey: readText(current.songStorageAccessKey),
-    publicBaseUrl: readText(current.songStoragePublicBaseUrl),
-    pathPrefix: readText(current.songStoragePathPrefix),
-    signedContentType: Boolean(current.songStorageSignedContentType)
+    provider: current.storageProvider,
+    accessMode: current.storageAccessMode === 'private' ? 'private' : 'public',
+    accountId: readText(current.storageAccountId),
+    endpoint: readText(current.storageEndpoint),
+    region: readText(current.storageRegion),
+    bucket: readText(current.storageBucket),
+    accessKey: readText(current.storageAccessKey),
+    publicBaseUrl: readText(current.storagePublicBaseUrl),
+    pathPrefix: readText(current.storagePathPrefix),
+    signedContentType: Boolean(current.storageSignedContentType)
   }
   if (secretKeyInput.value) body.secretKey = secretKeyInput.value
   return body
@@ -569,23 +644,23 @@ const loadConfig = async () => {
   try {
     const response = await $fetch('/api/admin/system-settings/storage')
     form.value = {
-      songStorageEnabled: response.songStorageEnabled === true,
-      songStorageProvider: response.songStorageProvider || 'custom-s3',
-      songStorageAccessMode: response.songStorageAccessMode === 'private' ? 'private' : 'public',
-      songStorageAccountId: response.songStorageAccountId || '',
-      songStorageEndpoint: response.songStorageEndpoint || '',
-      songStorageRegion: response.songStorageRegion || '',
-      songStorageBucket: response.songStorageBucket || '',
-      songStorageAccessKey: response.songStorageAccessKey || '',
-      songStoragePublicBaseUrl: response.songStoragePublicBaseUrl || '',
-      songStoragePathPrefix: response.songStoragePathPrefix || 'songs',
-      songStorageMaxFileSizeMb: toIntegerOr(response.songStorageMaxFileSizeMb, 100),
-      songStorageAllowedExtensions: response.songStorageAllowedExtensions || '',
-      songStoragePresignPutExpiresSeconds: toIntegerOr(response.songStoragePresignPutExpiresSeconds, 900),
-      songStorageSignedUrlTtlSeconds: toIntegerOr(response.songStorageSignedUrlTtlSeconds, 43200),
-      songStorageSignedContentType: response.songStorageSignedContentType !== false
+      storageEnabled: response.storageEnabled === true,
+      storageProvider: response.storageProvider || 'custom-s3',
+      storageAccessMode: response.storageAccessMode === 'private' ? 'private' : 'public',
+      storageAccountId: response.storageAccountId || '',
+      storageEndpoint: response.storageEndpoint || '',
+      storageRegion: response.storageRegion || '',
+      storageBucket: response.storageBucket || '',
+      storageAccessKey: response.storageAccessKey || '',
+      storagePublicBaseUrl: response.storagePublicBaseUrl || '',
+      storagePathPrefix: response.storagePathPrefix || 'songs',
+      storageMaxFileSizeMb: toIntegerOr(response.storageMaxFileSizeMb, 100),
+      storageAllowedExtensions: response.storageAllowedExtensions || '',
+      storagePresignPutExpiresSeconds: toIntegerOr(response.storagePresignPutExpiresSeconds, 900),
+      storageSignedUrlTtlSeconds: toIntegerOr(response.storageSignedUrlTtlSeconds, 43200),
+      storageSignedContentType: response.storageSignedContentType !== false
     }
-    secretConfigured.value = Boolean(response.songStorageSecretKey)
+    secretConfigured.value = Boolean(response.storageSecretKey)
     secretKeyInput.value = ''
     loaded.value = true
   } catch (error) {
@@ -596,7 +671,7 @@ const loadConfig = async () => {
 const saveConfig = async () => {
   if (!canWrite.value) return
   // 未启用时允许保存空配置（仅关闭开关），启用后才要求厂商必需字段完整
-  const missing = form.value.songStorageEnabled ? missingFields.value : []
+  const missing = form.value.storageEnabled ? missingFields.value : []
   if (missing.length) {
     showToast(formatLocale(locale.value.configIncomplete, '', missing.join(' / ')), 'error')
     return

@@ -37,7 +37,7 @@ export interface StorageProviderPreset {
   notes?: string[]
 }
 
-// 歌曲存储配置，字段与 SystemSettings 的 songStorage* 列一一对应
+// 通用文件存储配置，字段与 SystemSettings 的 storage* 列一一对应
 export interface StorageConfig {
   provider: string
   accessMode: StorageAccessMode

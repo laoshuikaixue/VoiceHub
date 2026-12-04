@@ -80,9 +80,9 @@ async function storage(t: any, options: { size?: number; corruptSource?: boolean
   })
   const address = server.address()
   assert.ok(address && typeof address !== 'string')
-  const runtime = mapSongStorageSettings({ songStorageProvider: 'custom-s3', songStorageAccessMode: 'private',
-    songStorageEndpoint: `http://127.0.0.1:${address.port}`, songStorageBucket: 'voicehub',
-    songStorageAccessKey: 'test', songStorageSecretKey: 'test' })
+  const runtime = mapSongStorageSettings({ storageProvider: 'custom-s3', storageAccessMode: 'private',
+    storageEndpoint: `http://127.0.0.1:${address.port}`, storageBucket: 'voicehub',
+    storageAccessKey: 'test', storageSecretKey: 'test' })
   const request = async (config: any, key: string, method: any, headers: any = {}, signal: any, settings: any = {}) => {
     const signed = presignStorageUrl({ config, key, method, headers, expiresIn: 300, now: new Date('2026-12-04T00:00:00Z') })
     return fetchSafeOutbound(signed.url, { method, headers: signed.headers, signal, ...settings })

@@ -28,22 +28,22 @@ export const ADMIN_SETTINGS_SCOPES = {
   storage: {
     read: ['storage:read'], write: ['storage:write'],
     fields: [
-      'songStorageEnabled',
-      'songStorageProvider',
-      'songStorageAccessMode',
-      'songStorageAccountId',
-      'songStorageEndpoint',
-      'songStorageRegion',
-      'songStorageBucket',
-      'songStorageAccessKey',
-      'songStorageSecretKey',
-      'songStoragePublicBaseUrl',
-      'songStoragePathPrefix',
-      'songStorageMaxFileSizeMb',
-      'songStorageAllowedExtensions',
-      'songStoragePresignPutExpiresSeconds',
-      'songStorageSignedUrlTtlSeconds',
-      'songStorageSignedContentType'
+      'storageEnabled',
+      'storageProvider',
+      'storageAccessMode',
+      'storageAccountId',
+      'storageEndpoint',
+      'storageRegion',
+      'storageBucket',
+      'storageAccessKey',
+      'storageSecretKey',
+      'storagePublicBaseUrl',
+      'storagePathPrefix',
+      'storageMaxFileSizeMb',
+      'storageAllowedExtensions',
+      'storagePresignPutExpiresSeconds',
+      'storageSignedUrlTtlSeconds',
+      'storageSignedContentType'
     ]
   },
   // 日志管理：API 访问日志级别与数据库日志保留天数，仅超级管理员

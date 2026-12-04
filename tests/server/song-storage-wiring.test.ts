@@ -94,9 +94,9 @@ test('系统设置保存时校验存储配置，密钥只返回掩码', () => {
   const settingsPost = read('../../server/api/admin/system-settings/index.post.ts')
   const secretMask = read('../../server/api/admin/system-settings/secretMask.ts')
   assert.match(settingsPost, /validateStorageConfig/)
-  assert.match(settingsPost, /songStorageSecretKey !== SECRET_FIELD_MASK/)
+  assert.match(settingsPost, /storageSecretKey !== SECRET_FIELD_MASK/)
   assert.match(settingsPost, /assertSafeOutboundUrl/)
-  assert.match(secretMask, /songStorageSecretKey/)
+  assert.match(secretMask, /storageSecretKey/)
 })
 
 test('备份恢复白名单包含存储配置与歌曲 storageKey', () => {
@@ -105,7 +105,7 @@ test('备份恢复白名单包含存储配置与歌曲 storageKey', () => {
     '../../server/api/admin/backup/restore-chunk.post.ts'
   ]) {
     const source = read(path)
-    assert.match(source, /songStorageSecretKey/, path)
+    assert.match(source, /storageSecretKey/, path)
     assert.match(source, /'storageKey'/, path)
   }
 })
@@ -119,7 +119,7 @@ test('迁移文件与存储端点接线存在', () => {
   assert.equal(migrations.filter((name) => name.includes('song_storage')).length, 0, '旧迁移文件应已移除')
   const migration = readFileSync(new URL(migrationName as string, migrationDir), 'utf8')
   assert.match(migration, /storageKey/)
-  assert.match(migration, /songStoragePresignPutExpiresSeconds/)
+  assert.match(migration, /storagePresignPutExpiresSeconds/)
   assert.match(migration, /CREATE TABLE "StorageFile"/)
   assert.match(migration, /CREATE TABLE "StorageFileReference"/)
   assert.match(migration, /CREATE TABLE "StorageCleanupJob"/)

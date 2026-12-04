@@ -1,5 +1,5 @@
 {
-  "id": "b60c11a7-69ad-421e-b038-2a18a56885b4",
+  "id": "cfef9c06-8a48-46cf-8545-2d6d3c034a43",
   "prevId": "7a0f5358-1e6d-4164-952c-2f71125c4c1c",
   "version": "7",
   "dialect": "postgresql",
@@ -4808,106 +4808,106 @@
           "primaryKey": false,
           "notNull": false
         },
-        "songStorageEnabled": {
-          "name": "songStorageEnabled",
+        "storageEnabled": {
+          "name": "storageEnabled",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
           "default": false
         },
-        "songStorageProvider": {
-          "name": "songStorageProvider",
+        "storageProvider": {
+          "name": "storageProvider",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "'custom-s3'"
         },
-        "songStorageAccessMode": {
-          "name": "songStorageAccessMode",
+        "storageAccessMode": {
+          "name": "storageAccessMode",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "'public'"
         },
-        "songStorageAccountId": {
-          "name": "songStorageAccountId",
+        "storageAccountId": {
+          "name": "storageAccountId",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "songStorageEndpoint": {
-          "name": "songStorageEndpoint",
+        "storageEndpoint": {
+          "name": "storageEndpoint",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "songStorageRegion": {
-          "name": "songStorageRegion",
+        "storageRegion": {
+          "name": "storageRegion",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "songStorageBucket": {
-          "name": "songStorageBucket",
+        "storageBucket": {
+          "name": "storageBucket",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "songStorageAccessKey": {
-          "name": "songStorageAccessKey",
+        "storageAccessKey": {
+          "name": "storageAccessKey",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "songStorageSecretKey": {
-          "name": "songStorageSecretKey",
+        "storageSecretKey": {
+          "name": "storageSecretKey",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "songStoragePublicBaseUrl": {
-          "name": "songStoragePublicBaseUrl",
+        "storagePublicBaseUrl": {
+          "name": "storagePublicBaseUrl",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "songStoragePathPrefix": {
-          "name": "songStoragePathPrefix",
+        "storagePathPrefix": {
+          "name": "storagePathPrefix",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "'songs'"
         },
-        "songStorageMaxFileSizeMb": {
-          "name": "songStorageMaxFileSizeMb",
+        "storageMaxFileSizeMb": {
+          "name": "storageMaxFileSizeMb",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 100
         },
-        "songStorageAllowedExtensions": {
-          "name": "songStorageAllowedExtensions",
+        "storageAllowedExtensions": {
+          "name": "storageAllowedExtensions",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "'mp3,m4a,flac,wav,ogg,aac'"
         },
-        "songStoragePresignPutExpiresSeconds": {
-          "name": "songStoragePresignPutExpiresSeconds",
+        "storagePresignPutExpiresSeconds": {
+          "name": "storagePresignPutExpiresSeconds",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 900
         },
-        "songStorageSignedUrlTtlSeconds": {
-          "name": "songStorageSignedUrlTtlSeconds",
+        "storageSignedUrlTtlSeconds": {
+          "name": "storageSignedUrlTtlSeconds",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 43200
         },
-        "songStorageSignedContentType": {
-          "name": "songStorageSignedContentType",
+        "storageSignedContentType": {
+          "name": "storageSignedContentType",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

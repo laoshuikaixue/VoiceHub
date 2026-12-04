@@ -38,12 +38,12 @@ function config(overrides: Partial<StorageConfig> = {}): StorageConfig {
 }
 
 const runtime = mapSongStorageSettings({
-  songStorageProvider: 'custom-s3',
-  songStorageBucket: 'voicehub',
-  songStorageEndpoint: 'https://s3.example.com',
-  songStorageRegion: 'us-east-1',
-  songStorageAccessKey: 'ak',
-  songStorageSecretKey: 'sk'
+  storageProvider: 'custom-s3',
+  storageBucket: 'voicehub',
+  storageEndpoint: 'https://s3.example.com',
+  storageRegion: 'us-east-1',
+  storageAccessKey: 'ak',
+  storageSecretKey: 'sk'
 })
 
 test('storageKey 必须落在当前路径前缀下', () => {

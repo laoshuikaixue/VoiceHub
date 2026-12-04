@@ -53,22 +53,22 @@ CREATE TABLE "StorageFile" (
 );
 --> statement-breakpoint
 ALTER TABLE "Song" ADD COLUMN "storageKey" text;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageEnabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageProvider" text DEFAULT 'custom-s3' NOT NULL;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageAccessMode" text DEFAULT 'public' NOT NULL;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageAccountId" text;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageEndpoint" text;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageRegion" text;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageBucket" text;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageAccessKey" text;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageSecretKey" text;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStoragePublicBaseUrl" text;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStoragePathPrefix" text DEFAULT 'songs' NOT NULL;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageMaxFileSizeMb" integer DEFAULT 100 NOT NULL;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageAllowedExtensions" text DEFAULT 'mp3,m4a,flac,wav,ogg,aac' NOT NULL;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStoragePresignPutExpiresSeconds" integer DEFAULT 900 NOT NULL;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageSignedUrlTtlSeconds" integer DEFAULT 43200 NOT NULL;--> statement-breakpoint
-ALTER TABLE "SystemSettings" ADD COLUMN "songStorageSignedContentType" boolean DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageEnabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageProvider" text DEFAULT 'custom-s3' NOT NULL;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageAccessMode" text DEFAULT 'public' NOT NULL;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageAccountId" text;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageEndpoint" text;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageRegion" text;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageBucket" text;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageAccessKey" text;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageSecretKey" text;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storagePublicBaseUrl" text;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storagePathPrefix" text DEFAULT 'songs' NOT NULL;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageMaxFileSizeMb" integer DEFAULT 100 NOT NULL;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageAllowedExtensions" text DEFAULT 'mp3,m4a,flac,wav,ogg,aac' NOT NULL;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storagePresignPutExpiresSeconds" integer DEFAULT 900 NOT NULL;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageSignedUrlTtlSeconds" integer DEFAULT 43200 NOT NULL;--> statement-breakpoint
+ALTER TABLE "SystemSettings" ADD COLUMN "storageSignedContentType" boolean DEFAULT true NOT NULL;--> statement-breakpoint
 ALTER TABLE "StorageCleanupJob" ADD CONSTRAINT "StorageCleanupJob_fileId_StorageFile_id_fk" FOREIGN KEY ("fileId") REFERENCES "public"."StorageFile"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "StorageFileReference" ADD CONSTRAINT "StorageFileReference_fileId_StorageFile_id_fk" FOREIGN KEY ("fileId") REFERENCES "public"."StorageFile"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "StorageFileReference" ADD CONSTRAINT "StorageFileReference_songId_Song_id_fk" FOREIGN KEY ("songId") REFERENCES "public"."Song"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

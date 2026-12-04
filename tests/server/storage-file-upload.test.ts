@@ -3,8 +3,8 @@ import test from 'node:test'
 import { probeStorageObject, verifyAndPromoteStorageFile, verifyStorageObjectHeader } from '../../server/utils/storage/file-verify.ts'
 import { mapSongStorageSettings } from '../../server/utils/storage/song-storage.ts'
 
-const runtime = mapSongStorageSettings({ songStorageAccessMode: 'private', songStorageEndpoint: 'https://s3.example.com',
-  songStorageBucket: 'voicehub', songStorageAccessKey: 'test', songStorageSecretKey: 'test' })
+const runtime = mapSongStorageSettings({ storageAccessMode: 'private', storageEndpoint: 'https://s3.example.com',
+  storageBucket: 'voicehub', storageAccessKey: 'test', storageSecretKey: 'test' })
 const file = { temporaryKey: 'songs/_uploads/id.mp3', extension: 'mp3', expectedSize: 1024, contentType: 'audio/mpeg' }
 const mp3Header = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 const objectHeaders = (size = '1024', type = 'audio/mpeg', etag = '"v1"') => new Headers({

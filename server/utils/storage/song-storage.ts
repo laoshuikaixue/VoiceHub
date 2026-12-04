@@ -23,22 +23,22 @@ const STORAGE_KEY_PATTERN = /^[A-Za-z0-9._\-/]+$/
 const EXTENSION_PATTERN = /^[a-z0-9]{1,10}$/
 
 export interface SongStorageSettingsLike {
-  songStorageEnabled?: boolean | null
-  songStorageProvider?: string | null
-  songStorageAccessMode?: string | null
-  songStorageAccountId?: string | null
-  songStorageEndpoint?: string | null
-  songStorageRegion?: string | null
-  songStorageBucket?: string | null
-  songStorageAccessKey?: string | null
-  songStorageSecretKey?: string | null
-  songStoragePublicBaseUrl?: string | null
-  songStoragePathPrefix?: string | null
-  songStorageMaxFileSizeMb?: number | null
-  songStorageAllowedExtensions?: string | null
-  songStoragePresignPutExpiresSeconds?: number | null
-  songStorageSignedUrlTtlSeconds?: number | null
-  songStorageSignedContentType?: boolean | null
+  storageEnabled?: boolean | null
+  storageProvider?: string | null
+  storageAccessMode?: string | null
+  storageAccountId?: string | null
+  storageEndpoint?: string | null
+  storageRegion?: string | null
+  storageBucket?: string | null
+  storageAccessKey?: string | null
+  storageSecretKey?: string | null
+  storagePublicBaseUrl?: string | null
+  storagePathPrefix?: string | null
+  storageMaxFileSizeMb?: number | null
+  storageAllowedExtensions?: string | null
+  storagePresignPutExpiresSeconds?: number | null
+  storageSignedUrlTtlSeconds?: number | null
+  storageSignedContentType?: boolean | null
 }
 
 export interface SongStorageRuntimeConfig {
@@ -262,26 +262,26 @@ export function songStoragePlayback(song: { playUrl?: string | null; storageKey?
 /** SystemSettings 行映射为运行时配置（缺失/非法值回退默认值） */
 export function mapSongStorageSettings(settings: SongStorageSettingsLike | null | undefined): SongStorageRuntimeConfig {
   const row = settings || {}
-  const accessMode = trimText(row.songStorageAccessMode) === 'private' ? 'private' : SONG_STORAGE_ACCESS_MODE_DEFAULT
+  const accessMode = trimText(row.storageAccessMode) === 'private' ? 'private' : SONG_STORAGE_ACCESS_MODE_DEFAULT
   const config: StorageConfig = {
-    provider: trimText(row.songStorageProvider) || SONG_STORAGE_PROVIDER_DEFAULT,
+    provider: trimText(row.storageProvider) || SONG_STORAGE_PROVIDER_DEFAULT,
     accessMode,
-    accountId: trimText(row.songStorageAccountId) || null,
-    endpoint: trimText(row.songStorageEndpoint) || null,
-    region: trimText(row.songStorageRegion) || null,
-    bucket: trimText(row.songStorageBucket) || null,
-    accessKey: trimText(row.songStorageAccessKey) || null,
-    secretKey: trimText(row.songStorageSecretKey) || null,
-    publicBaseUrl: trimText(row.songStoragePublicBaseUrl) || null,
-    pathPrefix: trimText(row.songStoragePathPrefix) || SONG_STORAGE_PATH_PREFIX_DEFAULT,
-    signedUrlTtlSeconds: clampInteger(row.songStorageSignedUrlTtlSeconds, SONG_STORAGE_SIGNED_TTL_DEFAULT, SONG_STORAGE_SIGNED_TTL_MIN, SONG_STORAGE_SIGNED_TTL_MAX)
+    accountId: trimText(row.storageAccountId) || null,
+    endpoint: trimText(row.storageEndpoint) || null,
+    region: trimText(row.storageRegion) || null,
+    bucket: trimText(row.storageBucket) || null,
+    accessKey: trimText(row.storageAccessKey) || null,
+    secretKey: trimText(row.storageSecretKey) || null,
+    publicBaseUrl: trimText(row.storagePublicBaseUrl) || null,
+    pathPrefix: trimText(row.storagePathPrefix) || SONG_STORAGE_PATH_PREFIX_DEFAULT,
+    signedUrlTtlSeconds: clampInteger(row.storageSignedUrlTtlSeconds, SONG_STORAGE_SIGNED_TTL_DEFAULT, SONG_STORAGE_SIGNED_TTL_MIN, SONG_STORAGE_SIGNED_TTL_MAX)
   }
   return {
     config,
-    maxFileSizeMb: clampInteger(row.songStorageMaxFileSizeMb, SONG_STORAGE_MAX_FILE_SIZE_MB_DEFAULT, 1, 5120),
-    allowedExtensions: parseAllowedExtensions(row.songStorageAllowedExtensions),
-    presignPutExpiresSeconds: clampInteger(row.songStoragePresignPutExpiresSeconds, SONG_STORAGE_PUT_EXPIRES_DEFAULT, SONG_STORAGE_PUT_EXPIRES_MIN, SONG_STORAGE_PUT_EXPIRES_MAX),
-    signedUrlTtlSeconds: clampInteger(row.songStorageSignedUrlTtlSeconds, SONG_STORAGE_SIGNED_TTL_DEFAULT, SONG_STORAGE_SIGNED_TTL_MIN, SONG_STORAGE_SIGNED_TTL_MAX),
-    signedContentType: row.songStorageSignedContentType !== false
+    maxFileSizeMb: clampInteger(row.storageMaxFileSizeMb, SONG_STORAGE_MAX_FILE_SIZE_MB_DEFAULT, 1, 5120),
+    allowedExtensions: parseAllowedExtensions(row.storageAllowedExtensions),
+    presignPutExpiresSeconds: clampInteger(row.storagePresignPutExpiresSeconds, SONG_STORAGE_PUT_EXPIRES_DEFAULT, SONG_STORAGE_PUT_EXPIRES_MIN, SONG_STORAGE_PUT_EXPIRES_MAX),
+    signedUrlTtlSeconds: clampInteger(row.storageSignedUrlTtlSeconds, SONG_STORAGE_SIGNED_TTL_DEFAULT, SONG_STORAGE_SIGNED_TTL_MIN, SONG_STORAGE_SIGNED_TTL_MAX),
+    signedContentType: row.storageSignedContentType !== false
   }
 }
