@@ -65,7 +65,7 @@ export default defineEventHandler(async (event) => {
       summary: { endpoint: merged.endpoint, bucket: merged.bucket, error: error?.message || '存储自检失败' },
       result: ADMIN_AUDIT_RESULT.FAILURE
     })
-    throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, error?.message || '存储自检失败')
+    throw createApiError(400, SERVER_ERROR_CODES.STORAGE_OPERATION_FAILED, error?.message || '存储自检失败')
   }
 
   await recordAdminAudit(event, 'storage.test', {

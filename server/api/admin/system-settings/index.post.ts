@@ -45,7 +45,7 @@ import { ESA_CAPTCHA_ENDPOINTS, parseEsaCaptchaScenes } from '~/utils/esaCaptcha
 import { invalidScopeFields, isAdminSettingsScope, pickScopeSettings } from '~~/server/utils/admin-settings-scope'
 import { assertSafeOutboundUrl } from '~~/server/utils/outbound-url'
 import { isStorageProviderKey } from '~~/server/utils/storage/presets'
-import { resolveStorageEndpointUrl, validateStorageConfig } from '~~/server/utils/storage/provider'
+import { StorageConfigError, resolveStorageEndpointUrl, collectStorageConfigErrors } from '~~/server/utils/storage/provider'
 import { lockStorage, assertStorageTargetUnused, type StorageTx } from '~~/server/utils/storage/file-store'
 import { withPermissionTransaction } from '~~/server/utils/permission-admin'
 import {
@@ -1097,15 +1097,17 @@ export default defineEventHandler(async (event) => {
       const mergedStorageRow = { ...(settings as any), ...updateData }
       const storageRuntime = mapSongStorageSettings(mergedStorageRow)
       if (mergedStorageRow.storageEnabled === true) {
-        const storageErrors = validateStorageConfig(storageRuntime.config)
-        if (storageErrors.length > 0) {
-          throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, storageErrors[0])
+        const [firstStorageError] = collectStorageConfigErrors(storageRuntime.config)
+        if (firstStorageError) {
+          throw createApiError(400, firstStorageError.code, firstStorageError.message,
+            firstStorageError.params ? { params: firstStorageError.params } : undefined)
         }
         let storageEndpoint = ''
         try {
           storageEndpoint = resolveStorageEndpointUrl(storageRuntime.config)
         } catch (error: any) {
-          throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, error?.message || '存储端点无效')
+          const code = error instanceof StorageConfigError ? error.code : SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED
+          throw createApiError(400, code, error?.message || '存储端点无效')
         }
         await assertSafeOutboundUrl(storageEndpoint, '存储端点')
       }
@@ -1662,8 +1664,10 @@ export default defineEventHandler(async (event) => {
           if (updatesStorage && before) {
             const next = { ...before, ...updateData }
             const runtime = mapSongStorageSettings(next)
-            if (next.storageEnabled && validateStorageConfig(runtime.config).length) {
-              throw createApiError(400, SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, '存储配置不完整')
+            const [firstNextError] = next.storageEnabled ? collectStorageConfigErrors(runtime.config) : []
+            if (firstNextError) {
+              throw createApiError(400, firstNextError.code, firstNextError.message,
+                firstNextError.params ? { params: firstNextError.params } : undefined)
             }
             await assertStorageTargetUnused(tx, mapSongStorageSettings(before).config, runtime.config)
           }

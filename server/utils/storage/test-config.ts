@@ -1,5 +1,5 @@
 import { SERVER_ERROR_CODES } from '../../config/constants.ts'
-import { StorageConfigError, validateStorageConfig } from './provider.ts'
+import { StorageConfigError, collectStorageConfigErrors } from './provider.ts'
 import type { StorageConfig } from './types.ts'
 
 // 自检提交的目标字段：复用已保存密钥时这些字段必须与已保存配置一致
@@ -70,10 +70,9 @@ export function resolveStorageTestConfig(
     merged.secretKey = secretKey
   }
 
-  const errors = validateStorageConfig(merged)
-  if (errors.length) {
-    throw new StorageConfigError(SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, errors[0])
-  }
+  // 保留具体错误码，客户端才能按码展示具体原因而不是笼统的“配置不完整”
+  const [firstError] = collectStorageConfigErrors(merged)
+  if (firstError) throw firstError
   return merged
 }
 

@@ -153,6 +153,12 @@ test('未保存配置时提交新密钥可直接自检', () => {
     () => resolveStorageTestConfig(null, { provider: 'custom-s3' }, '', SECRET_MASK),
     (error: unknown) => error instanceof StorageConfigError && error.code === 'SONG_STORAGE_NOT_CONFIGURED'
   )
+  // 具体原因必须保留错误码，客户端才能展示具体文案
+  assert.throws(
+    () => resolveStorageTestConfig(null, { provider: 'custom-s3', accessMode: 'private', endpoint: 'https://s3.example.com',
+      bucket: 'VoiceHub', accessKey: 'ak', region: 'us-east-1', pathPrefix: 'songs' }, 'sk', SECRET_MASK),
+    (error: unknown) => error instanceof StorageConfigError && error.code === 'STORAGE_BUCKET_INVALID'
+  )
 })
 
 test('新增错误码在常量与中英词典三处同步', () => {
@@ -162,7 +168,12 @@ test('新增错误码在常量与中英词典三处同步', () => {
     'SONG_STORAGE_TYPE_NOT_ALLOWED',
     'SONG_STORAGE_PROVIDER_UNSUPPORTED',
     'STORAGE_PLAYBACK_UNAVAILABLE',
-    'STORAGE_PLAYBACK_CHANGED'
+    'STORAGE_PLAYBACK_CHANGED',
+    'STORAGE_PROVIDER_MISSING',
+    'STORAGE_ACCESS_MODE_INVALID',
+    'STORAGE_BUCKET_INVALID',
+    'STORAGE_ENDPOINT_INVALID',
+    'STORAGE_ENDPOINT_CREDENTIALS'
   ] as const
   for (const code of codes) {
     assert.equal(SERVER_ERROR_CODES[code], code)

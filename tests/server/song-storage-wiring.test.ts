@@ -107,7 +107,7 @@ test('写接口只接受完成校验的文件 ID，删除链路改为登记持�
 test('系统设置保存时校验存储配置，密钥只返回掩码', () => {
   const settingsPost = read('../../server/api/admin/system-settings/index.post.ts')
   const secretMask = read('../../server/api/admin/system-settings/secretMask.ts')
-  assert.match(settingsPost, /validateStorageConfig/)
+  assert.match(settingsPost, /collectStorageConfigErrors/)
   assert.match(settingsPost, /storageSecretKey !== SECRET_FIELD_MASK/)
   assert.match(settingsPost, /assertSafeOutboundUrl/)
   assert.match(secretMask, /storageSecretKey/)

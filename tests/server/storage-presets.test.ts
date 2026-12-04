@@ -104,7 +104,15 @@ test('非法配置返回可读错误：未知厂商、桶名非法、公有模�
   )
   assert.throws(
     () => resolveStorageTarget(baseConfig({ bucket: 'VoiceHub' })),
-    (error: unknown) => error instanceof StorageConfigError
+    (error: unknown) => error instanceof StorageConfigError && error.code === 'STORAGE_BUCKET_INVALID'
+  )
+  assert.throws(
+    () => resolveStorageTarget(baseConfig({ endpoint: 'ftp://s3.example.com' })),
+    (error: unknown) => error instanceof StorageConfigError && error.code === 'STORAGE_ENDPOINT_INVALID'
+  )
+  assert.throws(
+    () => resolveStorageTarget(baseConfig({ endpoint: 'https://user:pass@s3.example.com' })),
+    (error: unknown) => error instanceof StorageConfigError && error.code === 'STORAGE_ENDPOINT_CREDENTIALS'
   )
 
   const errors = validateStorageConfig(baseConfig({ accessMode: 'public', endpoint: 'https://s3.example.com' }))

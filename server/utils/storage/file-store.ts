@@ -11,7 +11,7 @@ import { storageTargetHash, validateStorageUpload, getStoragePolicyLimits } from
 import { normalizeStoragePathPrefix, isStorageKeyInPrefix } from './song-storage'
 import { parseStorageCoverUrl, storageCoverUrl, STORAGE_COVER_URL_PREFIX, STORAGE_COVER_URL_SUFFIX } from '../../../app/utils/storage-cover.ts'
 import { presignStorageUrl } from './s3-presign'
-import { validateStorageConfig } from './provider'
+import { collectStorageConfigErrors } from './provider'
 import type { StorageConfig } from './types'
 
 export type StorageTx = PermissionTransaction
@@ -38,7 +38,8 @@ export async function createStorageUpload(event: H3Event, purpose: string, body:
   return withPermissionTransaction(event, async tx => {
     await lockStorage(tx)
     const runtime = await loadSongStorageRuntimeConfig(tx)
-    if (!runtime || validateStorageConfig(runtime.config).length) throw fileError('SONG_STORAGE_NOT_CONFIGURED')
+    const configErrors = runtime ? collectStorageConfigErrors(runtime.config) : []
+    if (!runtime || configErrors.length) throw fileError((configErrors[0]?.code || 'SONG_STORAGE_NOT_CONFIGURED') as keyof typeof codes)
     const active = await tx.select({ id: storageFiles.id }).from(storageFiles).where(and(
       eq(storageFiles.ownerId, event.context.user.id), inArray(storageFiles.status, ['uploading', 'verifying', 'ready']),
       sql`NOT EXISTS (SELECT 1 FROM ${storageFileReferences} r WHERE r."fileId" = ${storageFiles.id})`,
@@ -152,7 +153,8 @@ export async function backfillLegacyStorage(event: H3Event) {
   return withPermissionTransaction(event, async tx => {
     await lockStorage(tx)
     const runtime = await loadSongStorageRuntimeConfig(tx, true)
-    if (!runtime || validateStorageConfig(runtime.config).length) throw fileError('SONG_STORAGE_NOT_CONFIGURED')
+    const configErrors = runtime ? collectStorageConfigErrors(runtime.config) : []
+    if (!runtime || configErrors.length) throw fileError((configErrors[0]?.code || 'SONG_STORAGE_NOT_CONFIGURED') as keyof typeof codes)
     const list = await tx.select().from(songs).where(and(isNotNull(songs.storageKey),
       sql`NOT EXISTS (SELECT 1 FROM ${storageFileReferences} r WHERE r."songId" = ${songs.id})`)).limit(100).for('update')
     const targetHash = storageTargetHash(runtime.config)

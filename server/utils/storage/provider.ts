@@ -56,14 +56,14 @@ function parseEndpointUrl(raw: string): URL {
   try {
     url = new URL(raw)
   } catch {
-    throw new StorageConfigError(SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, '存储端点地址不是合法的 URL')
+    throw new StorageConfigError(SERVER_ERROR_CODES.STORAGE_ENDPOINT_INVALID, '存储端点地址不是合法的 URL')
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:' && url.protocol !== 's3:') {
-    throw new StorageConfigError(SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, '存储端点仅允许 http/https')
+    throw new StorageConfigError(SERVER_ERROR_CODES.STORAGE_ENDPOINT_INVALID, '存储端点仅允许 http/https')
   }
   if (url.protocol === 's3:') url.protocol = 'https:'
   if (url.username || url.password) {
-    throw new StorageConfigError(SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, '存储端点不得包含用户名或密码')
+    throw new StorageConfigError(SERVER_ERROR_CODES.STORAGE_ENDPOINT_CREDENTIALS, '存储端点不得包含用户名或密码')
   }
   return url
 }
@@ -98,7 +98,7 @@ export function resolveStorageTarget(config: StorageConfig): StorageTarget {
 
   const bucket = requireField(config, 'bucket')
   if (!BUCKET_PATTERN.test(bucket)) {
-    failNotConfigured('存储桶名称不合法')
+    throw new StorageConfigError(SERVER_ERROR_CODES.STORAGE_BUCKET_INVALID, '存储桶名称不合法')
   }
 
   const region = clean(config.region)
@@ -137,28 +137,36 @@ export function resolveStorageTarget(config: StorageConfig): StorageTarget {
   }
 }
 
-/** 保存/自检前的配置校验，返回可读错误列表（空数组表示通过） */
-export function validateStorageConfig(config: StorageConfig, options: { requirePublicBaseUrl?: boolean } = {}): string[] {
-  const errors: string[] = []
-  if (!clean(config.provider)) errors.push('未选择存储厂商')
-  if (config.accessMode !== 'public' && config.accessMode !== 'private') errors.push('访问模式不合法')
+/** 保存/自检前的配置校验，返回保留错误码的结构化错误（空数组表示通过） */
+export function collectStorageConfigErrors(config: StorageConfig, options: { requirePublicBaseUrl?: boolean } = {}): StorageConfigError[] {
+  const errors: StorageConfigError[] = []
+  const notConfigured = (message: string) => new StorageConfigError(SERVER_ERROR_CODES.SONG_STORAGE_NOT_CONFIGURED, message)
+  if (!clean(config.provider)) errors.push(new StorageConfigError(SERVER_ERROR_CODES.STORAGE_PROVIDER_MISSING, '未选择存储厂商'))
+  if (config.accessMode !== 'public' && config.accessMode !== 'private') {
+    errors.push(new StorageConfigError(SERVER_ERROR_CODES.STORAGE_ACCESS_MODE_INVALID, '访问模式不合法'))
+  }
 
   let target: StorageTarget | null = null
   try {
     target = resolveStorageTarget(config)
   } catch (error) {
-    errors.push((error as Error).message)
+    errors.push(error instanceof StorageConfigError ? error : notConfigured((error as Error).message))
   }
 
-  if (!clean(config.accessKey)) errors.push(`缺少存储配置：${FIELD_LABELS.accessKey}`)
-  if (!clean(config.secretKey)) errors.push(`缺少存储配置：${FIELD_LABELS.secretKey}`)
+  if (!clean(config.accessKey)) errors.push(notConfigured(`缺少存储配置：${FIELD_LABELS.accessKey}`))
+  if (!clean(config.secretKey)) errors.push(notConfigured(`缺少存储配置：${FIELD_LABELS.secretKey}`))
 
   const needPublicBaseUrl = options.requirePublicBaseUrl ?? config.accessMode === 'public'
   if (needPublicBaseUrl && target && !target.publicBaseUrl) {
-    errors.push(`缺少存储配置：${FIELD_LABELS.publicBaseUrl}`)
+    errors.push(notConfigured(`缺少存储配置：${FIELD_LABELS.publicBaseUrl}`))
   }
 
   return errors
+}
+
+/** 兼容既有调用：只返回可读文案，错误码由 collectStorageConfigErrors 保留 */
+export function validateStorageConfig(config: StorageConfig, options: { requirePublicBaseUrl?: boolean } = {}): string[] {
+  return collectStorageConfigErrors(config, options).map((error) => error.message)
 }
 
 export function isPublicStorageMode(config: StorageConfig): boolean {
