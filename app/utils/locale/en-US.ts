@@ -3039,6 +3039,17 @@ export const admin = {
       deselectAll: 'Deselect All',
       deleteCache: 'Delete Cache',
       preloadSong: 'Preload this song',
+      preUploadSong: 'Pre-upload this song',
+      localUploadTip: (fileName: string) => `Local file: ${fileName}`,
+      localUploadInvalidType: (types: string) => `Unsupported audio format. Allowed: ${types}`,
+      localUploadInvalidSize: (sizeMb: number) => `File exceeds ${sizeMb} MB`,
+      localUploadEmpty: 'The file is empty',
+      localUploadDurationFailed: 'Unable to read the local file duration',
+      localUploadSuccess: (title: string, duration: string) =>
+        `Local file loaded: ${title} (${duration})`,
+      localUploadDurationSaveFailed: 'Failed to save the local file duration',
+      localUploadDurationNotSaved:
+        'No permission to save duration; the local file is used for this export only',
       durationMismatchTip: (actual: string, recorded: string) =>
         `Actual duration ${actual} differs from the saved ${recorded}. Please check.`,
       preloadDurationMismatchCount: (count: number) =>
@@ -6282,5 +6293,10 @@ export const serverErrors = {
   STORAGE_OPERATION_FAILED: 'Storage operation failed. Check the configuration and retry.',
     STORAGE_PLAYBACK_UNAVAILABLE: 'Storage playback URL is unavailable. Please retry later.',
     STORAGE_PLAYBACK_CHANGED: 'The song file changed. Please refresh the list.',
+    STORAGE_PROVIDER_MISSING: 'No storage provider selected',
+    STORAGE_ACCESS_MODE_INVALID: 'Invalid access mode, please select again',
+    STORAGE_BUCKET_INVALID: 'Invalid bucket name: 3–63 lowercase letters, digits, dots or hyphens, starting and ending with a letter or digit',
+    STORAGE_ENDPOINT_INVALID: 'Storage endpoint is not a valid http/https URL',
+    STORAGE_ENDPOINT_CREDENTIALS: 'Storage endpoint must not contain a username or password',
   SYSTEM_BOARD_FAILED: 'System board data is unavailable. Please retry later.'
 } as const

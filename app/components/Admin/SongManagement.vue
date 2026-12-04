@@ -717,6 +717,7 @@
       :show="showDownloadDialog"
       :songs="selectedSongsForDownload"
       @close="closeDownloadDialog"
+      @duration-updated="handleDownloadDurationUpdated"
     />
 
     <!-- 编辑/添加歌曲模态框 -->
@@ -2308,7 +2309,8 @@ const openDownloadDialog = () => {
         musicPlatform: song.musicPlatform || 'unknown',
         requester: song.requester || getLocaleMessage('unknown'),
         musicId: song.musicId,
-        playUrl: song.playUrl
+        playUrl: song.playUrl,
+        durationSeconds: song.durationSeconds
       }
     }
   })
@@ -2319,6 +2321,12 @@ const openDownloadDialog = () => {
 const closeDownloadDialog = () => {
   showDownloadDialog.value = false
   selectedSongsForDownload.value = []
+}
+
+// 下载对话框写入本地文件时长后同步列表
+const handleDownloadDurationUpdated = ({ songId, durationSeconds }) => {
+  const song = songs.value.find((s) => s.id === songId)
+  if (song) song.durationSeconds = durationSeconds
 }
 
 // 确认删除

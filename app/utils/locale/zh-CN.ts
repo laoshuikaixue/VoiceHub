@@ -2971,6 +2971,16 @@ export const admin = {
       deselectAll: '取消全选',
       deleteCache: '删除缓存',
       preloadSong: '预下载此歌曲',
+      preUploadSong: '预上传此歌曲',
+      localUploadTip: (fileName: string) => `本地上传文件: ${fileName}`,
+      localUploadInvalidType: (types: string) => `不支持的音频格式，仅支持 ${types}`,
+      localUploadInvalidSize: (sizeMb: number) => `文件大小超过 ${sizeMb} MB`,
+      localUploadEmpty: '文件内容为空',
+      localUploadDurationFailed: '无法读取本地文件时长',
+      localUploadSuccess: (title: string, duration: string) =>
+        `已载入本地文件: ${title} (${duration})`,
+      localUploadDurationSaveFailed: '本地文件时长写入失败',
+      localUploadDurationNotSaved: '无权限写入歌曲时长，本地文件仅用于本次导出',
       durationMismatchTip: (actual: string, recorded: string) =>
         `实测时长 ${actual}，系统记录 ${recorded}，请检查时长`,
       preloadDurationMismatchCount: (count: number) =>
@@ -6076,5 +6086,10 @@ export const serverErrors = {
   STORAGE_OPERATION_FAILED: '存储操作失败，请检查配置后重试',
     STORAGE_PLAYBACK_UNAVAILABLE: '存储播放地址不可用，请稍后重试',
     STORAGE_PLAYBACK_CHANGED: '歌曲文件已变更，请刷新列表',
+    STORAGE_PROVIDER_MISSING: '未选择存储厂商',
+    STORAGE_ACCESS_MODE_INVALID: '访问模式不合法，请重新选择',
+    STORAGE_BUCKET_INVALID: '存储桶名称不合法：需为 3–63 位小写字母、数字、点或短横线，且首尾为字母或数字',
+    STORAGE_ENDPOINT_INVALID: '存储端点地址不是合法的 http/https 地址',
+    STORAGE_ENDPOINT_CREDENTIALS: '存储端点地址不得包含用户名或密码',
   SYSTEM_BOARD_FAILED: '系统看板数据异常，请稍后重试'
 } as const

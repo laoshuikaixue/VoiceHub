@@ -11,6 +11,14 @@
           class="bg-bg-secondary border border-border-secondary rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]"
           @click.stop
         >
+          <input
+            ref="localFileInputRef"
+            type="file"
+            class="hidden"
+            :accept="localUploadAccept"
+            @change="handleLocalFileChange"
+          >
+
           <!-- 头部 -->
           <div class="flex items-center justify-between p-4 border-b border-border-secondary shrink-0">
             <h3 class="text-sm font-black text-text-primary uppercase tracking-widest">{{ locale.title }}</h3>
@@ -378,8 +386,19 @@
                           formatDuration(getPreloadedDuration(song.song.id))
                         }}</span>
                         <span class="text-[9px] font-mono text-text-tertiary"
-                          >≠ {{ formatDuration(song.song.durationSeconds) }}</span
+                          >≠ {{ formatDuration(getRecordedDuration(song.song)) }}</span
                         >
+                      </div>
+                      <!-- 本地上传标记 -->
+                      <div
+                        v-else-if="getLocalUpload(song.song.id)"
+                        class="flex items-center gap-1 px-1.5 py-0.5 rounded bg-primary-10 border border-primary-20"
+                        :title="getLocaleText('localUploadTip', '', getLocalUpload(song.song.id).fileName)"
+                      >
+                        <Upload class="w-2 h-2 text-primary" />
+                        <span class="text-[9px] font-mono text-primary">{{
+                          formatDuration(getLocalUpload(song.song.id).duration)
+                        }}</span>
                       </div>
                       <!-- 预下载标记（精确时长） -->
                       <div
@@ -393,11 +412,11 @@
                       </div>
                       <!-- 数据库时长标记 -->
                       <div
-                        v-else-if="song.song.durationSeconds > 0"
+                        v-else-if="getRecordedDuration(song.song) > 0"
                         class="flex items-center gap-1 px-1.5 py-0.5 rounded bg-bg-tertiary border border-border-secondary"
                       >
                         <span class="text-[9px] font-mono text-text-secondary">{{
-                          formatDuration(song.song.durationSeconds)
+                          formatDuration(getRecordedDuration(song.song))
                         }}</span>
                       </div>
                       <!-- API 预估标记 -->
@@ -419,23 +438,32 @@
                       {{ getPlatformShortName(getSongPlatform(song.song)) }}
                     </div>
 
-                    <!-- 单个预下载/删除按钮 -->
-                    <button
-                      v-if="getUsablePreload(song.song.id, selectedQuality)"
-                      class="flex items-center justify-center p-1.5 rounded-lg hover:bg-error-10 text-text-disabled hover:text-error transition-colors"
-                      :title="locale.deleteCache"
-                      @click.stop="removePreloaded(song.song.id)"
-                    >
-                      <Trash2 class="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      v-else
-                      class="flex items-center justify-center p-1.5 rounded-lg hover:bg-primary-10 text-text-disabled hover:text-primary transition-colors"
-                      :title="locale.preloadSong"
-                      @click.stop="preloadSong(song.song)"
-                    >
-                      <DownloadCloud class="w-3.5 h-3.5" />
-                    </button>
+                    <!-- 单个预下载/预上传/删除按钮 -->
+                    <div class="flex items-center gap-1">
+                      <button
+                        v-if="getUsablePreload(song.song.id, selectedQuality)"
+                        class="flex items-center justify-center p-1.5 rounded-lg hover:bg-error-10 text-text-disabled hover:text-error transition-colors"
+                        :title="locale.deleteCache"
+                        @click.stop="removePreloaded(song.song.id)"
+                      >
+                        <Trash2 class="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        v-else
+                        class="flex items-center justify-center p-1.5 rounded-lg hover:bg-primary-10 text-text-disabled hover:text-primary transition-colors"
+                        :title="locale.preloadSong"
+                        @click.stop="preloadSong(song.song)"
+                      >
+                        <DownloadCloud class="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        class="flex items-center justify-center p-1.5 rounded-lg hover:bg-primary-10 text-text-disabled hover:text-primary transition-colors"
+                        :title="locale.preUploadSong"
+                        @click.stop="openLocalUpload(song.song.id)"
+                      >
+                        <Upload class="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -562,8 +590,11 @@ import { useAudioQuality } from '~/composables/useAudioQuality'
 import { getMusicUrlResult } from '~/utils/musicUrl'
 import { isPreviewClipDuration, probeAudioDuration } from '~/utils/preview-duration'
 import { persistQqMusicCookie } from '~/utils/qqCookie'
+import { AUDIO_UPLOAD_DEFAULT_LIMITS, validateAudioFile } from '~/utils/audio-upload'
 import { useLocale } from '~/utils/locale'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
+import { usePermissions } from '~/composables/usePermissions'
+import { useServerErrors } from '~/composables/useLocaleText'
 import {
   X as CloseIcon,
   Check,
@@ -576,6 +607,7 @@ import {
   Music,
   DownloadCloud,
   Trash2,
+  Upload,
   Clock
 } from '@lucide/vue'
 
@@ -590,9 +622,11 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'duration-updated'])
 
 const { getQualityOptions, getQuality } = useAudioQuality()
+const { can } = usePermissions()
+const { localize: localizeServerError } = useServerErrors()
 const { admin } = useLocale()
 const locale = computed(() => {
   const base = admin.value?.songManagement?.songDownloadDialog || {}
@@ -660,6 +694,14 @@ const currentDownloadSong = ref('')
 const downloadErrors = ref([])
 // 预下载缓存映射
 const preloadedSongs = reactive(new Map())
+// 本地上传：文件选择框与待上传的歌曲
+const localFileInputRef = ref(null)
+const pendingUploadSongId = ref(null)
+const localUploadAccept = AUDIO_UPLOAD_DEFAULT_LIMITS.allowedExtensions
+  .map((item) => `.${item}`)
+  .join(',')
+// 本地文件实测时长（songId -> 秒），写入成功后用于展示
+const uploadedDurations = reactive(new Map())
 // 当前活动下载进度映射 (songId -> progress)
 const activeDownloads = reactive(new Map())
 const activeEncoderWorker = ref(null)
@@ -911,9 +953,22 @@ const getUsablePreload = (songId, quality) => {
 const getPreloadedDuration = (songId) =>
   getUsablePreload(songId, selectedQuality.value)?.duration || 0
 
+// 本地上传的缓存条目
+const getLocalUpload = (songId) => {
+  const cached = preloadedSongs.get(songId)
+  return cached?.local ? cached : null
+}
+
+// 系统记录时长：本地文件写入成功后以实测值为准
+const getRecordedDuration = (song) => {
+  const uploaded = uploadedDurations.get(song?.id)
+  if (typeof uploaded === 'number' && uploaded > 0) return uploaded
+  return Number(song?.durationSeconds) || 0
+}
+
 // 预下载实测时长与系统记录时长偏差超出容差时标记为不一致
 const isPreloadDurationMismatch = (song) => {
-  const recorded = Math.floor(Number(song?.durationSeconds) || 0)
+  const recorded = Math.floor(getRecordedDuration(song))
   const measured = Math.floor(Number(getPreloadedDuration(song?.id)) || 0)
   if (recorded <= 0 || measured <= 0) return false
   return Math.abs(measured - recorded) > PRELOAD_DURATION_TOLERANCE_SECONDS
@@ -924,14 +979,17 @@ const getDurationMismatchTip = (song) =>
     'durationMismatchTip',
     '',
     formatDuration(getPreloadedDuration(song?.id)),
-    formatDuration(song?.durationSeconds)
+    formatDuration(getRecordedDuration(song))
   )
 
 // 预下载单首歌曲
 const preloadSong = async (song) => {
   if (getUsablePreload(song.id, selectedQuality.value)) return
 
-  preloadedSongs.set(song.id, { loading: true, progress: 0 })
+  const entry = { loading: true, progress: 0 }
+  preloadedSongs.set(song.id, entry)
+  // 本地上传可能中途接管同一首歌，迟到的预下载结果直接丢弃
+  const isCurrentEntry = () => preloadedSongs.get(song.id) === entry
 
   try {
     const result = await withDownloadSourceFallback(song, selectedQuality.value, async (candidate) => {
@@ -954,9 +1012,8 @@ const preloadSong = async (song) => {
 
         if (total) {
           const progress = (loaded / total) * 100
-          const current = preloadedSongs.get(song.id)
-          if (current) {
-            current.progress = progress
+          if (isCurrentEntry()) {
+            entry.progress = progress
           }
         }
       }
@@ -980,6 +1037,8 @@ const preloadSong = async (song) => {
       }
     })
 
+    if (!isCurrentEntry()) return
+
     preloadedSongs.set(song.id, {
       blob: result.blob,
       duration: result.duration,
@@ -991,6 +1050,7 @@ const preloadSong = async (song) => {
     })
   } catch (error) {
     console.error('预下载失败:', error)
+    if (!isCurrentEntry()) return
     preloadedSongs.delete(song.id)
     if (window.$showNotification) {
       window.$showNotification(getLocaleText('preloadFailed', '', song.title), 'error')
@@ -1041,6 +1101,126 @@ const preloadSelectedSongs = async () => {
 
 const removePreloaded = (songId) => {
   preloadedSongs.delete(songId)
+}
+
+// 预上传本地文件：音源不可用时改用本地音频参与导出与合并
+const openLocalUpload = (songId) => {
+  const input = localFileInputRef.value
+  if (!input) return
+  pendingUploadSongId.value = songId
+  input.value = ''
+  input.click()
+}
+
+const handleLocalFileChange = async (event) => {
+  const file = event?.target?.files?.[0] || null
+  const songId = pendingUploadSongId.value
+  pendingUploadSongId.value = null
+  if (!file || songId == null) return
+  await applyLocalFile(songId, file)
+}
+
+const applyLocalFile = async (songId, file) => {
+  const validation = validateAudioFile(file)
+  if (!validation.ok) {
+    const message =
+      validation.code === 'size'
+        ? getLocaleText('localUploadInvalidSize', '', AUDIO_UPLOAD_DEFAULT_LIMITS.maxFileSizeMb)
+        : validation.code === 'empty'
+          ? locale.value.localUploadEmpty
+          : getLocaleText(
+              'localUploadInvalidType',
+              '',
+              AUDIO_UPLOAD_DEFAULT_LIMITS.allowedExtensions.join('/')
+            )
+    if (window.$showNotification) {
+      window.$showNotification(message, 'error')
+    }
+    return
+  }
+
+  const songItem = props.songs.find((item) => item.song?.id === songId)
+  if (!songItem) return
+
+  preloadedSongs.set(songId, { loading: true, progress: 0 })
+
+  const objectUrl = URL.createObjectURL(file)
+  let duration = 0
+  try {
+    duration = await probeAudioDuration(objectUrl, AUDIO_METADATA_TIMEOUT_MS)
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+
+  if (!(duration > 0)) {
+    preloadedSongs.delete(songId)
+    if (window.$showNotification) {
+      window.$showNotification(locale.value.localUploadDurationFailed, 'error')
+    }
+    return
+  }
+
+  preloadedSongs.set(songId, {
+    blob: file,
+    duration,
+    loading: false,
+    progress: 100,
+    local: true,
+    fileName: file.name,
+    extension: validation.extension,
+    contentType: file.type || validation.contentType
+  })
+
+  const durationSeconds = Math.round(duration)
+  // 时长未变化时无需重复写入
+  const saved =
+    getRecordedDuration(songItem.song) === durationSeconds ||
+    (await saveUploadedDuration(songId, durationSeconds))
+  if (saved) {
+    uploadedDurations.set(songId, durationSeconds)
+  }
+
+  if (window.$showNotification) {
+    window.$showNotification(
+      getLocaleText('localUploadSuccess', '', songItem.song.title, formatDuration(duration)),
+      'success'
+    )
+  }
+}
+
+// 本地文件时长写入歌曲记录；无权限或失败时仅本次导出使用本地文件
+const saveUploadedDuration = async (songId, durationSeconds) => {
+  if (!Number.isInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 7200) {
+    if (window.$showNotification) {
+      window.$showNotification(locale.value.localUploadDurationSaveFailed, 'warning')
+    }
+    return false
+  }
+
+  if (!can('songs:write')) {
+    if (window.$showNotification) {
+      window.$showNotification(locale.value.localUploadDurationNotSaved, 'warning')
+    }
+    return false
+  }
+
+  try {
+    await $fetch('/api/admin/songs/duration', {
+      method: 'POST',
+      body: { songId, durationSeconds }
+    })
+    emit('duration-updated', { songId, durationSeconds })
+    return true
+  } catch (error) {
+    console.error('写入本地文件时长失败:', error)
+    if (window.$showNotification) {
+      window.$showNotification(
+        localizeServerError(error, locale.value.localUploadDurationSaveFailed),
+        'error'
+      )
+    }
+    return false
+  }
 }
 
 // 预估选中歌曲的时长
@@ -1221,8 +1401,9 @@ const estimatedTotalDuration = computed(() => {
 const getKnownSongDuration = (songItem) => {
   const song = songItem.song
   // 优先使用数据库记录的时长
-  if (typeof song.durationSeconds === 'number' && song.durationSeconds > 0) {
-    return song.durationSeconds
+  const recorded = getRecordedDuration(song)
+  if (recorded > 0) {
+    return recorded
   }
 
   // 其次使用预下载的精确时长
@@ -1356,6 +1537,7 @@ const getAudioBlobForSong = async (song, quality) => {
     return {
       blob: cached.blob,
       sourceUrl: cached.url || '',
+      extension: cached.extension,
       fromCache: true
     }
   }
@@ -1927,7 +2109,7 @@ const startDownload = async () => {
         } else {
           const result = await getAudioBlobForSong(song, taskConfig.quality)
           blob = result.blob
-          extension = inferAudioExtension(blob, result.sourceUrl)
+          extension = result.extension || inferAudioExtension(blob, result.sourceUrl)
         }
 
         const filename = buildSingleFilename(song, extension)
