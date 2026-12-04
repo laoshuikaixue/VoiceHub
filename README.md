@@ -2047,6 +2047,7 @@ psql -h localhost -U username -d database_name < backup.sql
 - 清理任务持久化在数据库：常驻实例定时执行，Serverless 通过「存储配置 → 文件维护」或 `/api/admin/storage/cleanup/drain` 小批量触发；未完成上传与未绑定文件 24 小时后进入清理。
 - 备份恢复保留文件元信息与引用；恢复或清空数据库不会删除云端对象，历史 `storageKey` 用「登记历史文件」按批回填。
 - 仍存在文件、未完成上传或清理任务时禁止更改端点、桶与路径前缀，可同目标轮换密钥。
+
 ## 开发指南
 
 ### 组合式API
