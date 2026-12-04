@@ -142,7 +142,7 @@
             <!-- 时间和音质显示 -->
             <div class="time-details-and-audio-q">
               <span class="current-time">{{ formatTime(control.currentTime.value) }}</span>
-              <div class="audio-quality" title="音质设置" @click="toggleQualitySettings">
+              <div v-if="showQualityControl" class="audio-quality" title="音质设置" @click="toggleQualitySettings">
                 <span>{{ currentQualityText }}</span>
               </div>
               <span
@@ -214,7 +214,7 @@
 
         <!-- 音质选择下拉菜单 -->
         <Transition name="quality-dropdown">
-          <div v-if="showQualitySettings" class="quality-dropdown" data-player-no-drag>
+          <div v-if="showQualitySettings && showQualityControl" class="quality-dropdown" data-player-no-drag>
             <div
               v-for="option in currentPlatformOptions"
               :key="option.value"
@@ -1513,6 +1513,9 @@ const reportedQuality = computed(() => control.isLoadingTrack.value ? undefined
 const actualQualityLabel = computed(() =>
   ['netease', 'netease-podcast'].includes(props.song?.musicPlatform)
     ? getNeteaseQualityLabel(reportedQuality.value) : null)
+// 音质是平台概念：存储来源或没有平台的歌曲不提供音质入口
+const showQualityControl = computed(() => Boolean(props.song?.musicPlatform) && props.song?.audioSource !== 'storage')
+
 const currentQualityText = computed(() => {
   if (!props.song || !props.song.musicPlatform) return '音质'
 
@@ -1556,8 +1559,14 @@ const rightTimeText = computed(() => {
 
 // 切换音质设置显示
 const toggleQualitySettings = () => {
+  if (!showQualityControl.value) return
   showQualitySettings.value = !showQualitySettings.value
 }
+
+// 歌曲切到无音质可选项时收起已展开的菜单
+watch(showQualityControl, (available) => {
+  if (!available) showQualitySettings.value = false
+})
 
 // 播放模式计算属性
 const playModeIcon = computed(() => {
