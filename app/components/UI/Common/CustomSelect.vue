@@ -9,7 +9,15 @@
         ? 'border-primary-50 bg-primary-hover-5 shadow-lg'
         : 'border-border-secondary hover:border-border-tertiary'
     ]"
+    role="combobox"
+    :tabindex="disabled ? -1 : 0"
+    :aria-expanded="isOpen"
+    aria-haspopup="listbox"
+    :aria-controls="listboxId"
+    :aria-activedescendant="activeDescendant"
+    :aria-disabled="disabled ? 'true' : undefined"
     @click="toggleDropdown"
+    @keydown="handleKeydown"
   >
     <div class="flex flex-col flex-1 min-w-0">
       <span
@@ -37,22 +45,30 @@
       >
         <div
           v-if="isOpen"
+          :id="listboxId"
           ref="dropdownRef"
           :style="[dropdownStyle, { zIndex }]"
           class="fixed p-1 bg-bg-primary border border-border-secondary rounded-lg shadow-2xl backdrop-blur-xl"
+          role="listbox"
         >
           <div class="max-h-[200px] overflow-y-auto custom-scrollbar">
             <button
-              v-for="option in normalizedOptions"
+              v-for="(option, index) in normalizedOptions"
+              :id="optionId(index)"
               :key="option.value"
               type="button"
+              role="option"
+              :aria-selected="isSelected(option) ? 'true' : 'false'"
+              :data-index="index"
               class="w-full flex items-center justify-between px-3 py-2 rounded-md text-[11px] font-bold transition-all"
               :class="[
                 isSelected(option)
                   ? 'bg-primary-hover-10 text-primary'
-                  : 'text-text-tertiary hover:text-text-primary hover:bg-bg-tertiary-40'
+                  : 'text-text-tertiary hover:text-text-primary hover:bg-bg-tertiary-40',
+                highlightedIndex === index ? 'bg-bg-tertiary-40 text-text-primary' : ''
               ]"
               @click="selectOption(option)"
+              @mouseenter="highlightedIndex = index"
             >
               <span class="truncate">{{ option.label }}</span>
               <Icon v-if="isSelected(option)" name="check" :size="12" class="shrink-0" />
@@ -65,7 +81,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, nextTick, useId, watch } from 'vue'
 import Icon from '~/components/UI/Icon.vue'
 import { useLocale } from '~/utils/locale'
 import { usePopupZIndex } from '~/composables/useZIndex'
@@ -109,6 +125,8 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'update:value', 'change'])
 
 const isOpen = ref(false)
+const highlightedIndex = ref(-1)
+const listboxId = `custom-select-list-${useId()}`
 const containerRef = ref(null)
 const dropdownRef = ref(null)
 const dropdownStyle = ref({})
@@ -219,18 +237,96 @@ const updatePosition = () => {
   }
 }
 
+const optionId = (index) => `${listboxId}-option-${index}`
+
+const activeDescendant = computed(() =>
+  isOpen.value && highlightedIndex.value >= 0 ? optionId(highlightedIndex.value) : undefined
+)
+
+const scrollHighlightedIntoView = async () => {
+  await nextTick()
+  const target = dropdownRef.value?.querySelector(
+    `[data-index="${highlightedIndex.value}"]`
+  )
+  target?.scrollIntoView({ block: 'nearest' })
+}
+
+const openDropdown = async () => {
+  if (props.disabled || isOpen.value) return
+  isOpen.value = true
+  const selectedIndex = normalizedOptions.value.findIndex((option) => isSelected(option))
+  highlightedIndex.value = selectedIndex >= 0 ? selectedIndex : 0
+  await nextTick()
+  updatePosition()
+  requestAnimationFrame(updatePosition)
+  scrollHighlightedIntoView()
+}
+
+const closeDropdown = (restoreFocus = false) => {
+  if (!isOpen.value) return
+  isOpen.value = false
+  highlightedIndex.value = -1
+  if (restoreFocus) containerRef.value?.querySelector('[role="combobox"]')?.focus()
+}
+
+const moveHighlight = (delta) => {
+  const total = normalizedOptions.value.length
+  if (total === 0) return
+  highlightedIndex.value = (highlightedIndex.value + delta + total) % total
+  scrollHighlightedIntoView()
+}
+
+const handleKeydown = (event) => {
+  if (props.disabled) return
+  switch (event.key) {
+    case 'ArrowDown':
+      event.preventDefault()
+      if (!isOpen.value) openDropdown()
+      else moveHighlight(1)
+      break
+    case 'ArrowUp':
+      event.preventDefault()
+      if (!isOpen.value) openDropdown()
+      else moveHighlight(-1)
+      break
+    case 'Home':
+      if (!isOpen.value) return
+      event.preventDefault()
+      highlightedIndex.value = 0
+      scrollHighlightedIntoView()
+      break
+    case 'End':
+      if (!isOpen.value) return
+      event.preventDefault()
+      highlightedIndex.value = normalizedOptions.value.length - 1
+      scrollHighlightedIntoView()
+      break
+    case 'Enter':
+    case ' ':
+      event.preventDefault()
+      if (!isOpen.value) openDropdown()
+      else {
+        const option = normalizedOptions.value[highlightedIndex.value]
+        if (option) selectOption(option)
+      }
+      break
+    case 'Escape':
+      if (!isOpen.value) return
+      event.preventDefault()
+      closeDropdown(true)
+      break
+    case 'Tab':
+      closeDropdown()
+      break
+  }
+}
+
 const toggleDropdown = async () => {
   if (props.disabled) return
   if (isOpen.value) {
-    isOpen.value = false
+    closeDropdown()
   } else {
-    isOpen.value = true
-    // 等待下拉框渲染以便获取其实际高度
-    await nextTick()
-    // 此时元素已存在于 DOM 中，但可能尚未完全重绘，因此先触发一次计算
-    // 并通过 requestAnimationFrame 再次触发，确保计算出正确的高度
-    updatePosition()
-    requestAnimationFrame(updatePosition)
+    await openDropdown()
   }
 }
 
@@ -253,7 +349,7 @@ const selectOption = (option) => {
   emit('update:modelValue', option.value)
   emit('update:value', option.value)
   emit('change', option.value)
-  isOpen.value = false
+  closeDropdown(true)
 }
 
 const handleClickOutside = (event) => {
@@ -262,7 +358,7 @@ const handleClickOutside = (event) => {
   const isClickInDropdown = dropdownRef.value && dropdownRef.value.contains(event.target)
 
   if (!isClickInContainer && !isClickInDropdown) {
-    isOpen.value = false
+    closeDropdown()
   }
 }
 

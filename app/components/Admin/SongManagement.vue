@@ -1390,7 +1390,7 @@ import { useSongPlayer } from '~/composables/useSongPlayer'
 import { useLocale } from '~/utils/locale'
 import { formatLocaleValue, useServerErrors } from '~/composables/useLocaleText'
 import { usePlatformConfig } from '~/composables/usePlatformConfig'
-import { BUILTIN_PLATFORMS, getPlatformDisplayName } from '~/utils/platforms'
+import { getPlatformLabel, getPlatformTagClass } from '~/utils/platforms'
 import { isBilibiliSong } from '~/utils/bilibiliSource'
 import { normalizeForMatch } from '~/utils/song-name-normalize'
 import { isStorageCoverUrl } from '~/utils/storage-cover'
@@ -1648,13 +1648,14 @@ const setActiveAudioDuration = (value) => {
 
 // 平台选项：内置平台按后台排序，插件音源使用插件显示名
 const { getAvailablePlatforms, loadPlatformConfig, pluginPlatforms } = usePlatformConfig()
-const platformLabel = (platform) => {
-  if (!platform) return ''
-  const plugin = pluginPlatforms.value.find((item) => item.platform === platform)
-  return plugin?.displayName || getPlatformDisplayName(platform, siteConfig.value, currentLocale.value)
-}
+const platformLabel = (platform) =>
+  getPlatformLabel(platform, {
+    siteConfig: siteConfig.value,
+    currentLocale: currentLocale.value,
+    pluginPlatforms: pluginPlatforms.value
+  })
 // 平台标签配色类名，插件音源统一走 plugin
-const platformTagClass = (platform) => (BUILTIN_PLATFORMS.includes(platform) ? platform : 'plugin')
+const platformTagClass = (platform) => getPlatformTagClass(platform)
 const musicPlatformOptions = computed(() => {
   const list = [...getAvailablePlatforms()]
   for (const value of [editForm.value.musicPlatform, addForm.value.musicPlatform]) {

@@ -1494,7 +1494,7 @@
               class="flex items-center gap-1.5 text-[10px] font-black text-text-disabled uppercase tracking-widest"
             >
               <Clock class="w-2.5 h-2.5" />
-              {{ formatDate(req.createdAt) }}
+              {{ formatDate(req.requestedAt) }}
             </div>
           </div>
           <div v-if="replayModalRequests.length === 0" class="py-10 text-center text-text-secondary">
@@ -2084,8 +2084,8 @@ import { isBilibiliSong } from '~/utils/bilibiliSource'
 import { convertToHttps, getCoverThumbUrl, getNeteaseCookie } from '~/utils/url'
 import { useLocale } from '~/utils/locale'
 import { useServerErrors } from '~/composables/useLocaleText'
-import { formatDuration, addDaysToString, getDaysBetween } from '~/utils/timeUtils'
-import { BUILTIN_PLATFORMS, getPlatformDisplayName } from '~/utils/platforms'
+import { formatDuration, addDaysToString, getDaysBetween, getRelativeTimeParts } from '~/utils/timeUtils'
+import { getPlatformLabel, getPlatformTagClass } from '~/utils/platforms'
 import {
   autoSchedule,
   autoScheduleExhaustive,
@@ -3108,8 +3108,8 @@ const pageSize = ref(10)
 
 // 管理员扩展信息：仅管理员在待排歌曲列表显示投稿平台与投稿统计
 const { currentLocale } = useLocale()
-const platformTagClass = (platform) => BUILTIN_PLATFORMS.includes(platform) ? platform : 'plugin'
-const platformLabel = (platform) => getPlatformDisplayName(platform, null, currentLocale.value)
+const platformTagClass = (platform) => getPlatformTagClass(platform)
+const platformLabel = (platform) => getPlatformLabel(platform, { currentLocale: currentLocale.value })
 
 // 卡片已在姓名后单独展示年级/班级，去掉重名消歧的括号后缀避免重复
 const stripDisambiguationSuffix = (name) => (name || '').replace(/（[^（）]*）$/, '')
@@ -3319,16 +3319,13 @@ const isDesktop = ref(true)
 
 // 方法
 const formatDate = (dateString) => {
-  if (!dateString) return locale.value?.timeAgo?.never || '从未'
-  const date = new Date(dateString)
-  if (Number.isNaN(date.getTime())) return locale.value?.timeAgo?.never || '从未'
-  const now = getSyncedDate()
-  const diff = now - date
-
-  if (diff < 60000) return locale.value.timeAgo.justNow
-  if (diff < 3600000) return locale.value.timeAgo.minutes(Math.floor(diff / 60000))
-  if (diff < 86400000) return locale.value.timeAgo.hours(Math.floor(diff / 3600000))
-  return locale.value.timeAgo.days(Math.floor(diff / 86400000))
+  const parts = getRelativeTimeParts(dateString, { beijingWallClock: true })
+  const timeAgo = locale.value?.timeAgo
+  if (!parts) return timeAgo?.never || '从未'
+  if (parts.unit === 'justNow') return timeAgo.justNow
+  if (parts.unit === 'minutes') return timeAgo.minutes(parts.value)
+  if (parts.unit === 'hours') return timeAgo.hours(parts.value)
+  return timeAgo.days(parts.value)
 }
 
 // 检查窗口大小
