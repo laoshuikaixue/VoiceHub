@@ -18,25 +18,26 @@ const READ_ENDPOINTS = [
   '../../server/api/admin/schedule/full.get.ts'
 ]
 
-test('存储端点只对对应业务权限开放，presign 用 songs:write、自检用 storage:write', () => {
-  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/presign', 'POST'), {
-    all: ['priv:admin-console'],
-    any: ['songs:write'],
-    deny: false,
-    fallback: false
+test('存储端点按实际方法与业务权限开放，签发用 songs:write、维护用 storage:*', () => {
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/song-audio/uploads', 'POST'), {
+    all: ['priv:admin-console'], any: ['songs:write'], deny: false, fallback: false
   })
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/song-audio/uploads/42', 'GET'), {
+    all: ['priv:admin-console'], any: ['songs:write'], deny: false, fallback: false
+  })
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/song-audio/uploads/42/complete', 'POST'), {
+    all: ['priv:admin-console'], any: ['songs:write'], deny: false, fallback: false
+  })
+  assert.equal(resolveAdminRouteGuard('/api/admin/storage/song-audio/uploads', 'PUT')?.fallback, true)
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/cleanup', 'GET'), {
+    all: ['priv:admin-console'], any: ['storage:read'], deny: false, fallback: false
+  })
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/cleanup/drain', 'POST'), {
+    all: ['priv:admin-console'], any: ['storage:write'], deny: false, fallback: false
+  })
+  assert.equal(resolveAdminRouteGuard('/api/admin/storage/presign', 'DELETE')?.fallback, true)
   assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/test', 'POST'), {
-    all: ['priv:admin-console'],
-    any: ['storage:write'],
-    deny: false,
-    fallback: false
-  })
-  assert.equal(resolveAdminRouteGuard('/api/admin/storage/presign', 'GET')?.fallback, true)
-  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/config', 'GET'), {
-    all: ['priv:admin-console'],
-    any: ['songs:write'],
-    deny: false,
-    fallback: false
+    all: ['priv:admin-console'], any: ['storage:write'], deny: false, fallback: false
   })
 })
 
@@ -48,29 +49,32 @@ test('权限码、读取依赖与后台页面登记完整', () => {
   assert.ok(ADMIN_PAGE_CAPABILITIES.storage.includes('storage:read'))
 })
 
-test('五个读接口都按存储配置动态生成播放地址', () => {
+test('五个读接口都按存储配置生成播放地址与续签信息', () => {
   for (const path of READ_ENDPOINTS) {
     const source = read(path)
-    assert.match(source, /resolveSongPlayUrl\(/, path)
+    assert.match(source, /songStoragePlayback\(/, path)
     assert.match(source, /storageKey/, path)
   }
 })
 
-test('写接口保存 storageKey，删除歌曲时清理存储对象', () => {
+test('写接口只接受完成校验的文件 ID，删除链路改为登记持久化清理', () => {
   const add = read('../../server/api/songs/add.post.ts')
   const update = read('../../server/api/songs/[id]/update.put.ts')
   const importSource = read('../../server/api/songs/import.post.ts')
   const remove = read('../../server/api/admin/songs/delete.post.ts')
-  assert.match(add, /isValidStorageKey/)
-  assert.match(add, /storageKey: nextStorageKey \|\| null/)
-  assert.match(update, /isValidStorageKey/)
-  assert.match(update, /updateData\.storageKey = nextStorageKey \|\| null/)
-  // 外部导入不信任 storageKey（对象不受本部署控制），统一置空
+  assert.match(add, /storageFileId/)
+  assert.doesNotMatch(add, /assertStorageKeyInPrefix/)
+  assert.match(update, /bindSongStorageFile/)
+  assert.doesNotMatch(update, /assertStorageKeyInPrefix/)
   assert.match(importSource, /storageKey: null/)
-  assert.match(remove, /deleteSongStorageObjectIfUnreferenced/)
+  assert.match(remove, /releaseSongStorageFile/)
+  assert.doesNotMatch(remove, /deleteSongStorageObjectIfUnreferenced/)
   // 管理端重播申请响应不得回传存储对象 key
   const replay = read('../../server/api/admin/replay-requests/index.get.ts')
   assert.match(replay, /storageKey: undefined/)
+  const presign = read('../../server/api/admin/storage/presign.post.ts')
+  assert.match(presign, /createStorageUpload/)
+  assert.doesNotMatch(presign, /buildPresignUploadPayload/)
 })
 
 test('系统设置保存时校验存储配置，密钥只返回掩码', () => {
@@ -96,14 +100,20 @@ test('备份恢复白名单包含存储配置与歌曲 storageKey', () => {
 test('迁移文件与存储端点接线存在', () => {
   // 迁移由 drizzle-kit 自动生成，时间戳随生成时刻变化，按文件名后缀查找
   const migrationDir = new URL('../../app/drizzle/migrations/', import.meta.url)
-  const migrationName = readdirSync(migrationDir).find((name) => name.includes('song_storage') && name.endsWith('.sql'))
-  assert.ok(migrationName, '缺少 song_storage 迁移文件')
+  const migrations = readdirSync(migrationDir).filter((name) => name.endsWith('.sql'))
+  const migrationName = migrations.find((name) => name.includes('generic_file_storage'))
+  assert.ok(migrationName, '缺少 generic_file_storage 迁移文件')
+  assert.equal(migrations.filter((name) => !/^\d{14}_/.test(name)).length, 0, '存在非自动生成命名的迁移')
   const migration = readFileSync(new URL(migrationName as string, migrationDir), 'utf8')
   assert.match(migration, /storageKey/)
   assert.match(migration, /songStoragePresignPutExpiresSeconds/)
-  const presign = read('../../server/api/admin/storage/presign.post.ts')
-  assert.match(presign, /buildPresignUploadPayload/)
-  assert.match(presign, /StorageConfigError/)
+  assert.match(migration, /CREATE TABLE "StorageFile"/)
+  assert.match(migration, /CREATE TABLE "StorageFileReference"/)
+  assert.match(migration, /CREATE TABLE "StorageCleanupJob"/)
+  const upload = read('../../server/api/admin/storage/song-audio/uploads/index.post.ts')
+  assert.match(upload, /createStorageUpload/)
+  const complete = read('../../server/api/admin/storage/song-audio/uploads/[fileId]/complete.post.ts')
+  assert.match(complete, /completeStorageUpload/)
   const testEndpoint = read('../../server/api/admin/storage/test.post.ts')
   assert.match(testEndpoint, /runStorageSelfCheck/)
   assert.match(testEndpoint, /assertSafeOutboundUrl/)

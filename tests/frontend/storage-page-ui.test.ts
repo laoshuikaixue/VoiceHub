@@ -47,7 +47,7 @@ const REQUIRED_LOCALE_KEYS = [
   'publicBaseUrl', 'publicBaseUrlPlaceholder', 'publicBaseUrlHint', 'advanced', 'pathPrefix', 'pathPrefixHint',
   'maxFileSizeMb', 'allowedExtensions', 'allowedExtensionsHint', 'presignPutExpires', 'signedUrlTtl',
   'signedContentType', 'signedContentTypeHint', 'test', 'testHint', 'testPassed', 'testFailed', 'docs',
-  'save', 'saving'
+  'save', 'saving', 'maintenance', 'maintenanceHint', 'cleanupRefresh', 'cleanupRun', 'backfill', 'maintenanceDone', 'cleanupStates'
 ]
 
 test('存储配置页显式导入并渲染通用组件与图标', () => {
@@ -151,7 +151,7 @@ test('存储配置文案键在 zh-CN 与 en-US 词典中一致存在', () => {
     assert.ok(Object.hasOwn(zhAdmin.storageManager, key), `zh-CN 缺少 ${key}`)
     assert.ok(Object.hasOwn(enAdmin.storageManager, key), `en-US 缺少 ${key}`)
   }
-  for (const step of ['config', 'upload', 'read', 'delete', 'public', 'cors']) {
+  for (const step of ['config', 'upload', 'read', 'copy', 'delete', 'public', 'cors', 'corsRead']) {
     assert.ok(Object.hasOwn(zhAdmin.storageManager.testSteps, step), `zh-CN 缺少 testSteps.${step}`)
     assert.ok(Object.hasOwn(enAdmin.storageManager.testSteps, step), `en-US 缺少 testSteps.${step}`)
   }

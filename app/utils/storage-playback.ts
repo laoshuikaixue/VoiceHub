@@ -1,4 +1,4 @@
-import { getSyncedTimestamp } from '../composables/useSyncedTime'
+import { getSyncedTimestamp } from '../composables/useSyncedTime.ts'
 
 export interface StoredPlayback {
   id?: number | string

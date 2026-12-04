@@ -349,6 +349,20 @@
             </li>
           </ul>
         </div>
+        <div class="space-y-3 border-t border-border-secondary pt-4">
+          <h3 class="text-sm font-bold text-text-primary">{{ locale.maintenance }}</h3>
+          <p class="text-xs text-text-tertiary">{{ locale.maintenanceHint }}</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="px-3 py-2 rounded-lg bg-bg-tertiary hover:bg-bg-quaternary text-xs" :disabled="maintenanceBusy" @click="runMaintenance('status')">{{ locale.cleanupRefresh }}</button>
+            <button v-if="canWrite" type="button" class="px-3 py-2 rounded-lg bg-bg-tertiary hover:bg-bg-quaternary text-xs" :disabled="maintenanceBusy" @click="runMaintenance('cleanup')">{{ locale.cleanupRun }}</button>
+            <button v-if="canWrite" type="button" class="px-3 py-2 rounded-lg bg-bg-tertiary hover:bg-bg-quaternary text-xs" :disabled="maintenanceBusy" @click="runMaintenance('backfill')">{{ locale.backfill }}</button>
+          </div>
+          <AppSpinner v-if="maintenanceBusy" :size="16" />
+          <p v-if="maintenanceError" class="text-xs text-error">{{ maintenanceError }}</p>
+          <ul v-if="cleanupStatus" class="text-xs text-text-secondary space-y-1">
+            <li v-for="item in cleanupStatus.counts" :key="item.status">{{ locale.cleanupStates?.[item.status] }}: {{ item.count }}</li>
+          </ul>
+        </div>
       </section>
     </div>
   </div>
@@ -388,6 +402,22 @@ const testing = ref(false)
 const secretConfigured = ref(false)
 const secretKeyInput = ref('')
 const testResult = ref(null)
+const maintenanceBusy = ref(false)
+const maintenanceError = ref('')
+const cleanupStatus = ref(null)
+const runMaintenance = async operation => {
+  if (!can('storage:read') || maintenanceBusy.value || (operation !== 'status' && !canWrite.value)) return
+  maintenanceBusy.value = true
+  maintenanceError.value = ''
+  try {
+    if (operation === 'cleanup') await $fetch('/api/admin/storage/cleanup/drain', { method: 'POST' })
+    if (operation === 'backfill') await $fetch('/api/admin/storage/backfill', { method: 'POST' })
+    cleanupStatus.value = await $fetch('/api/admin/storage/cleanup')
+    if (operation !== 'status') showToast(locale.value.maintenanceDone, 'success')
+  } catch (error) {
+    maintenanceError.value = localizeServerError(error, locale.value.loadFailed)
+  } finally { maintenanceBusy.value = false }
+}
 
 // 自检步骤正文按失败原因码本地化；成功步骤只显示「通过」，避免英文界面出现中文
 const testStepDetail = (step) => {

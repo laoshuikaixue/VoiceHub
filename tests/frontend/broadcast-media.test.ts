@@ -40,9 +40,9 @@ function mediaFixture(options: { failFetch?: boolean; onResolve?: (...args: Reso
   }
   const quality = { getQuality: () => 1, saveQuality() {}, getNeteaseQualityLabel: () => '标准' }
   const create = new Function('ref', 'getMusicUrlResult', 'isPreviewClipDuration', 'probeAudioDuration',
-    'PLATFORM_AUTHORIZED_PLATFORMS', 'useAudioQuality', 'fetch', 'console', `${code}; return useBroadcastMedia()`)
+    'PLATFORM_AUTHORIZED_PLATFORMS', 'useAudioQuality', 'fetch', 'console', 'isStoragePlayback', 'resolveStoragePlayback', `${code}; return useBroadcastMedia()`)
   const media = create(ref, getMusicUrlResult, () => false, async () => 180, [], () => quality, fetch,
-    { warn: (...args: unknown[]) => warnings.push(args) })
+    { warn: (...args: unknown[]) => warnings.push(args) }, (song: any) => song.audioSource === 'storage', async (song: any) => song.playUrl)
   const audio = new AudioFixture()
   media.element.value = audio
   return { media, audio, resolved, downloads, warnings }

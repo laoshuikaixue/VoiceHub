@@ -40,15 +40,20 @@ function createFetcher(handler: (call: Call) => Response | Promise<Response>) {
 }
 
 const okHandler = (call: Call): Response => {
+  const cors = { 'access-control-allow-origin': ORIGIN }
+  if (call.method === 'PUT' && call.headers?.['x-amz-copy-source']) {
+    return new Response('<CopyObjectResult><ETag>"copy"</ETag></CopyObjectResult>', { status: 200 })
+  }
   if (call.method === 'PUT') return new Response('', { status: 200 })
-  if (call.method === 'GET') return new Response(SELF_CHECK_CONTENT, { status: 200 })
+  if (call.method === 'GET') return new Response(SELF_CHECK_CONTENT, { status: 200, headers: { ...cors, etag: '"source"' } })
   if (call.method === 'DELETE') return new Response(null, { status: 204 })
   if (call.method === 'OPTIONS') {
     return new Response(null, {
       status: 204,
       headers: {
-        'access-control-allow-origin': ORIGIN,
-        'access-control-allow-methods': 'PUT,GET,HEAD'
+        ...cors,
+        'access-control-allow-methods': 'PUT,GET,HEAD',
+        'access-control-allow-headers': 'content-type'
       }
     })
   }
@@ -62,16 +67,43 @@ test('全链路自检：上传、读取、删除、公网直连与 CORS 预检�
   const result = await runStorageSelfCheck(config(), { now, fetcher, origin: ORIGIN })
   assert.equal(result.ok, true)
   // 公网可达检查必须在删除前执行，否则对象已被清理必然 404
-  assert.deepEqual(result.steps.map((step) => step.id), ['upload', 'read', 'public', 'delete', 'cors'])
+  assert.deepEqual(result.steps.map((step) => step.id), ['upload', 'read', 'copy', 'public', 'corsRead', 'delete', 'cors'])
   assert.ok(result.steps.every((step) => step.ok))
 
   const methods = calls.map((call) => call.method)
-  assert.deepEqual(methods, ['PUT', 'GET', 'GET', 'DELETE', 'OPTIONS'])
+  assert.deepEqual(methods, ['PUT', 'GET', 'PUT', 'GET', 'DELETE', 'DELETE', 'OPTIONS'])
   assert.ok(calls[0].url.includes('X-Amz-Signature='))
   assert.equal(calls[0].headers?.['Content-Type'], 'text/plain; charset=utf-8')
-  assert.ok(calls[2].url.startsWith('https://cdn.example.com/music/'))
-  assert.equal(calls[4].headers?.Origin, ORIGIN)
-  assert.equal(calls[4].headers?.['Access-Control-Request-Method'], 'PUT')
+  assert.equal(calls[2].headers?.['x-amz-copy-source-if-match'], '"source"')
+  assert.ok(calls[3].url.startsWith('https://cdn.example.com/music/'))
+  assert.equal(calls[6].headers?.Origin, ORIGIN)
+  assert.equal(calls[6].headers?.['Access-Control-Request-Method'], 'PUT')
+})
+
+test('缺少 Origin 或读取跨域头时不能判定自检通过', async () => {
+  const { fetcher } = createFetcher(okHandler)
+  const noOrigin = await runStorageSelfCheck(config(), { now, fetcher })
+  assert.equal(noOrigin.ok, false)
+  assert.equal(stepOf(noOrigin.steps, 'cors')?.ok, false)
+
+  const readBlocked = await runStorageSelfCheck(config(), { now, fetcher: async (url, init) => {
+    const response = await okHandler({ url, ...init })
+    if (init.method === 'GET') return new Response(await response.text(), { status: 200, headers: { etag: '"source"' } })
+    return response
+  }, origin: ORIGIN })
+  assert.equal(readBlocked.ok, false)
+  assert.equal(stepOf(readBlocked.steps, 'corsRead')?.ok, false)
+})
+
+test('条件复制失败或响应体报错时判定失败', async () => {
+  const { fetcher } = createFetcher(call => {
+    if (call.method === 'PUT' && call.headers?.['x-amz-copy-source']) {
+      return new Response('<Error><Code>PreconditionFailed</Code></Error>', { status: 200 })
+    }
+    return okHandler(call)
+  })
+  const result = await runStorageSelfCheck(config(), { now, fetcher, origin: ORIGIN })
+  assert.equal(stepOf(result.steps, 'copy')?.ok, false)
 })
 
 test('上传被拒绝时只返回上传步骤并给出可操作提示', async () => {
@@ -131,9 +163,9 @@ test('CORS 预检未放行 content-type 请求头时判定失败', async () => {
 
 test('私有模式跳过公网直连检查，只有签名读取', async () => {
   const { calls, fetcher } = createFetcher(okHandler)
-  const result = await runStorageSelfCheck(config({ accessMode: 'private' }), { now, fetcher })
+  const result = await runStorageSelfCheck(config({ accessMode: 'private' }), { now, fetcher, origin: ORIGIN })
   assert.equal(result.ok, true)
-  assert.deepEqual(result.steps.map((step) => step.id), ['upload', 'read', 'delete'])
+  assert.deepEqual(result.steps.map((step) => step.id), ['upload', 'read', 'copy', 'corsRead', 'delete', 'cors'])
   assert.equal(calls.filter((call) => call.method === 'GET').length, 1)
   assert.ok(calls[1].url.startsWith('https://s3.example.com/voicehub/'))
 })
