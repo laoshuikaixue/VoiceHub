@@ -115,6 +115,11 @@ test('自动备份包含派发流水，设置脱敏覆盖机器人令牌且保�
     ...tables,
     db: { select: () => ({ from: async (table) => data[table] || [] }) },
     pluginBackupTables: {}, createApiError, SERVER_ERROR_CODES: codes,
+    storageBackupTables: {
+      storageFiles: { query: async () => [], description: '存储文件元信息' },
+      storageFileReferences: { query: async () => [], description: '存储文件引用' },
+      storageCleanupJobs: { query: async () => [], description: '存储清理记录（恢复后暂停）' }
+    },
     uploadToS3() {}, fetchSafeOutbound() {}, getServerDate: () => new Date('2026-10-31T12:00:00Z'),
     maskSystemSettingsSecrets, omitMaskedSystemSettingsSecrets,
     desc() {}, eq() {}, lt() {}, sql() {}, enqueueAstrbotGroupEvent() {}

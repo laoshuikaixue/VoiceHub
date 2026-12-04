@@ -233,10 +233,11 @@ export default defineEventHandler(async (event) => {
       const [lockedSong] = await tx.select().from(songs).where(eq(songs.id, songId)).limit(1).for('update')
       if (!lockedSong) throw createApiError(404, SERVER_ERROR_CODES.SONG_NOT_FOUND, '歌曲不存在')
       if (body.storageKey && body.storageKey !== lockedSong.storageKey) throw fileError()
-      if (body.storageFileId !== undefined) {
+      if (typeof body.storageFileId === 'string' && body.storageFileId) {
         updateData.storageKey = await bindSongStorageFile(tx, songId, body.storageFileId, user.id)
-        updateData.playUrl = updateData.storageKey ? null : (body.playUrl || null)
+        updateData.playUrl = null
       } else if (body.storageKey === null || body.storageKey === '') {
+        // 显式解除绑定；仅提交空文件 ID 视为不改动绑定。
         updateData.storageKey = await bindSongStorageFile(tx, songId, null, user.id)
         updateData.playUrl = body.playUrl || null
       } else if (lockedSong.storageKey) {

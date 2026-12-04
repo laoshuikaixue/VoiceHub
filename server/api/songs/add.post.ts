@@ -84,8 +84,6 @@ export default defineEventHandler(async (event) => {
       requesterId = requesterUser?.id || null
     }
 
-    if (requesterId == null) throw createApiError(404, SERVER_ERROR_CODES.SONG_REQUESTER_NOT_FOUND, '投稿人不存在')
-
     // 检查歌曲是否已存在
     const existingSongResult = await db
       .select()

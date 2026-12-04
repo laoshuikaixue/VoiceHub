@@ -1207,16 +1207,16 @@ const retryDirectPlayUrlOnce = async () => {
   retriedDirectPlayKeys.add(songKey)
   isRetryingDirectPlay = true
   control.hasError.value = false
-  const epoch = sourceRecoveryEpoch
+  const isCurrent = () => activeSong.value === song
   try {
     if (song.audioSource === 'storage') {
       const { resolveStoragePlayback } = await import('~/utils/storage-playback')
       const url = await resolveStoragePlayback(song, true)
-      if (!isSourceRecoveryCurrent(songKey, epoch)) return false
+      if (!isCurrent()) return false
       const position = element.currentTime
       song.musicUrl = url
       if (!await control.loadSong(song)) return false
-      if (!isSourceRecoveryCurrent(songKey, epoch)) return false
+      if (!isCurrent()) return false
       element.currentTime = Math.min(position, Math.max(0, element.duration - 0.1))
       await element.play()
       return true

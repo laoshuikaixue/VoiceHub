@@ -1,4 +1,4 @@
-import { SERVER_ERROR_CODES } from '../../config/constants.ts'
+import { SERVER_ERROR_CODES, STORAGE_UPLOAD_LIMITS } from '../../config/constants.ts'
 import { StorageConfigError, resolveStorageTarget } from './provider.ts'
 import { encodeStorageKeyPath } from './s3-presign.ts'
 import { assertVerifiedObject, matchesStorageFileHeader } from './file-policy.ts'
@@ -20,8 +20,8 @@ export async function verifyAndPromoteStorageFile(config: StorageConfig,
   if (!head.ok) throw fail('STORAGE_FILE_VERIFY_FAILED')
   const source = assertVerifiedObject(head.headers, file)
   const probe = await request(config, file.temporaryKey, 'GET', {
-    Range: `bytes=0-${Math.min(8192, source.size) - 1}`, 'If-Match': source.etag
-  }, signal, 8192)
+    Range: `bytes=0-${Math.min(STORAGE_UPLOAD_LIMITS.HEADER_BYTES, source.size) - 1}`, 'If-Match': source.etag
+  }, signal, STORAGE_UPLOAD_LIMITS.HEADER_BYTES)
   if (probe.status !== 206 || !matchesStorageFileHeader(file.extension, new Uint8Array(await probe.arrayBuffer()))) {
     throw fail('STORAGE_FILE_VERIFY_FAILED')
   }

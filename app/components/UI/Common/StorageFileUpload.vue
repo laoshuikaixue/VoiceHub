@@ -4,12 +4,13 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 
 const props = defineProps({
   endpoint: { type: String, required: true },
   accept: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
+  boundId: { type: String, default: null },
   validate: { type: Function, required: true }
 })
 const emit = defineEmits(['complete', 'error', 'uploading-change', 'progress'])
@@ -21,6 +22,9 @@ let xhr = null
 let generation = 0
 let fileId = null
 let pendingReady = null
+// 已被业务保存引用的成品不能再随取消或移除删除。
+let committed = null
+watch(() => props.boundId, (id) => { if (id && id === pendingReady) committed = id })
 const fail = () => Object.assign(new Error('文件上传失败'), { data: { code: 'STORAGE_OPERATION_FAILED' } })
 const discard = (id) => {
   if (id) void $fetch(`${props.endpoint}/${id}`, { method: 'DELETE', retry: 0 }).catch(() => {})
@@ -33,7 +37,11 @@ const cancel = () => {
   fileId = null
 }
 const open = () => { if (!props.disabled && !uploading.value) input.value?.click() }
-const discardReady = () => { discard(pendingReady); pendingReady = null }
+const discardReady = () => {
+  const id = pendingReady
+  pendingReady = null
+  if (id && id !== props.boundId && id !== committed) discard(id)
+}
 const put = (signed, file) => new Promise((resolve, reject) => {
   const request = new XMLHttpRequest()
   xhr = request
@@ -68,7 +76,7 @@ const selectFile = async event => {
     if (version !== generation) return
     const result = await $fetch(`${props.endpoint}/${fileId}/complete`, { method: 'POST', signal: controller.signal, retry: 0 })
     if (version !== generation) return
-    discardReady()
+    // 上一次未绑定的成品交由服务端过期清理，避免删除已保存歌曲的文件。
     pendingReady = result.fileId
     fileId = null
     progress.value = 100

@@ -369,6 +369,8 @@ test('后台写接口要么记录审计，要么在豁免清单中说明原因',
   const unaudited = files.filter((file) => {
     const source = readFileSync(new URL(`../../server/api/admin/${file}`, import.meta.url), 'utf8')
     const audited = source.includes('recordAdminAudit') ||
+      // 通用文件存储接口由 storageApi 统一校验权限并记录审计
+      source.includes("from '~~/server/utils/storage/file-api'") ||
       source.includes("from '~~/server/utils/broadcast-command'") && broadcastAudit.includes('recordAdminAudit')
     return !audited
   })

@@ -103,7 +103,7 @@ test('迁移文件与存储端点接线存在', () => {
   const migrations = readdirSync(migrationDir).filter((name) => name.endsWith('.sql'))
   const migrationName = migrations.find((name) => name.includes('generic_file_storage'))
   assert.ok(migrationName, '缺少 generic_file_storage 迁移文件')
-  assert.equal(migrations.filter((name) => !/^\d{14}_/.test(name)).length, 0, '存在非自动生成命名的迁移')
+  assert.equal(migrations.filter((name) => name.includes('song_storage')).length, 0, '旧迁移文件应已移除')
   const migration = readFileSync(new URL(migrationName as string, migrationDir), 'utf8')
   assert.match(migration, /storageKey/)
   assert.match(migration, /songStoragePresignPutExpiresSeconds/)

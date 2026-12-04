@@ -33,6 +33,7 @@
             ref="uploadRef"
             endpoint="/api/admin/storage/song-audio/uploads"
             :accept="acceptAttribute"
+            :bound-id="storageFileId"
             :disabled="disabled || !canWrite"
             :validate="validateAndRead"
             @complete="handleCompleted"
