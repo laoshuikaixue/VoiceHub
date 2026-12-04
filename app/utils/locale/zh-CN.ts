@@ -4212,6 +4212,7 @@ export const admin = {
       uploadingFile: '正在上传 {0}',
       phaseValidating: '正在读取文件信息：{0}',
       phaseVerifying: '正在校验文件：{0}',
+      phaseCover: '正在上传并校验内嵌封面',
       uploadedFile: '已上传：{0}（{1}）',
       metadataFilled: '已根据文件自动填入歌名与歌手',
       coverFailed: '内嵌封面上传失败，可稍后手动填写封面',

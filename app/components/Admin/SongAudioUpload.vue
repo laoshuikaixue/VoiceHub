@@ -37,7 +37,7 @@
             endpoint="/api/admin/storage/song-audio/uploads"
             :accept="acceptAttribute"
             :bound-id="storageFileId"
-            :disabled="disabled || !canWrite"
+            :disabled="disabled || !canWrite || coverUploading"
             :validate="validateAndRead"
             @select="handleSelect"
             @complete="handleCompleted"
@@ -129,7 +129,9 @@ const { localize: localizeServerError } = useServerErrors()
 const configLoaded = ref(false)
 const configLoading = ref(false)
 const config = ref({ enabled: false, maxFileSizeMb: null, allowedExtensions: [] })
-const uploading = ref(false)
+const audioUploading = ref(false)
+const coverUploading = ref(false)
+const uploading = computed(() => audioUploading.value || coverUploading.value)
 const progress = ref(0)
 const phase = ref('idle')
 const currentFile = ref(null)
@@ -139,6 +141,8 @@ const uploadRef = ref(null)
 let pendingAudio = null
 let cancelDurationRead = null
 let objectUrl = ''
+let coverController = null
+let disposed = false
 const hasStorageKey = computed(() => Boolean(props.storageKey || props.storageFileId))
 // 无可上传内容时整体隐藏，避免在每首歌的弹窗里显示无意义提示
 const showUploader = computed(() => canWrite.value && (
@@ -174,6 +178,7 @@ const phaseText = computed(() => {
   const name = currentFile.value?.name || ''
   if (phase.value === 'validating') return uploadText('phaseValidating', name)
   if (phase.value === 'verifying') return uploadText('phaseVerifying', name)
+  if (phase.value === 'cover') return uploadText('phaseCover')
   if (phase.value === 'uploading') return `${uploadText('uploadingFile', name)} ${progressText.value}`
   return progressText.value
 })
@@ -269,13 +274,14 @@ const validateAndRead = async (file, signal) => {
     showToast(uploadText('durationInvalid'), 'error')
     return false
   }
-  return { durationSeconds: Math.round(duration), metadata: await metadataPromise }
+  return { ...(await metadataPromise), durationSeconds: Math.round(duration) }
 }
 const handleSelect = (file) => {
   currentFile.value = file
   uploadError.value = ''
 }
 const handleCompleted = async (result) => {
+  if (disposed) return
   uploadedFile.value = { name: result.fileName, size: result.fileSize }
   emit('update:storageKey', null)
   emit('update:storageFileId', result.fileId)
@@ -284,12 +290,26 @@ const handleCompleted = async (result) => {
   showToast(uploadText('uploaded'), 'success')
   const coverFile = toCoverUploadFile(result.metadata.picture, result.metadata.title || result.fileName)
   if (!coverFile) return
+  const controller = new AbortController()
+  coverController = controller
+  coverUploading.value = true
+  phase.value = 'cover'
+  emit('uploading-change', true)
   try {
-    const uploaded = await uploadStorageFile('/api/admin/storage/song-cover/uploads', coverFile)
-    emit('update:cover', storageCoverUrl(uploaded.fileId))
+    const uploaded = await uploadStorageFile('/api/admin/storage/song-cover/uploads', coverFile, { signal: controller.signal })
+    if (!disposed && !controller.signal.aborted) emit('update:cover', storageCoverUrl(uploaded.fileId))
   } catch (error) {
-    console.error('内嵌封面上传失败:', error)
-    showToast(uploadText('coverFailed'), 'warning')
+    if (!disposed && !controller.signal.aborted) {
+      console.error('内嵌封面上传失败:', error)
+      showToast(uploadText('coverFailed'), 'warning')
+    }
+  } finally {
+    coverController = null
+    coverUploading.value = false
+    if (!disposed) {
+      phase.value = 'done'
+      emit('uploading-change', uploading.value)
+    }
   }
 }
 const handleUploadError = (error) => {
@@ -297,12 +317,15 @@ const handleUploadError = (error) => {
   showToast(uploadError.value, 'error')
 }
 const setUploading = value => {
-  uploading.value = value
+  audioUploading.value = value
   if (value) progress.value = 0
-  emit('uploading-change', value)
+  emit('uploading-change', uploading.value)
 }
 
-const cancelUpload = () => uploadRef.value?.cancel()
+const cancelUpload = () => {
+  coverController?.abort()
+  uploadRef.value?.cancel()
+}
 
 const removeFile = () => {
   if (props.disabled || uploading.value) return
@@ -315,6 +338,8 @@ const removeFile = () => {
 }
 
 onBeforeUnmount(() => {
+  disposed = true
+  coverController?.abort()
   if (cancelDurationRead) cancelDurationRead()
   if (pendingAudio) {
     pendingAudio.onloadedmetadata = null

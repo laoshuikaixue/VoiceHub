@@ -4321,6 +4321,7 @@ export const admin = {
       uploadingFile: 'Uploading {0}',
       phaseValidating: 'Reading file info: {0}',
       phaseVerifying: 'Verifying file: {0}',
+      phaseCover: 'Uploading and verifying embedded cover',
       uploadedFile: 'Uploaded: {0} ({1})',
       metadataFilled: 'Title and artist filled from the file',
       coverFailed: 'Embedded cover upload failed. Set the cover manually later.',

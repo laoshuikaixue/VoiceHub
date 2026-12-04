@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import test from 'node:test'
+import * as Vue from 'vue'
+import { AUDIO_UPLOAD_DEFAULT_LIMITS, formatFileSize, validateAudioFile } from '../../app/utils/audio-upload.ts'
+import { readAudioFileMetadata, toCoverUploadFile } from '../../app/utils/audio-metadata.ts'
+import { storageCoverUrl } from '../../app/utils/storage-cover.ts'
 import { admin as zhAdmin, common as zhCommonMessages } from '../../app/utils/locale/zh-CN.ts'
 import { admin as enAdmin, common as enCommonMessages } from '../../app/utils/locale/en-US.ts'
 
@@ -123,4 +128,202 @@ test('已有存储文件时展示绑定提示，上传中禁止保存', () => {
   assert.match(management, /if \(audioUploading\.value\) \{\s*showNotification\(uploadText\('uploadBeforeSave'\), 'warning'\)/)
   assert.match(management, /audioUploading \|\|\s*!can\('songs:write'\)/)
   assert.match(management, /if \(audioUploading\.value\) return false/)
+})
+
+// 执行真实 SFC setup、标签解析和上传完成事件；仅替换浏览器时长读取及上传网络。
+const require = createRequire(import.meta.url)
+const { parse, compileScript } = require('vue/compiler-sfc')
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aVxkAAAAASUVORK5CYII=', 'base64')
+function taggedFile(withCover = true) {
+  const frame = (name: string, data: Buffer) => {
+    const header = Buffer.alloc(10)
+    header.write(name)
+    header.writeUInt32BE(data.length, 4)
+    return Buffer.concat([header, data])
+  }
+  const text = (value: string) => Buffer.concat([Buffer.from([1, 0xff, 0xfe]), Buffer.from(value, 'utf16le')])
+  const frames = [frame('TIT2', text('标签歌名')), frame('TPE1', text('标签歌手'))]
+  if (withCover) frames.push(frame('APIC', Buffer.concat([Buffer.from([0]), Buffer.from('image/png\0'), Buffer.from([3, 0]), png])))
+  const tags = Buffer.concat(frames)
+  const header = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0])
+  for (let i = 0; i < 4; i++) header[9 - i] = (tags.length >> (i * 7)) & 0x7f
+  const audio = Buffer.alloc(417 * 3)
+  for (let i = 0; i < 3; i++) audio.set([0xff, 0xfb, 0x90, 0x00], i * 417)
+  return new File([header, tags, audio], '文件名回退.mp3', { type: 'audio/mpeg' })
+}
+
+function uploadHarness(transfer?: (endpoint: string, file: File, options?: Record<string, unknown>) => Promise<{ fileId: string }>) {
+  const events: { name: string; value: unknown }[] = []
+  const toasts: { message: string; type: string }[] = []
+  const uploads: { endpoint: string; file: File }[] = []
+  let beforeUnmount = () => {}
+  class AudioStub {
+    duration = 180.4
+    onloadedmetadata: (() => void) | null = null
+    onerror: (() => void) | null = null
+    preload = ''
+    set src(_value: string) { queueMicrotask(() => this.onloadedmetadata?.()) }
+    removeAttribute(_name: string) {}
+  }
+  const format = (entry: unknown, ...values: unknown[]) => String(entry || '').replace(/\{(\d+)\}/g, (_match, index) => String(values[Number(index)] ?? ''))
+  const globals = {
+    ...Vue,
+    AppSpinner: {}, StorageFileUpload: {}, Check: {}, Trash2: {}, Upload: {}, X: {},
+    AUDIO_UPLOAD_DEFAULT_LIMITS, formatFileSize, validateAudioFile, readAudioFileMetadata, toCoverUploadFile, storageCoverUrl,
+    useLocale: () => ({ admin: Vue.ref(zhAdmin), common: Vue.ref(zhCommonMessages) }),
+    useSafeLocale: (value: unknown) => value,
+    formatLocaleValue: format,
+    useServerErrors: () => ({ localize: () => 'upload-error' }),
+    usePermissions: () => ({ can: () => true }),
+    useToast: () => ({ showToast: (message: string, type: string) => toasts.push({ message, type }) }),
+    onMounted: () => {},
+    onBeforeUnmount: (hook: () => void) => { beforeUnmount = hook },
+    Audio: AudioStub,
+    URL: { createObjectURL: () => 'blob:test-audio', revokeObjectURL: () => {} },
+    uploadStorageFile: async (endpoint: string, file: File, options?: Record<string, unknown>) => {
+      uploads.push({ endpoint, file })
+      return transfer ? transfer(endpoint, file, options) : { fileId: '11111111-2222-4333-8444-555555555555' }
+    }
+  }
+  const { descriptor } = parse(component)
+  const script = compileScript(descriptor, { id: 'song-audio-upload-test' }).content
+    .replace(/^import[\s\S]*?from ['"][^'"]+['"]\s*;?\r?$/gm, '')
+    .replace('export default', 'const definition =')
+  const parameters = Object.entries(globals).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key) && key !== 'default')
+  const definition = new Function(...parameters.map(([key]) => key), `${script}; return definition`)(...parameters.map(([, value]) => value))
+  const scope = Vue.effectScope()
+  const state = scope.run(() => definition.setup({ storageKey: null, storageFileId: null, durationSeconds: null,
+    disabled: false, maxFileSizeMb: null, allowedExtensions: null }, {
+    expose: () => {}, emit: (name: string, value: unknown) => events.push({ name, value })
+  }))
+  return { state, events, toasts, uploads, stop: () => { beforeUnmount(); scope.stop() } }
+}
+
+const completion = (file: File, metadata: unknown) => ({ fileId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', metadata, fileName: file.name, fileSize: file.size })
+
+test('真实 ID3 标签经验证与完成事件透传歌名、歌手、时长及封面', async () => {
+  const view = uploadHarness()
+  try {
+    const file = taggedFile()
+    const metadata = await view.state.validateAndRead(file, new AbortController().signal)
+    await view.state.handleCompleted(completion(file, metadata))
+    assert.deepEqual(view.events.find(event => event.name === 'metadata')?.value, { title: '标签歌名', artist: '标签歌手' })
+    assert.equal(view.events.find(event => event.name === 'update:durationSeconds')?.value, 180)
+    assert.equal(view.events.find(event => event.name === 'update:cover')?.value, storageCoverUrl('11111111-2222-4333-8444-555555555555'))
+    assert.equal(view.uploads.length, 1)
+    assert.equal(view.uploads[0].endpoint, '/api/admin/storage/song-cover/uploads')
+    assert.equal(view.uploads[0].file.name, '标签歌名.png')
+    assert.deepEqual(Buffer.from(await view.uploads[0].file.arrayBuffer()), png)
+  } finally { view.stop() }
+})
+
+test('无内嵌封面时仍填入标签且不触发图片上传', async () => {
+  const view = uploadHarness()
+  try {
+    const file = taggedFile(false)
+    const metadata = await view.state.validateAndRead(file, new AbortController().signal)
+    await view.state.handleCompleted(completion(file, metadata))
+    assert.deepEqual(view.events.find(event => event.name === 'metadata')?.value, { title: '标签歌名', artist: '标签歌手' })
+    assert.equal(view.uploads.length, 0)
+  } finally { view.stop() }
+})
+
+test('封面未上传完成时维持处理中，完成后才允许保存', async () => {
+  let finish!: (value: { fileId: string }) => void
+  const pending = new Promise<{ fileId: string }>(resolve => { finish = resolve })
+  const view = uploadHarness(() => pending)
+  try {
+    const file = taggedFile()
+    const metadata = await view.state.validateAndRead(file, new AbortController().signal)
+    view.state.setUploading(true)
+    const completed = view.state.handleCompleted(completion(file, metadata))
+    // 通用上传器的音频上传结束事件先于异步图片完成。
+    view.state.setUploading(false)
+    assert.equal(view.state.uploading.value, true)
+    assert.equal(view.events.at(-1)?.value, true)
+    assert.match(view.state.phaseText.value, /封面/)
+    finish({ fileId: '11111111-2222-4333-8444-555555555555' })
+    await completed
+    assert.equal(view.state.uploading.value, false)
+    assert.equal(view.events.at(-1)?.value, false)
+  } finally { view.stop() }
+})
+
+test('封面失败不丢失音频与标签，结束处理中并提示', async () => {
+  const view = uploadHarness(async () => { throw new Error('test-cover-error') })
+  try {
+    const file = taggedFile()
+    const metadata = await view.state.validateAndRead(file, new AbortController().signal)
+    await view.state.handleCompleted(completion(file, metadata))
+    assert.deepEqual(view.events.find(event => event.name === 'metadata')?.value, { title: '标签歌名', artist: '标签歌手' })
+    assert.ok(view.events.find(event => event.name === 'update:storageFileId'))
+    assert.equal(view.events.find(event => event.name === 'update:cover'), undefined)
+    assert.ok(view.toasts.some(toast => toast.type === 'warning'))
+    assert.equal(view.state.uploading.value, false)
+  } finally { view.stop() }
+})
+
+function formHarness(editing: boolean, initial: { title?: string; artist?: string } = {}) {
+  const addForm = Vue.ref({ title: '', artist: '', cover: '', ...initial })
+  const editForm = Vue.ref({ title: '', artist: '', cover: '', ...initial })
+  const showEditModal = Vue.ref(editing)
+  const activeForm = Vue.computed(() => showEditModal.value ? editForm.value : addForm.value)
+  const editCoverValidation = Vue.ref({ valid: false, error: '', validating: true })
+  const addCoverValidation = Vue.ref({ valid: false, error: '', validating: true })
+  const handlers = ['applyAudioMetadata', 'setActiveCover'].map(name => {
+    const matched = management.match(new RegExp(`const ${name} = [\\s\\S]*?\\n}`))
+    assert.ok(matched, `缺少表单处理函数 ${name}`)
+    return matched[0]
+  }).join('\n')
+  const { applyAudioMetadata, setActiveCover } = new Function('activeForm', 'showNotification', 'uploadText', 'showEditModal',
+    'editCoverValidation', 'addCoverValidation', `${handlers}; return { applyAudioMetadata, setActiveCover }`)(
+    activeForm, () => {}, () => '', showEditModal, editCoverValidation, addCoverValidation)
+  return { activeForm, addForm, editForm, editCoverValidation, addCoverValidation, applyAudioMetadata, setActiveCover }
+}
+
+test('上传的真实标签和封面填入新增或编辑表单，已有文字保持不变', async () => {
+  const view = uploadHarness()
+  try {
+    const file = taggedFile()
+    const metadata = await view.state.validateAndRead(file, new AbortController().signal)
+    await view.state.handleCompleted(completion(file, metadata))
+    const tags = view.events.find(event => event.name === 'metadata')!.value
+    const cover = view.events.find(event => event.name === 'update:cover')!.value
+    for (const editing of [false, true]) {
+      const form = formHarness(editing)
+      form.applyAudioMetadata(tags)
+      form.setActiveCover(cover)
+      assert.deepEqual(form.activeForm.value, { title: '标签歌名', artist: '标签歌手', cover })
+      assert.deepEqual((editing ? form.addForm : form.editForm).value, { title: '', artist: '', cover: '' })
+      assert.equal((editing ? form.editCoverValidation : form.addCoverValidation).value.valid, true)
+      const existing = formHarness(editing, { title: '手动歌名', artist: '手动歌手' })
+      existing.applyAudioMetadata(tags)
+      assert.equal(existing.activeForm.value.title, '手动歌名')
+      assert.equal(existing.activeForm.value.artist, '手动歌手')
+    }
+  } finally { view.stop() }
+})
+
+test('取消或关闭弹窗后，迟到的封面结果不能填入表单', async () => {
+  for (const unmount of [false, true]) {
+    let finish!: (value: { fileId: string }) => void
+    let signal: AbortSignal | undefined
+    const pending = new Promise<{ fileId: string }>(resolve => { finish = resolve })
+    const view = uploadHarness((_endpoint, _file, options) => {
+      signal = options?.signal as AbortSignal
+      return pending
+    })
+    try {
+      const file = taggedFile()
+      const metadata = await view.state.validateAndRead(file, new AbortController().signal)
+      const completed = view.state.handleCompleted(completion(file, metadata))
+      if (unmount) view.stop()
+      else view.state.cancelUpload()
+      assert.equal(signal?.aborted, true)
+      finish({ fileId: '11111111-2222-4333-8444-555555555555' })
+      await completed
+      assert.equal(view.events.find(event => event.name === 'update:cover'), undefined)
+      assert.equal(view.state.uploading.value, false)
+    } finally { view.stop() }
+  }
 })
