@@ -48,7 +48,7 @@ const REQUIRED_LOCALE_KEYS = [
   'secretKeyPlaceholder', 'secretKeyHint', 'accessMode', 'publicMode', 'privateMode', 'accessModeHint',
   'publicBaseUrl', 'publicBaseUrlPlaceholder', 'publicBaseUrlHint', 'advanced', 'pathPrefix', 'pathPrefixHint',
   'maxFileSizeMb', 'allowedExtensions', 'allowedExtensionsHint', 'presignPutExpires', 'signedUrlTtl',
-  'signedContentType', 'signedContentTypeHint', 'test', 'testHint', 'testPassed', 'testFailed', 'testDegraded', 'docs',
+  'signedContentType', 'signedContentTypeHint', 'test', 'testHint', 'testSecretReuseHint', 'testPassed', 'testFailed', 'testDegraded', 'docs',
   'save', 'saving', 'maintenance', 'maintenanceHint', 'cleanupRefresh', 'cleanupRun', 'cleanupRequeue', 'backfill', 'maintenanceDone', 'cleanupStates',
   'cleanupRecent', 'cleanupAttempts', 'groupConnection', 'groupCredentials', 'groupAccess'
 ]
@@ -163,6 +163,7 @@ test('一键自检提交当前表单并可先测后存，展示步骤与通过�
     'accessMode: current.storageAccessMode',
     'body.secretKey = secretKeyInput.value',
     'locale.testSteps?.[step.id]',
+    'locale.testSecretReuseHint',
     'locale.testPassed',
     'locale.testFailed',
     ':disabled="testing || !canWrite"'

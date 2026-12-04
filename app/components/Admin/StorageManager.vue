@@ -322,7 +322,7 @@
           </p>
           <!-- 留空 SecretKey 时服务端复用已保存密钥：目标字段须与已保存配置一致 -->
           <p v-if="secretConfigured && !secretKeyInput" class="text-[10px] text-warning leading-relaxed">
-            {{ locale.secretKeyPlaceholder }}
+            {{ locale.testSecretReuseHint }}
           </p>
           <button
             type="button"

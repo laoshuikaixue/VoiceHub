@@ -132,11 +132,11 @@ test('自检复用已保存密钥时目标字段必须一致', () => {
   assert.equal(resolveStorageTestConfig(saved, overrides, SECRET_MASK, SECRET_MASK).secretKey, 'sk')
   assert.throws(
     () => resolveStorageTestConfig(saved, { ...overrides, endpoint: 'https://evil.example.com' }, '', SECRET_MASK),
-    (error: unknown) => error instanceof StorageConfigError && error.code === 'COMMON_INVALID_PARAMS'
+    (error: unknown) => error instanceof StorageConfigError && error.code === 'STORAGE_TEST_TARGET_MISMATCH'
   )
   assert.throws(
     () => resolveStorageTestConfig(saved, { ...overrides, accessKey: 'other-ak' }, '', SECRET_MASK),
-    (error: unknown) => error instanceof StorageConfigError
+    (error: unknown) => error instanceof StorageConfigError && error.code === 'STORAGE_TEST_TARGET_MISMATCH'
   )
 })
 
@@ -173,7 +173,8 @@ test('新增错误码在常量与中英词典三处同步', () => {
     'STORAGE_ACCESS_MODE_INVALID',
     'STORAGE_BUCKET_INVALID',
     'STORAGE_ENDPOINT_INVALID',
-    'STORAGE_ENDPOINT_CREDENTIALS'
+    'STORAGE_ENDPOINT_CREDENTIALS',
+    'STORAGE_TEST_TARGET_MISMATCH'
   ] as const
   for (const code of codes) {
     assert.equal(SERVER_ERROR_CODES[code], code)

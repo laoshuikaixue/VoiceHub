@@ -62,7 +62,7 @@ export function resolveStorageTestConfig(
     merged.secretKey = saved.secretKey
     if (!sameStorageTestTarget(merged, saved)) {
       throw new StorageConfigError(
-        SERVER_ERROR_CODES.COMMON_INVALID_PARAMS,
+        SERVER_ERROR_CODES.STORAGE_TEST_TARGET_MISMATCH,
         '复用已保存密钥测试时，厂商、访问模式、接入端点、区域、存储桶、AccessKey 与公网地址须与已保存配置一致'
       )
     }

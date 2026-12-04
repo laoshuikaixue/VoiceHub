@@ -4299,7 +4299,8 @@ export const admin = {
     signedContentType: 'Sign Content-Type',
     signedContentTypeHint: 'Controls connection tests. Business uploads always use a fixed content type and verify the stored content.',
     test: 'Test config',
-    testHint: 'Checks signing, upload, read, delete and public access with current form values. Testing before saving is allowed.',
+    testHint: 'Checks signing, upload, read, delete and public access with the current form. You can test before saving, but the SecretKey must be entered; leaving it empty reuses the saved key and requires the same target as the saved config.',
+    testSecretReuseHint: 'An empty SecretKey reuses the saved key, so the test target must match the saved config. Enter the SecretKey to test a different target.',
     testPassed: 'Test passed',
     testFailed: 'Test failed',
     testDegraded: 'Without ETag or conditional copy, the server fully verifies and transfers files. Large files take longer.',
@@ -6298,5 +6299,6 @@ export const serverErrors = {
     STORAGE_BUCKET_INVALID: 'Invalid bucket name: 3–63 lowercase letters, digits, dots or hyphens, starting and ending with a letter or digit',
     STORAGE_ENDPOINT_INVALID: 'Storage endpoint is not a valid http/https URL',
     STORAGE_ENDPOINT_CREDENTIALS: 'Storage endpoint must not contain a username or password',
+    STORAGE_TEST_TARGET_MISMATCH: 'An empty SecretKey reuses the saved key, so provider, access mode, endpoint, region, bucket, AccessKey and public URL must match the saved config. Enter the SecretKey to test a different target.',
   SYSTEM_BOARD_FAILED: 'System board data is unavailable. Please retry later.'
 } as const

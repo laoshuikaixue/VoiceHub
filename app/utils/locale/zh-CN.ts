@@ -4189,7 +4189,8 @@ export const admin = {
     signedContentType: '签名 Content-Type',
     signedContentTypeHint: '控制连接自检的签名。业务文件始终固定上传类型并验证对象内容。',
     test: '一键自检',
-    testHint: '用当前表单检查签名、上传、读取、删除与公网访问，未保存也可测试。',
+    testHint: '用当前表单检查签名、上传、读取、删除与公网访问。未保存也能测试，但必须填写 SecretKey；留空会复用已保存密钥，此时目标须与已保存配置一致。',
+    testSecretReuseHint: 'SecretKey 留空会复用已保存密钥，自检目标须与已保存配置一致；要测试新的目标请填写 SecretKey。',
     testPassed: '自检通过',
     testFailed: '自检未通过',
     testDegraded: '缺少 ETag 或条件复制能力时，服务端会完整校验并转存文件；大文件需更长时间。',
@@ -6091,5 +6092,6 @@ export const serverErrors = {
     STORAGE_BUCKET_INVALID: '存储桶名称不合法：需为 3–63 位小写字母、数字、点或短横线，且首尾为字母或数字',
     STORAGE_ENDPOINT_INVALID: '存储端点地址不是合法的 http/https 地址',
     STORAGE_ENDPOINT_CREDENTIALS: '存储端点地址不得包含用户名或密码',
+    STORAGE_TEST_TARGET_MISMATCH: '留空 SecretKey 会复用已保存密钥，此时厂商、访问模式、端点、区域、存储桶、AccessKey 与公网地址必须与已保存配置一致；要测试新的目标请填写 SecretKey',
   SYSTEM_BOARD_FAILED: '系统看板数据异常，请稍后重试'
 } as const
