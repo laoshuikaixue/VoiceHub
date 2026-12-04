@@ -1,4 +1,6 @@
 import { computed, readonly, ref } from 'vue'
+import { isStoragePlayback, resolveStoragePlayback } from '~/utils/storage-playback'
+import { lyricTrackDuration } from '~/utils/lyric/trackIdentity'
 import { isBilibiliSong } from '~/utils/bilibiliSource'
 import { getDirectPlayUrl, hasPlayableSource } from '~/utils/playbackSource'
 import { useMusicSources } from '~/composables/useMusicSources'
@@ -22,6 +24,11 @@ export interface PlayableSong {
   musicPlatform?: string
   musicId?: string
   playUrl?: string | null
+  audioSource?: string
+  audioVersion?: string
+  storageFileId?: string | null
+  playUrlExpiresAt?: number | null
+  durationSeconds?: number | null
   sourceInfo?: Record<string, any>
   schedulePlaybackKey?: number
 }
@@ -188,7 +195,9 @@ export function useAudioPlayer() {
       let url = song.musicUrl || null
       let resolutionError: unknown
       try {
-        if (!url && !isBilibiliSong(song) && song.musicPlatform && song.musicId) {
+        if (isStoragePlayback(song)) {
+          url = await resolveStoragePlayback(song)
+        } else if (!url && !isBilibiliSong(song) && song.musicPlatform && song.musicId) {
           const { getMusicUrl } = await import('~/utils/musicUrl')
           // 平台歌曲优先按当前登录态重新取链，取链失败时由 getMusicUrl 回退 playUrl
           url = await getMusicUrl(song.musicPlatform, song.musicId, song.playUrl, {
@@ -281,7 +290,14 @@ export function useAudioPlayer() {
         : { ...item, song: { ...item.song } }
     })
     const index = reconcileSchedulePlayback(state, nextItems)
-    if (index >= 0 && currentSong.value) nextItems[index].song = currentSong.value
+    if (index >= 0 && currentSong.value) {
+      const fresh = nextItems[index].song
+      if (isStoragePlayback(currentSong.value) && samePlaybackSource(currentSong.value, fresh)) {
+        currentSong.value.playUrl = fresh.playUrl
+        currentSong.value.playUrlExpiresAt = fresh.playUrlExpiresAt
+      }
+      nextItems[index].song = currentSong.value
+    }
     const unchanged = nextItems.length === currentPlaylist.value.length && nextItems.every((item, cursor) => {
       const old = currentPlaylist.value[cursor]
       return String(item.id) === String(old.id) && item.playTimeId === old.playTimeId &&
@@ -348,6 +364,13 @@ export function useAudioPlayer() {
     // 循环尝试找到可播放的下一首歌曲
     while (nextIndex < currentPlaylist.value.length && attempts < maxAttempts) {
       const nextSong = currentPlaylist.value[nextIndex].song
+      if (isStoragePlayback(nextSong)) {
+        try {
+          const url = await resolveStoragePlayback(nextSong)
+          if (request !== playbackRequest) return false
+          nextSong.musicUrl = url
+        } catch (error) { console.warn('[Storage] 下一首文件取链失败:', error); return false }
+      }
       const directUrl = getDirectPlayUrl(nextSong)
 
       // 如果已经有播放URL，直接使用
@@ -459,6 +482,13 @@ export function useAudioPlayer() {
     // 循环尝试找到可播放的上一首歌曲
     while (prevIndex >= 0 && attempts < maxAttempts) {
       const prevSong = currentPlaylist.value[prevIndex].song
+      if (isStoragePlayback(prevSong)) {
+        try {
+          const url = await resolveStoragePlayback(prevSong)
+          if (request !== playbackRequest) return false
+          prevSong.musicUrl = url
+        } catch (error) { console.warn('[Storage] 上一首文件取链失败:', error); return false }
+      }
       const directUrl = getDirectPlayUrl(prevSong)
 
       // 如果已经有播放URL，直接使用
@@ -586,14 +616,15 @@ export function useAudioPlayer() {
     }
 
     // 歌词预载：静默请求，参数与正式取词路径一致以命中 getLyrics 的请求缓存
-    if (song.musicPlatform && song.musicId) {
+    if ((song.musicPlatform && song.musicId) || (isStoragePlayback(song) && song.title && song.artist)) {
       try {
         const { getLyrics } = useMusicSources()
         getLyrics(song.musicPlatform as 'netease' | 'tencent', song.musicId, {
           title: song.title,
           artist: song.artist,
           album: song.album || undefined,
-          duration: song.duration || undefined,
+          duration: lyricTrackDuration(song),
+          audioVersion: song.audioVersion,
           priority: useLyricSettings().lyricPriority.value
         }).catch(() => {})
       } catch (error) {
@@ -612,6 +643,16 @@ export function useAudioPlayer() {
     const request = playbackRequest
 
     if (!nextSong) return false
+    if (isStoragePlayback(nextSong)) {
+      isPrefetching = true
+      try {
+        const url = await resolveStoragePlayback(nextSong)
+        if (request === playbackRequest) nextSong.musicUrl = url
+      } catch (error) { console.warn('[Storage] 文件预取失败:', error) }
+      finally { isPrefetching = false }
+      preloadNextSongAssets(nextSong)
+      return true
+    }
 
     // 封面与歌词预载不依赖播放 URL，先行触发
     preloadNextSongAssets(nextSong)

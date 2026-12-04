@@ -65,7 +65,10 @@ function restoreRuntime(kind: RestoreKind, codes: string[], record: Record<strin
     SmtpService: { getInstance: () => ({ initializeSmtpConfig: async () => true }) },
     smtpStub: { getInstance: () => ({ initializeSmtpConfig: async () => true }) },
     syncAllSequences: async () => {},
-    recordAdminAudit: async () => {}
+    recordAdminAudit: async () => {},
+    quarantineStorageForRestore: async () => {},
+    restoreStorageRecord: async () => {},
+    storageClearOrder: []
   }
   const executable = stripTypeScriptTypes(source)
     .replace(/^import[\s\S]*?from\s*['"][^'"]+['"]\s*;?\r?$/gm, '')

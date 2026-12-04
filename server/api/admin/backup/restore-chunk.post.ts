@@ -4,6 +4,7 @@ import { ORGANIZATION_LABEL_FIELDS, parseOrganizationLabel } from '~/utils/organ
 import { defineEventHandler, readBody } from 'h3'
 import { db } from '~/drizzle/db'
 import { restorePluginRecord } from '~~/server/utils/music-source-plugins/backup'
+import { quarantineStorageForRestore, restoreStorageRecord } from '~~/server/utils/storage/file-backup'
 import {
   adminAuditLogs,
   apiKeyPermissions,
@@ -45,6 +46,7 @@ import { getServerDate } from '~~/server/utils/serverTime'
 import { restoreCardCodeAssignmentRecord, syncRestoredCardCodeAssignment } from '~~/server/utils/card-code-backup'
 import { syncAllSequences } from '~~/server/utils/sequence-sync'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { sanitizeRestoredStorageKey } from '~~/server/utils/storage/song-storage'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -69,6 +71,7 @@ export default defineEventHandler(async (event) => {
     throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '无效的请求参数')
   }
 
+  await quarantineStorageForRestore()
   // 转换映射对象为Map
   const userIdMapping = new Map(
     Object.entries(mappings?.users || {}).map(([k, v]) => [Number(k), Number(v)])
@@ -127,6 +130,12 @@ export default defineEventHandler(async (event) => {
     try {
       await db.transaction(async (tx) => {
         switch (tableName) {
+          case 'storageFiles':
+          case 'storageFileReferences':
+          case 'storageCleanupJobs':
+            await restoreStorageRecord(tx, tableName, record, songIdMapping)
+            stats.created++
+            break
           case 'musicSourcePlugins':
           case 'musicSourcePluginRevisions':
           case 'musicSourceConfigState':
@@ -585,6 +594,7 @@ export default defineEventHandler(async (event) => {
               'artist',
               'semester',
               'cover',
+              'storageKey',
               'musicPlatform',
               'musicId',
               'musicSourceData',
@@ -599,6 +609,10 @@ export default defineEventHandler(async (event) => {
                 songData[field] = record[field]
               }
             })
+            // 备份是外部产物：storageKey 仅接受合法对象 key
+            if (songData.storageKey !== undefined) {
+              songData.storageKey = sanitizeRestoredStorageKey(songData.storageKey)
+            }
 
             if (record.playedAt) songData.playedAt = new Date(record.playedAt)
             else songData.playedAt = null
@@ -1001,6 +1015,22 @@ export default defineEventHandler(async (event) => {
               'legalConsentDocuments',
               'enabledPlatforms',
               'platformOrder',
+              'storageEnabled',
+              'storageProvider',
+              'storageAccessMode',
+              'storageAccountId',
+              'storageEndpoint',
+              'storageRegion',
+              'storageBucket',
+              'storageAccessKey',
+              'storageSecretKey',
+              'storagePublicBaseUrl',
+              'storagePathPrefix',
+              'storageMaxFileSizeMb',
+              'storageAllowedExtensions',
+              'storagePresignPutExpiresSeconds',
+              'storageSignedUrlTtlSeconds',
+              'storageSignedContentType',
               'rolePermissionTemplates',
               'apiLogLevel',
               'apiLogRetentionDays',

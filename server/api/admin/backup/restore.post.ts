@@ -2,9 +2,11 @@ import { normalizeSubmittedTemplates } from '~~/server/utils/permission-admin'
 import { hasAdminPermission, normalizePermissionTokens, PRIV_ORGANIZATION_LABEL } from '~~/app/utils/admin-permissions'
 import { ORGANIZATION_LABEL_FIELDS, parseOrganizationLabel } from '~/utils/organization-labels'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { sanitizeRestoredStorageKey } from '~~/server/utils/storage/song-storage'
 import { defineEventHandler, readBody, readMultipartFormData } from 'h3'
 import { db } from '~/drizzle/db'
 import { pluginClearOrder, restorePluginRecord } from '~~/server/utils/music-source-plugins/backup'
+import { quarantineStorageForRestore, storageClearOrder, restoreStorageRecord } from '~~/server/utils/storage/file-backup'
 import {
   adminAuditLogs,
   apiKeyPermissions,
@@ -174,8 +176,10 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    await quarantineStorageForRestore()
     // 如果需要清空现有数据
     if (clearExisting) {
+      for (const table of storageClearOrder) await db.delete(table)
       console.log('清空现有数据...')
       try {
         if (shouldOverwriteSuperAdmin) {
@@ -311,6 +315,9 @@ export default defineEventHandler(async (event) => {
       'songBlacklist',
       'cardCodes',
       'songs',
+      'storageFiles',
+      'storageFileReferences',
+      'storageCleanupJobs',
       'songCollaborators',
       'collaborationLogs',
       'songReplayRequests',
@@ -362,6 +369,11 @@ export default defineEventHandler(async (event) => {
                     }
                     // 根据表名选择恢复策略
                     switch (tableName) {
+                      case 'storageFiles':
+                      case 'storageFileReferences':
+                      case 'storageCleanupJobs':
+                        await restoreStorageRecord(tx, tableName, record, songIdMapping)
+                        break
                       case 'musicSourcePlugins':
                       case 'musicSourcePluginRevisions':
                       case 'musicSourceConfigState':
@@ -912,6 +924,7 @@ export default defineEventHandler(async (event) => {
                           'artist',
                           'semester',
                           'cover',
+                          'storageKey',
                           'musicPlatform',
                           'musicId',
                           'musicSourceData',
@@ -926,6 +939,10 @@ export default defineEventHandler(async (event) => {
                             songData[field] = record[field]
                           }
                         })
+                        // 备份是外部产物：storageKey 仅接受合法对象 key，防路径穿越与任意签名
+                        if (songData.storageKey !== undefined) {
+                          songData.storageKey = sanitizeRestoredStorageKey(songData.storageKey)
+                        }
 
                         // 布尔字段，提供默认值
                         songData.played = record.hasOwnProperty('played') ? record.played : false
@@ -1353,6 +1370,22 @@ export default defineEventHandler(async (event) => {
                           'legalConsentDocuments',
                           'enabledPlatforms',
                           'platformOrder',
+                          'storageEnabled',
+                          'storageProvider',
+                          'storageAccessMode',
+                          'storageAccountId',
+                          'storageEndpoint',
+                          'storageRegion',
+                          'storageBucket',
+                          'storageAccessKey',
+                          'storageSecretKey',
+                          'storagePublicBaseUrl',
+                          'storagePathPrefix',
+                          'storageMaxFileSizeMb',
+                          'storageAllowedExtensions',
+                          'storagePresignPutExpiresSeconds',
+                          'storageSignedUrlTtlSeconds',
+                          'storageSignedContentType',
                           'rolePermissionTemplates',
                           'apiLogLevel',
                           'apiLogRetentionDays',

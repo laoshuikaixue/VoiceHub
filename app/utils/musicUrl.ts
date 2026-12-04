@@ -11,6 +11,7 @@ import { resolvePluginUrl } from '~/utils/pluginResolver'
 import { getExpectedDurationSeconds, isPreviewAudioUrl, PREVIEW_PRONE_PLATFORMS } from '~/utils/preview-duration'
 import { useServerErrors } from '~/composables/useLocaleText'
 import { shallowReactive } from 'vue'
+import { isStoragePlayback, resolveStoragePlayback } from '~/utils/storage-playback'
 
 /**
  * 动态获取音乐播放URL
@@ -290,6 +291,10 @@ export async function getMusicUrlResult(
   playUrl?: string,
   options?: MusicUrlResolveOptions
 ): Promise<MusicUrlResolveResult> {
+  const storedSong = options?.musicInfo?.rawItem
+  if (isStoragePlayback(storedSong)) {
+    return { url: await resolveStoragePlayback(storedSong, options?.ignoreProvidedUrl === true), source: 'storage' }
+  }
   // 如果用户提供了播放链接，优先使用
   if (!options?.ignoreProvidedUrl && playUrl && playUrl.trim()) {
     return {
@@ -701,6 +706,8 @@ export async function getMusicUrl(
   playUrl?: string,
   options?: MusicUrlResolveOptions
 ): Promise<string | null> {
+  const storedSong = options?.musicInfo?.rawItem
+  if (isStoragePlayback(storedSong)) return resolveStoragePlayback(storedSong, options?.ignoreProvidedUrl === true)
   const providedUrl = String(playUrl || '').trim()
   // 播放链路要求按当前登录态重新取链：库里的 playUrl 可能是历史试听或失效链接
   const resolveFirst =

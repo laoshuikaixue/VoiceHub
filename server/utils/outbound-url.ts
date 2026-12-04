@@ -2,6 +2,7 @@ import { isIP } from 'node:net'
 import { lookup } from 'node:dns/promises'
 import http from 'node:http'
 import https from 'node:https'
+import type { Readable } from 'node:stream'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { publicAddress, unacceptableAddress } from '~~/server/utils/music-source-plugins/network'
@@ -105,10 +106,16 @@ export async function fetchSafeOutbound(
   options: {
     method: string
     headers?: Record<string, string>
-    body?: string | Uint8Array
+    body?: string | Uint8Array | Readable
     signal?: AbortSignal
     /** 响应体上限，默认 1 MB；仅读取备份正文这类已知大体积目标显式放宽 */
     maxBytes?: number
+    /** 超过 maxBytes 时截断返回而不是报错，用于只读取文件头 */
+    truncate?: boolean
+    /** 只取响应头，拿到后立即断开，用于不支持 HEAD 的存储 */
+    headersOnly?: boolean
+    /** 逐块处理响应体，不在内存中保存完整文件 */
+    onChunk?: (chunk: Uint8Array) => Promise<void> | void
   }
 ): Promise<Response> {
   await assertSafeOutboundUrl(input)
@@ -133,7 +140,13 @@ export async function fetchSafeOutbound(
       }) as NonNullable<http.RequestOptions['lookup']>
     }, resolve)
     request.on('error', reject)
-    request.end(options.body)
+    if (options.body && typeof options.body !== 'string' && 'pipe' in options.body) {
+      const body = options.body
+      body.once('error', (error) => { request.destroy(error); reject(error) })
+      request.once('error', () => body.destroy())
+      request.once('close', () => body.destroy())
+      body.pipe(request)
+    } else request.end(options.body)
   })
 
   try {
@@ -144,10 +157,17 @@ export async function fetchSafeOutbound(
     const chunks: Buffer[] = []
     let size = 0
     const maxBytes = options.maxBytes && options.maxBytes > 0 ? options.maxBytes : 1024 * 1024
-    for await (const chunk of response) {
-      size += chunk.length
-      if (size > maxBytes) throw new Error('备份目标响应超过大小限制')
-      chunks.push(Buffer.from(chunk))
+    if (!options.headersOnly) {
+      for await (const chunk of response) {
+        size += chunk.length
+        if (size > maxBytes) {
+          if (!options.truncate) throw new Error('备份目标响应超过大小限制')
+          chunks.push(Buffer.from(chunk.subarray(0, Math.max(0, maxBytes - (size - chunk.length)))))
+          break
+        }
+        if (options.onChunk) await options.onChunk(chunk)
+        else chunks.push(Buffer.from(chunk))
+      }
     }
     signal.throwIfAborted()
     const headers = new Headers()

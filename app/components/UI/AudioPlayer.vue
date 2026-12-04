@@ -624,6 +624,7 @@ const buildFallbackResolveOptions = (song, excludeSources) => {
 // options.silent 为 true 时不弹内置换源提示，由调用方按场景自行提示
 const trySwitchPlaybackSource = async (options = { silent: false }) => {
   const song = activeSong.value
+  if (song?.audioSource === 'storage') return retryDirectPlayUrlOnce()
   if (!song?.musicPlatform || !song?.musicId || isBilibiliSong(song)) {
     return false
   }
@@ -792,7 +793,7 @@ const isInvalidTencentAudio = (duration, url) => {
 // 受授权控制的音源可能只返回试听片段；B 站与语音条目不参与判定
 const isPreviewAudio = (duration) => {
   const song = activeSong.value
-  if (!song || !PLATFORM_AUTHORIZED_PLATFORMS.includes(song.musicPlatform)) return false
+  if (!song || song.audioSource === 'storage' || !PLATFORM_AUTHORIZED_PLATFORMS.includes(song.musicPlatform)) return false
   if (song.sourceInfo?.type === 'voice') return false
   const expected = normalizeDurationSeconds(song.duration ?? song.durationSeconds)
   return isPreviewClipDuration(duration, expected)
@@ -1135,9 +1136,9 @@ const handleLoaded = async () => {
   )
 
   // 如果歌曲有平台信息，主动获取并等待歌词加载完成后单独传递歌词
-  if (props.song?.musicPlatform && props.song?.musicId) {
+  if ((props.song?.musicPlatform && props.song?.musicId) || props.song?.audioSource === 'storage') {
     // 主动触发歌词获取
-    await control.lyrics.fetchLyrics(props.song.musicPlatform, props.song.musicId, {
+    await control.lyrics.fetchLyrics(props.song.musicPlatform || '', props.song.musicId || '', {
       title: props.song.title,
       artist: props.song.artist,
       album: props.song.album
@@ -1198,15 +1199,28 @@ const retryDirectPlayUrlOnce = async () => {
   if (isRetryingDirectPlay) return false
   const song = activeSong.value
   const directUrl = getDirectPlayUrl(song)
-  if (!song?.id || !directUrl || isBilibiliSong(song)) return false
-  if (song.musicPlatform && song.musicId) return false
+  if (!song?.id || !directUrl || (isBilibiliSong(song) && song.audioSource !== 'storage')) return false
+  if (song.musicPlatform && song.musicId && song.audioSource !== 'storage') return false
   const songKey = getPreviewSongKey(song)
   const element = audioPlayer.value
   if (!songKey || !element || retriedDirectPlayKeys.has(songKey)) return false
   retriedDirectPlayKeys.add(songKey)
   isRetryingDirectPlay = true
   control.hasError.value = false
+  const isCurrent = () => activeSong.value === song
   try {
+    if (song.audioSource === 'storage') {
+      const { resolveStoragePlayback } = await import('~/utils/storage-playback')
+      const url = await resolveStoragePlayback(song, true)
+      if (!isCurrent()) return false
+      const position = element.currentTime
+      song.musicUrl = url
+      if (!await control.loadSong(song)) return false
+      if (!isCurrent()) return false
+      element.currentTime = Math.min(position, Math.max(0, element.duration - 0.1))
+      await element.play()
+      return true
+    }
     element.load()
     await element.play()
     return true

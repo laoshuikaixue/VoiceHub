@@ -12,6 +12,8 @@ import { createApiError } from '~~/server/utils/apiError'
 import { SYSTEM_SETTINGS_DEFAULTS } from '~~/server/utils/system-settings-defaults'
 import { SERVER_ERROR_CODES as codes } from '~~/server/config/constants'
 import { updateSongPlayed } from './songPlayedService'
+import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
+import { songStoragePlayback } from '~~/server/utils/storage/song-storage'
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 type Slot = typeof playTimes.$inferSelect
@@ -52,18 +54,23 @@ function broadcastWindow(date: string, slot: Slot) {
 
 async function readQueue(source: Tx | typeof db, date: string, slotId: number) {
   const { startOfDay, endOfDay } = parseScheduleDateQuery(date)!
-  return source.select({
+  const entries = await source.select({
     id: schedules.id,
     sequence: schedules.sequence,
     song: {
       id: songs.id, title: songs.title, artist: songs.artist, musicPlatform: songs.musicPlatform,
       musicId: songs.musicId, musicSourceData: songs.musicSourceData, playUrl: songs.playUrl,
-      durationSeconds: songs.durationSeconds, played: songs.played
+      durationSeconds: songs.durationSeconds, played: songs.played, storageKey: songs.storageKey
     }
   }).from(schedules).innerJoin(songs, eq(schedules.songId, songs.id))
     .where(and(eq(schedules.isDraft, false), eq(schedules.playTimeId, slotId),
       gte(schedules.playDate, startOfDay), lt(schedules.playDate, endOfDay)))
     .orderBy(asc(schedules.sequence), asc(schedules.createdAt), asc(schedules.id))
+  const config = entries.some(entry => entry.song.storageKey) ? await loadSongStorageConfig(source) : null
+  const now = getServerDate()
+  return entries.map(entry => ({ ...entry, song: {
+    ...entry.song, ...songStoragePlayback(entry.song, config, now), storageKey: undefined
+  } }))
 }
 
 function policy(slot: Slot) {
@@ -89,16 +96,16 @@ export async function readBroadcastPage(date: string, slotId: number | undefined
   return { slots: available, slotId: selected?.id ?? null, entries, duration: summarizeScheduleDuration(entries), timestamp: now.getTime(), remoteUnattended }
 }
 
-export async function lockBroadcast(tx: Tx) {
+export async function lockBroadcast(tx: Pick<Tx, 'execute'>) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('voicehub.broadcast'))`)
 }
 
-export async function readEnhancedBroadcastSafety(source: Tx | typeof db) {
+export async function readEnhancedBroadcastSafety(source: Pick<Tx, 'select'>) {
   const [settings] = await source.select({ enabled: systemSettings.broadcastEnhancedSafety }).from(systemSettings).limit(1)
   return settings?.enabled ?? SYSTEM_SETTINGS_DEFAULTS.broadcastEnhancedSafety
 }
 
-export async function prepareBroadcastSafetyChange(tx: Tx, enhanced: boolean) {
+export async function prepareBroadcastSafetyChange(tx: Pick<Tx, 'execute' | 'select' | 'delete'>, enhanced: boolean) {
   await lockBroadcast(tx)
   if (!enhanced && await readEnhancedBroadcastSafety(tx)) {
     await tx.delete(broadcastPlayback).where(lte(broadcastPlayback.expiresAt, getServerDate()))

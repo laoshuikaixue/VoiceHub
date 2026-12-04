@@ -3,10 +3,12 @@ import { getMusicUrlResult } from '~/utils/musicUrl'
 import { isPreviewClipDuration, probeAudioDuration } from '~/utils/preview-duration'
 import { PLATFORM_AUTHORIZED_PLATFORMS } from '~/utils/platforms'
 import { useAudioQuality } from '~/composables/useAudioQuality'
+import { isStoragePlayback, resolveStoragePlayback } from '~/utils/storage-playback'
 
 type BroadcastSong = {
   id: number; title: string; artist: string; musicPlatform?: string | null; musicId?: string | null;
   playUrl?: string | null; durationSeconds?: number | null; musicSourceData?: unknown
+  audioSource?: string; audioVersion?: string; playUrlExpiresAt?: number | null
 }
 
 export function useBroadcastMedia() {
@@ -85,10 +87,12 @@ export function useBroadcastMedia() {
   }
 
   function cacheKey(song: BroadcastSong, requested?: number) {
-    return JSON.stringify([song.id, song.musicPlatform, song.musicId, song.playUrl, requested ?? quality.getQuality(song.musicPlatform || '')])
+    return isStoragePlayback(song) ? JSON.stringify([song.id, song.audioVersion]) :
+      JSON.stringify([song.id, song.musicPlatform, song.musicId, song.playUrl, requested ?? quality.getQuality(song.musicPlatform || '')])
   }
 
-  function resolveSource(song: BroadcastSong, requested?: number, preferProxy = false) {
+  async function resolveSource(song: BroadcastSong, requested?: number, preferProxy = false) {
+    if (isStoragePlayback(song)) return { url: await resolveStoragePlayback(song), source: 'storage', actualQuality: null }
     const platform = song.musicPlatform || ''
     return getMusicUrlResult(platform, song.musicId || '', song.playUrl ?? undefined, {
       quality: requested ?? quality.getQuality(platform), strictComplete: true, songId: song.id, preferProxy,
@@ -201,7 +205,14 @@ export function useBroadcastMedia() {
       replaced = true
       if (!remember && objectUrl) URL.revokeObjectURL(objectUrl)
       if (!remember) objectUrl = cached ? url : null
-      await setSource(audio, url, restartAt ?? position)
+      try {
+        await setSource(audio, url, restartAt ?? position)
+      } catch (error) {
+        if (!isStoragePlayback(song) || cached || revision !== generation) throw error
+        const fresh = await resolveStoragePlayback(song, true)
+        if (revision !== generation) return 'cancelled'
+        await setSource(audio, fresh, restartAt ?? position)
+      }
       if (revision !== generation) return 'cancelled'
       if (isPreviewClipDuration(audio.duration, song.durationSeconds)) throw new Error('仅提供试听片段')
       if (!remember || resume) await audio.play()

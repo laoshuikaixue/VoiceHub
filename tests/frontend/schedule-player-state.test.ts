@@ -22,6 +22,7 @@ const dependencies: Record<string, string> = {
   '~/composables/useLyricSettings': "export const useLyricSettings = () => ({ lyricPriority: { value: 'auto' } })",
   '~/utils/bilibiliSource': "export const isBilibiliSong = song => song.musicPlatform === 'bilibili'",
   '~/utils/musicUrl': `import { PLATFORM_AUTHORIZED_PLATFORMS } from '~/utils/platforms';
+    import { isStoragePlayback, resolveStoragePlayback } from '~/utils/storage-playback';
     const getMusicUrlResult = async (...args) => ({ url: args[2]?.trim() && !args[3]?.ignoreProvidedUrl
       ? args[2].trim() : await globalThis.__resolveScheduleTestMusic(...args) });
     ${musicUrlWrapper}`,

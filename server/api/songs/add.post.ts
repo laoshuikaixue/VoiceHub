@@ -3,6 +3,10 @@ import { songs, users } from '~/drizzle/schema'
 import { and, eq, or } from 'drizzle-orm'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
+import { hasAdminPermission } from '~~/app/utils/admin-permissions'
+import { bindSongStorageFile, lockStorage, fileError, assertStorageCoverFile } from '~~/server/utils/storage/file-store'
+import { withPermissionTransaction } from '~~/server/utils/permission-admin'
+import { StorageConfigError } from '~~/server/utils/storage/provider'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -15,6 +19,10 @@ export default defineEventHandler(async (event) => {
     const user = event.context.user
     if (!user) {
       throw createApiError(401, 'AUTH_UNAUTHORIZED_ACCESS', '未授权访问')
+    }
+    // 路由守卫已按 LEGACY 规则要求 songs:write；显式复核避免守卫表调整后静默放行上传绑定
+    if (!hasAdminPermission(user, 'songs:write')) {
+      throw createApiError(403, SERVER_ERROR_CODES.COMMON_INSUFFICIENT_PERMISSION, '没有歌曲管理权限')
     }
 
     // 获取请求体
@@ -31,6 +39,7 @@ export default defineEventHandler(async (event) => {
       musicId,
       cover,
       playUrl,
+      storageKey,
       durationSeconds,
       preferredPlayTimeId
     } = body
@@ -47,6 +56,9 @@ export default defineEventHandler(async (event) => {
         throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, 'Invalid song duration (30s–1h)')
       }
     }
+
+    // 新文件只能通过完成校验的文件 ID 绑定。
+    if (storageKey) throw fileError()
 
     // 查找投稿人用户
     let requesterId = null
@@ -91,7 +103,10 @@ export default defineEventHandler(async (event) => {
     }
 
     // 创建歌曲
-    const newSongResult = await db
+    const newSong = await withPermissionTransaction(event, async tx => {
+      await lockStorage(tx)
+      await assertStorageCoverFile(tx, body.cover, user.id)
+      const [created] = await tx
       .insert(songs)
       .values({
         title: title.trim(),
@@ -104,11 +119,20 @@ export default defineEventHandler(async (event) => {
         musicSourceData,
         durationSeconds: durationSeconds ? Number(durationSeconds) : null,
         cover: cover || null,
-        playUrl: playUrl || null
+        playUrl: body.storageFileId ? null : (playUrl || null),
+        storageKey: null
       })
       .returning()
 
-    const newSong = newSongResult[0]
+      if (!created) throw fileError('STORAGE_OPERATION_FAILED', 500)
+      if (body.storageFileId) {
+        const key = await bindSongStorageFile(tx, created.id, body.storageFileId, user.id)
+        const [bound] = await tx.update(songs).set({ storageKey: key, playUrl: null }).where(eq(songs.id, created.id)).returning()
+        if (!bound) throw fileError('STORAGE_OPERATION_FAILED', 500)
+        return bound
+      }
+      return created
+    })
 
     // 获取投稿人信息
     let requesterInfo = null
@@ -137,6 +161,10 @@ export default defineEventHandler(async (event) => {
     }
   } catch (error) {
     console.error('Add song error:', error)
+
+    if (error instanceof StorageConfigError) {
+      throw createApiError(400, error.code, error.message)
+    }
 
     if (error.statusCode) {
       throw error

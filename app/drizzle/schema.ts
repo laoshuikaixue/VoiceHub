@@ -128,6 +128,8 @@ export const songs = pgTable('Song', {
   preferredPlayTimeId: integer('preferredPlayTimeId'),
   cover: text('cover'),
   playUrl: text('playUrl'),
+  // 上传到对象存储的歌曲文件 key（与 SystemSettings.storage* 配置配合）
+  storageKey: text('storageKey'),
   musicPlatform: text('musicPlatform'),
   musicId: text('musicId'),
   musicSourceData: jsonb('musicSourceData'),
@@ -146,6 +148,73 @@ export const songs = pgTable('Song', {
   // 全站投稿总量限额只按 createdAt 窗口计数，缺少以 createdAt 为前导列的索引会退化成全表扫
   index('song_created_at_idx').on(table.createdAt),
   index('song_requester_id_idx').on(table.requesterId)
+]);
+
+// 文件会话与成品共享身份，引用和清理状态跨实例持久化。
+export const storageFiles = pgTable('StorageFile', {
+  id: uuid('id').primaryKey(),
+  ownerId: integer('ownerId').references(() => users.id, { onDelete: 'set null' }),
+  purpose: text('purpose').notNull(),
+  targetHash: text('targetHash').notNull(),
+  temporaryKey: text('temporaryKey'),
+  objectKey: text('objectKey'),
+  fileName: text('fileName').notNull(),
+  extension: text('extension').notNull(),
+  contentType: text('contentType').notNull(),
+  expectedSize: bigint('expectedSize', { mode: 'number' }).notNull(),
+  size: bigint('size', { mode: 'number' }),
+  etag: text('etag'),
+  status: text('status').default('uploading').notNull(),
+  legacy: boolean('legacy').default(false).notNull(),
+  uploadExpiresAt: timestamp('uploadExpiresAt').notNull(),
+  expiresAt: timestamp('expiresAt').notNull(),
+  verifyToken: uuid('verifyToken'),
+  verifyUntil: timestamp('verifyUntil'),
+  createdAt: timestamp('createdAt').defaultNow().notNull(),
+  updatedAt: timestamp('updatedAt').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('storage_file_object_unique').on(table.targetHash, table.objectKey),
+  uniqueIndex('storage_file_temporary_unique').on(table.targetHash, table.temporaryKey),
+  index('storage_file_expiry_idx').on(table.status, table.expiresAt),
+  index('storage_file_owner_idx').on(table.ownerId, table.status),
+  check('storage_file_status_check', sql`${table.status} IN ('uploading', 'verifying', 'ready', 'delete-pending', 'deleting', 'deleted', 'retained')`),
+  check('storage_file_size_check', sql`${table.expectedSize} >= 0 AND (${table.size} IS NULL OR ${table.size} >= 0)`),
+  check('storage_file_ready_check', sql`${table.status} <> 'ready' OR ${table.objectKey} IS NOT NULL`),
+  check('storage_file_verify_check', sql`(${table.status} = 'verifying') = (${table.verifyToken} IS NOT NULL AND ${table.verifyUntil} IS NOT NULL)`),
+]);
+
+export const storageFileReferences = pgTable('StorageFileReference', {
+  id: uuid('id').primaryKey(),
+  fileId: uuid('fileId').notNull().references(() => storageFiles.id, { onDelete: 'restrict' }),
+  songId: integer('songId').notNull().references(() => songs.id, { onDelete: 'cascade' }),
+  exclusive: boolean('exclusive').default(true).notNull(),
+  createdAt: timestamp('createdAt').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('storage_reference_song_unique').on(table.songId),
+  uniqueIndex('storage_reference_exclusive_unique').on(table.fileId).where(sql`${table.exclusive} = true`),
+  index('storage_reference_file_idx').on(table.fileId),
+]);
+
+export const storageCleanupJobs = pgTable('StorageCleanupJob', {
+  id: uuid('id').primaryKey(),
+  fileId: uuid('fileId').references(() => storageFiles.id, { onDelete: 'set null' }),
+  targetHash: text('targetHash').notNull(),
+  objectKey: text('objectKey').notNull(),
+  kind: text('kind').notNull(),
+  status: text('status').default('pending').notNull(),
+  attempts: integer('attempts').default(0).notNull(),
+  availableAt: timestamp('availableAt').notNull(),
+  leaseToken: uuid('leaseToken'),
+  leaseUntil: timestamp('leaseUntil'),
+  lastError: text('lastError'),
+  createdAt: timestamp('createdAt').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('storage_cleanup_object_unique').on(table.targetHash, table.objectKey),
+  index('storage_cleanup_due_idx').on(table.status, table.availableAt),
+  check('storage_cleanup_status_check', sql`${table.status} IN ('pending', 'running', 'done', 'held')`),
+  check('storage_cleanup_kind_check', sql`${table.kind} IN ('temporary', 'candidate', 'final')`),
+  check('storage_cleanup_attempt_check', sql`${table.attempts} >= 0`),
+  check('storage_cleanup_lease_check', sql`(${table.status} = 'running') = (${table.leaseToken} IS NOT NULL AND ${table.leaseUntil} IS NOT NULL)`),
 ]);
 
 // 插件配置与不可变历史分开保存，部署快照引用精确版本。
@@ -538,6 +607,24 @@ export const systemSettings = pgTable('SystemSettings', {
   platformOrder: text('platformOrder').default('["netease","tencent","bilibili","migu"]'),
   // 角色权限模板：按角色存权限码数组，NULL 时使用 app/utils/admin-permissions 内置默认模板
   rolePermissionTemplates: jsonb('rolePermissionTemplates').$type<Record<string, string[]> | null>(),
+
+  // 通用文件存储（S3 兼容对象存储）配置
+  storageEnabled: boolean('storageEnabled').default(false).notNull(),
+  storageProvider: text('storageProvider').default('custom-s3').notNull(),
+  storageAccessMode: text('storageAccessMode').default('public').notNull(),
+  storageAccountId: text('storageAccountId'),
+  storageEndpoint: text('storageEndpoint'),
+  storageRegion: text('storageRegion'),
+  storageBucket: text('storageBucket'),
+  storageAccessKey: text('storageAccessKey'),
+  storageSecretKey: text('storageSecretKey'),
+  storagePublicBaseUrl: text('storagePublicBaseUrl'),
+  storagePathPrefix: text('storagePathPrefix').default('songs').notNull(),
+  storageMaxFileSizeMb: integer('storageMaxFileSizeMb').default(100).notNull(),
+  storageAllowedExtensions: text('storageAllowedExtensions').default('mp3,m4a,flac,wav,ogg,aac').notNull(),
+  storagePresignPutExpiresSeconds: integer('storagePresignPutExpiresSeconds').default(900).notNull(),
+  storageSignedUrlTtlSeconds: integer('storageSignedUrlTtlSeconds').default(43200).notNull(),
+  storageSignedContentType: boolean('storageSignedContentType').default(true).notNull(),
 
   // 日志管理：API 访问日志记录级别（off / errors / all），两类数据库日志保留天数（0 = 永久保留）
   apiLogLevel: text('apiLogLevel').default('all').notNull(),

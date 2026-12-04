@@ -51,7 +51,23 @@ export default defineEventHandler(async (event) => {
           enabledPlatforms: JSON.stringify([...MUSIC_SOURCE_PLATFORMS]),
           platformOrder: JSON.stringify([...MUSIC_SOURCE_PLATFORMS]),
           defaultTheme: 'System',
-          enabledThemes: JSON.stringify(['System', 'ClassicDark', 'ClassicLight', 'ModernLight'])
+          enabledThemes: JSON.stringify(['System', 'ClassicDark', 'ClassicLight', 'ModernLight']),
+          storageEnabled: false,
+          storageProvider: 'custom-s3',
+          storageAccessMode: 'public',
+          storageAccountId: null,
+          storageEndpoint: null,
+          storageRegion: null,
+          storageBucket: null,
+          storageAccessKey: null,
+          storageSecretKey: null,
+          storagePublicBaseUrl: null,
+          storagePathPrefix: 'songs',
+          storageMaxFileSizeMb: 100,
+          storageAllowedExtensions: 'mp3,m4a,flac,wav,ogg,aac',
+          storagePresignPutExpiresSeconds: 900,
+          storageSignedUrlTtlSeconds: 43200,
+          storageSignedContentType: true
         })
         .returning()
       settings = newSettingsResult[0]

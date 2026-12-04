@@ -70,6 +70,9 @@ function matchesMethod(policy: RoutePolicy, method: string): boolean {
 }
 
 export function isPublicApiPath(pathname: string, method: string): boolean {
+  if (/^\/api\/songs\/[1-9]\d*\/play-url$/.test(pathname) && ['GET', 'HEAD'].includes(method.toUpperCase())) return true
+  // 封面图由站内固定地址读取，页面与外部客户端都要能直接加载
+  if (/^\/api\/storage\/files\/[0-9a-f-]{36}\/content$/i.test(pathname) && ['GET', 'HEAD'].includes(method.toUpperCase())) return true
   return (
     PUBLIC_API_EXACT_ROUTES.some(
       (policy) => pathname === policy.path && matchesMethod(policy, method)
