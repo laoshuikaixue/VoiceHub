@@ -18,7 +18,7 @@ import { releaseCardCodeAfterSongWithdrawal } from '~~/server/services/cardCodeL
 import { getSystemSettingsCached } from '~~/server/utils/system-settings-helper'
 import { createApiError } from '~~/server/utils/apiError'
 import { getClientIP } from '~~/server/utils/ip-utils'
-import { lockStorage, releaseSongStorageFile } from '~~/server/utils/storage/file-store'
+import { lockStorage, releaseDeletedSongStorage } from '~~/server/utils/storage/file-store'
 
 export default defineEventHandler(async (event) => {
   // 检查用户认证
@@ -172,7 +172,7 @@ export default defineEventHandler(async (event) => {
       }
 
       // 删除歌曲（在事务内）
-      await releaseSongStorageFile(tx, song.id)
+      await releaseDeletedSongStorage(tx, [song.id])
       await tx.delete(songs).where(eq(songs.id, body.songId))
     })
 

@@ -14,7 +14,8 @@ import { getServerDate } from '~~/server/utils/serverTime'
 import { validatePlayDateString } from '~~/server/utils/play-slot'
 import { getClientIP } from '~~/server/utils/ip-utils'
 import { hasAdminPermission } from '~~/app/utils/admin-permissions'
-import { bindSongStorageFile, lockStorage, fileError, assertStorageCoverFile } from '~~/server/utils/storage/file-store'
+import { parseStorageCoverUrl } from '~~/app/utils/storage-cover'
+import { bindSongStorageFile, lockStorage, fileError, assertStorageCoverFile, releaseStorageCover } from '~~/server/utils/storage/file-store'
 import { withPermissionTransaction } from '~~/server/utils/permission-admin'
 import { StorageConfigError } from '~~/server/utils/storage/provider'
 
@@ -262,6 +263,9 @@ export default defineEventHandler(async (event) => {
         .set(updateData)
         .where(eq(songs.id, songId))
         .returning()
+      if (body.cover !== undefined && parseStorageCoverUrl(body.cover) !== parseStorageCoverUrl(lockedSong.cover)) {
+        await releaseStorageCover(tx, lockedSong.cover, [songId])
+      }
       return result[0]
     })
 

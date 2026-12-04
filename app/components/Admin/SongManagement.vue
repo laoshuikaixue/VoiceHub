@@ -1294,6 +1294,7 @@
               :duration-seconds="activeAudioDurationSeconds"
               :title="activeForm.title"
               :artist="activeForm.artist"
+              :saved="savedUploads"
               :disabled="showEditModal ? editLoading : addLoading"
               @update:storage-key="setActiveStorageKey"
               @update:storage-file-id="setActiveStorageFileId"
@@ -1561,6 +1562,11 @@ const playDateMin = computed(() => getBeijingDateString())
 const editLoading = ref(false)
 // 音频上传中禁止保存
 const audioUploading = ref(false)
+// 保存成功的上传文件，关闭弹窗时不删除
+const savedUploads = ref(null)
+const rememberSavedUploads = (form) => {
+  savedUploads.value = { storageFileId: form.storageFileId || null, cover: form.cover || '' }
+}
 const refreshDurationLoading = ref(false)
 const refreshCoverLoading = ref(false)
 const editForm = ref({
@@ -2523,6 +2529,7 @@ const editSong = (song) => {
   }
 
   audioUploading.value = false
+  savedUploads.value = null
   showEditModal.value = true
 }
 
@@ -2642,6 +2649,7 @@ const saveEditSong = async () => {
           : Number(editForm.value.durationSeconds),
       selectionToken
     })
+    rememberSavedUploads(editForm.value)
 
     await refreshSongs()
     showEditModal.value = false
@@ -2796,6 +2804,7 @@ const cancelClearSubmissionNote = () => {
 const openAddSongModal = () => {
   if (!can('songs:write')) return
   audioUploading.value = false
+  savedUploads.value = null
   addForm.value = {
     title: '',
     artist: '',
@@ -2888,6 +2897,7 @@ const saveAddSong = async () => {
           ? null
           : Number(addForm.value.durationSeconds)
     })
+    rememberSavedUploads(addForm.value)
 
     await refreshSongs()
     showAddSongModal.value = false

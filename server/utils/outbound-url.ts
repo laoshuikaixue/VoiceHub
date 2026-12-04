@@ -152,7 +152,7 @@ export async function fetchSafeOutbound(
   try {
     const status = response.statusCode || 502
     if (status >= 300 && status < 400 && status !== 304) {
-      throw new Error('备份目标发生重定向，请配置最终地址')
+      throw Object.assign(new Error('备份目标发生重定向，请配置最终地址'), { code: 'OUTBOUND_REDIRECT' })
     }
     const chunks: Buffer[] = []
     let size = 0

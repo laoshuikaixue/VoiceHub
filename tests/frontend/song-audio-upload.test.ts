@@ -159,12 +159,14 @@ function uploadHarness(options: {
   cover?: (body: Record<string, unknown>) => { success?: boolean; cover?: string }
   title?: string
   artist?: string
+  saved?: { storageFileId: string | null; cover: string } | null
 } = {}) {
   const events: { name: string; value: unknown }[] = []
   const toasts: { message: string; type: string }[] = []
   const uploads: { endpoint: string; file: File }[] = []
   const searches: Record<string, unknown>[] = []
   const coverRequests: Record<string, unknown>[] = []
+  const deletes: string[] = []
   let beforeUnmount = () => {}
   class AudioStub {
     duration = 180.4
@@ -193,6 +195,7 @@ function uploadHarness(options: {
         coverRequests.push(init.body as Record<string, unknown>)
         return options.cover ? options.cover(init.body as Record<string, unknown>) : { success: false }
       }
+      if (init.method === 'DELETE') deletes.push(path)
       return {}
     },
     useLocale: () => ({ admin: Vue.ref(zhAdmin), common: Vue.ref(zhCommonMessages) }),
@@ -218,11 +221,11 @@ function uploadHarness(options: {
   const definition = new Function(...parameters.map(([key]) => key), `${script}; return definition`)(...parameters.map(([, value]) => value))
   const scope = Vue.effectScope()
   const state = scope.run(() => definition.setup({ storageKey: null, storageFileId: null, durationSeconds: 180,
-    title: options.title ?? '标签歌名', artist: options.artist ?? '标签歌手',
+    title: options.title ?? '标签歌名', artist: options.artist ?? '标签歌手', saved: options.saved ?? null,
     disabled: false, maxFileSizeMb: null, allowedExtensions: null }, {
     expose: () => {}, emit: (name: string, value: unknown) => events.push({ name, value })
   }))
-  return { state, events, toasts, uploads, searches, coverRequests, stop: () => { beforeUnmount(); scope.stop() } }
+  return { state, events, toasts, uploads, searches, coverRequests, deletes, stop: () => { beforeUnmount(); scope.stop() } }
 }
 
 const completion = (file: File, metadata: unknown) => ({ fileId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', metadata, fileName: file.name, fileSize: file.size })
@@ -419,6 +422,50 @@ test('取消或关闭弹窗后，迟到的封面结果不能填入表单', async
       await completed
       assert.equal(view.events.find(event => event.name === 'update:cover'), undefined)
       assert.equal(view.state.uploading.value, false)
+      // 迟到的封面文件不进入表单，立即删除
+      assert.deepEqual(view.deletes, ['/api/admin/storage/song-cover/uploads/11111111-2222-4333-8444-555555555555'])
     } finally { view.stop() }
   }
+})
+
+const coverId = '11111111-2222-4333-8444-555555555555'
+const coverDelete = `/api/admin/storage/song-cover/uploads/${coverId}`
+
+test('未保存即关闭弹窗时删除本次上传的封面，已保存的保留', async () => {
+  for (const saved of [null, { storageFileId: null, cover: storageCoverUrl(coverId) }]) {
+    const view = uploadHarness({ saved })
+    const file = taggedFile()
+    const metadata = await view.state.validateAndRead(file, new AbortController().signal)
+    await view.state.handleCompleted(completion(file, metadata))
+    view.stop()
+    assert.deepEqual(view.deletes, saved ? [] : [coverDelete])
+  }
+})
+
+test('匹配封面替换未保存的内嵌封面时删除旧文件', async () => {
+  const view = uploadHarness({ search: (params) => ({ success: true, data: params.platform === 'netease' ? [searchItem()] : [] }) })
+  try {
+    const file = taggedFile()
+    const metadata = await view.state.validateAndRead(file, new AbortController().signal)
+    await view.state.handleCompleted(completion(file, metadata))
+    await view.state.runMatch()
+    view.state.matchFields.value.cover = true
+    view.state.selectedMatchKey.value = view.state.matchCandidates.value[0].key
+    await view.state.applyMatch()
+    assert.equal(view.events.at(-1)?.value, 'https://cdn.example.com/cover.jpg')
+    assert.deepEqual(view.deletes, [coverDelete])
+    view.stop()
+    assert.deepEqual(view.deletes, [coverDelete])
+  } finally { view.stop() }
+})
+
+test('通用上传器替换、移除或关闭时删除未保存的成品，保留已保存文件', () => {
+  assert.match(uploader, /discardReady\(result\.fileId\)\s*pendingReady = result\.fileId/)
+  assert.match(uploader, /const discardReady = \(keepId = null\) =>/)
+  assert.doesNotMatch(uploader, /boundId/)
+  assert.match(component, /uploadRef\.value\?\.discardReady\(props\.saved\?\.storageFileId \|\| null\)/)
+  assert.match(management, /:saved="savedUploads"/)
+  // 保存接口成功后、关闭弹窗前登记已保存文件
+  assert.match(management, /rememberSavedUploads\(editForm\.value\)\s*await refreshSongs\(\)\s*showEditModal\.value = false/)
+  assert.match(management, /rememberSavedUploads\(addForm\.value\)\s*await refreshSongs\(\)\s*showAddSongModal\.value = false/)
 })

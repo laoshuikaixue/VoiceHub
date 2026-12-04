@@ -93,7 +93,6 @@
             ref="uploadRef"
             endpoint="/api/admin/storage/song-audio/uploads"
             :accept="acceptAttribute"
-            :bound-id="storageFileId"
             :disabled="disabled || !canWrite || coverUploading"
             :validate="validateAndRead"
             @select="handleSelect"
@@ -167,6 +166,8 @@ const props = defineProps({
   durationSeconds: { type: Number, default: null },
   title: { type: String, default: '' },
   artist: { type: String, default: '' },
+  // 保存成功后由父组件传入已保存的 { storageFileId, cover }，关闭时保留这些文件
+  saved: { type: Object, default: null },
   disabled: { type: Boolean, default: false },
   maxFileSizeMb: { type: Number, default: null },
   allowedExtensions: { type: Array, default: null }
@@ -207,6 +208,8 @@ let pendingAudio = null
 let cancelDurationRead = null
 let objectUrl = ''
 let coverController = null
+// 本次弹窗上传、尚未保存的封面文件
+let draftCoverId = null
 let matchController = null
 let disposed = false
 const MATCH_LIMIT = 5
@@ -361,6 +364,13 @@ const handleSelect = (file) => {
   currentFile.value = file
   uploadError.value = ''
 }
+const discardCover = (id) => {
+  if (id) void $fetch(`/api/admin/storage/song-cover/uploads/${id}`, { method: 'DELETE', retry: 0 }).catch(() => {})
+}
+const replaceDraftCover = (id) => {
+  if (draftCoverId && draftCoverId !== id) discardCover(draftCoverId)
+  draftCoverId = id
+}
 const handleCompleted = async (result) => {
   if (disposed) return
   uploadedFile.value = { name: result.fileName, size: result.fileSize }
@@ -378,7 +388,11 @@ const handleCompleted = async (result) => {
   emit('uploading-change', true)
   try {
     const uploaded = await uploadStorageFile('/api/admin/storage/song-cover/uploads', coverFile, { signal: controller.signal })
-    if (!disposed && !controller.signal.aborted) emit('update:cover', storageCoverUrl(uploaded.fileId))
+    if (disposed || controller.signal.aborted) discardCover(uploaded.fileId)
+    else {
+      replaceDraftCover(uploaded.fileId)
+      emit('update:cover', storageCoverUrl(uploaded.fileId))
+    }
   } catch (error) {
     if (!disposed && !controller.signal.aborted) {
       console.error('内嵌封面上传失败:', error)
@@ -489,7 +503,10 @@ const applyMatch = async () => {
           // 权威封面获取失败时保持无封面
         }
       }
-      if (cover) emit('update:cover', cover.startsWith('//') ? `https:${cover}` : cover)
+      if (cover) {
+        replaceDraftCover(null)
+        emit('update:cover', cover.startsWith('//') ? `https:${cover}` : cover)
+      }
     }
     closeMatch()
   } finally {
@@ -512,6 +529,10 @@ onBeforeUnmount(() => {
   disposed = true
   coverController?.abort()
   matchController?.abort()
+  // 未保存的上传随弹窗关闭删除
+  if (draftCoverId && storageCoverUrl(draftCoverId) !== props.saved?.cover) discardCover(draftCoverId)
+  draftCoverId = null
+  uploadRef.value?.discardReady(props.saved?.storageFileId || null)
   if (cancelDurationRead) cancelDurationRead()
   if (pendingAudio) {
     pendingAudio.onloadedmetadata = null

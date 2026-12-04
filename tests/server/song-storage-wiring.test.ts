@@ -78,7 +78,14 @@ test('写接口只接受完成校验的文件 ID，删除链路改为登记持�
   assert.match(update, /bindSongStorageFile/)
   assert.doesNotMatch(update, /assertStorageKeyInPrefix/)
   assert.match(importSource, /storageKey: null/)
-  assert.match(remove, /releaseSongStorageFile/)
+  // 删除歌曲的四条路径同时释放音频与未共用的站内封面
+  for (const path of ['../../server/api/admin/songs/delete.post.ts', '../../server/api/admin/songs/reject.post.ts',
+    '../../server/api/admin/songs/batch-reject.post.ts', '../../server/api/songs/withdraw.post.ts']) {
+    const source = read(path)
+    assert.match(source, /releaseDeletedSongStorage\(tx, /, path)
+    assert.ok(source.indexOf('releaseDeletedSongStorage(tx') < source.indexOf('tx.delete(songs)'), path)
+  }
+  assert.match(update, /releaseStorageCover\(tx, lockedSong\.cover, \[songId\]\)/)
   assert.doesNotMatch(remove, /deleteSongStorageObjectIfUnreferenced/)
   // 管理端重播申请响应不得回传存储对象 key
   const replay = read('../../server/api/admin/replay-requests/index.get.ts')

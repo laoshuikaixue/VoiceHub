@@ -4,14 +4,13 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { createStorageUploadError, uploadStorageFile } from '~/utils/storage-upload'
 
 const props = defineProps({
   endpoint: { type: String, required: true },
   accept: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
-  boundId: { type: String, default: null },
   validate: { type: Function, required: true }
 })
 const emit = defineEmits(['select', 'complete', 'error', 'uploading-change', 'progress', 'phase'])
@@ -24,10 +23,8 @@ let controller = null
 let generation = 0
 let fileId = null
 let pendingReady = null
-// 已被业务保存引用的成品不能再随取消或移除删除。
-let committed = null
-watch(() => props.boundId, (id) => { if (id && id === pendingReady) committed = id })
 const setPhase = (value) => { phase.value = value; emit('phase', value) }
+// 服务端拒绝删除已被业务引用的文件，已保存的成品不会被误删。
 const discard = (id) => {
   if (id) void $fetch(`${props.endpoint}/${id}`, { method: 'DELETE', retry: 0 }).catch(() => {})
 }
@@ -38,10 +35,11 @@ const cancel = () => {
   fileId = null
 }
 const open = () => { if (!props.disabled && !uploading.value) input.value?.click() }
-const discardReady = () => {
+// 删除本次上传但未保存的成品；keepId 为已保存的文件。
+const discardReady = (keepId = null) => {
   const id = pendingReady
   pendingReady = null
-  if (id && id !== props.boundId && id !== committed) discard(id)
+  if (id && id !== keepId) discard(id)
 }
 const selectFile = async (event) => {
   const file = event.target.files?.[0]
@@ -65,7 +63,8 @@ const selectFile = async (event) => {
       onProgress: (value) => { progress.value = value; emit('progress', value) }
     })
     if (version !== generation) return
-    // 上一次未绑定的成品交由服务端过期清理，避免删除已保存歌曲的文件。
+    // 新成品替换表单中上一次未保存的上传。
+    discardReady(result.fileId)
     pendingReady = result.fileId
     fileId = null
     progress.value = 100

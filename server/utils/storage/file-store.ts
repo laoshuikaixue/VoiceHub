@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, ne, notInArray, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { songs, storageFiles, storageFileReferences, storageCleanupJobs } from '~/drizzle/schema'
 import { createApiError } from '../apiError'
@@ -9,7 +9,8 @@ import { withPermissionTransaction, type PermissionTransaction } from '../permis
 import { loadSongStorageRuntimeConfig } from './settings'
 import { storageTargetHash, validateStorageUpload, getStoragePolicyLimits } from './file-policy'
 import { normalizeStoragePathPrefix, isStorageKeyInPrefix } from './song-storage'
-import { parseStorageCoverUrl, storageCoverUrl, STORAGE_COVER_URL_PREFIX, STORAGE_COVER_URL_SUFFIX } from '../../../app/utils/storage-cover.ts'
+import { isStorageCoverUrl, parseStorageCoverUrl, storageCoverUrl, STORAGE_COVER_URL_PREFIX, STORAGE_COVER_URL_SUFFIX } from '../../../app/utils/storage-cover.ts'
+import { storageCoverReleasable } from './cleanup-policy'
 import { presignStorageUrl } from './s3-presign'
 import { collectStorageConfigErrors } from './provider'
 import type { StorageConfig } from './types'
@@ -103,6 +104,29 @@ export async function releaseSongStorageFile(tx: StorageTx, songId: number) {
     await tx.update(storageFiles).set({ status: 'delete-pending', updatedAt: getServerDate() }).where(eq(storageFiles.id, file.id))
     if (file.objectKey) await queueStorageCleanup(tx, file.id, file.targetHash, file.objectKey, 'final')
   }
+}
+
+// 站内封面不再被其它歌曲引用时立即入队清理；excludeSongIds 为本次删除或换封面的歌曲。
+export async function releaseStorageCover(tx: StorageTx, cover: unknown, excludeSongIds: number[]) {
+  const id = parseStorageCoverUrl(cover)
+  if (!id) return
+  await lockStorage(tx)
+  const [file] = await tx.select().from(storageFiles).where(eq(storageFiles.id, id)).limit(1).for('update')
+  const [other] = await tx.select({ id: songs.id }).from(songs).where(and(eq(songs.cover, storageCoverUrl(id)),
+    excludeSongIds.length ? notInArray(songs.id, excludeSongIds) : undefined)).limit(1)
+  if (!file || !storageCoverReleasable(file, Boolean(other))) return
+  await tx.update(storageFiles).set({ status: 'delete-pending', verifyToken: null, verifyUntil: null, updatedAt: getServerDate() }).where(eq(storageFiles.id, id))
+  if (file.objectKey) await queueStorageCleanup(tx, file.id, file.targetHash, file.objectKey, 'final')
+}
+
+// 删除歌曲前调用：释放音频引用与不再使用的站内封面。
+export async function releaseDeletedSongStorage(tx: StorageTx, songIds: number[]) {
+  if (!songIds.length) return
+  await lockStorage(tx)
+  const rows = await tx.select({ id: songs.id, cover: songs.cover }).from(songs).where(inArray(songs.id, songIds))
+  for (const row of rows) await releaseSongStorageFile(tx, row.id)
+  const covers = new Set(rows.map(row => row.cover).filter(isStorageCoverUrl))
+  for (const cover of covers) await releaseStorageCover(tx, cover, songIds)
 }
 
 export async function bindSongStorageFile(tx: StorageTx, songId: number, value: unknown, ownerId: number): Promise<string | null> {

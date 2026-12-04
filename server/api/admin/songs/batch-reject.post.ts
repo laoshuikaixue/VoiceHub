@@ -6,7 +6,7 @@ import { createSongRejectedNotification } from '../../../services/notificationSe
 import { createApiError } from '~~/server/utils/apiError'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
-import { lockStorage, releaseSongStorageFile } from '~~/server/utils/storage/file-store'
+import { lockStorage, releaseDeletedSongStorage } from '~~/server/utils/storage/file-store'
 
 // 单次批量驳回的歌曲数量上限
 const MAX_BATCH_REJECT_COUNT = 1000
@@ -110,7 +110,7 @@ export default defineEventHandler(async (event) => {
       }
 
       // 批量删除歌曲
-      for (const song of existingSongs) await releaseSongStorageFile(tx, song.id)
+      await releaseDeletedSongStorage(tx, existingSongs.map(song => song.id))
       rejectedSongs = await tx.delete(songs).where(inArray(songs.id, existingIds)).returning()
       console.log(`歌曲批量删除完成`)
     })

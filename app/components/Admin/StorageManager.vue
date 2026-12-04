@@ -429,8 +429,8 @@
                   <p class="text-[10px] font-bold text-text-secondary">
                     {{ locale.cleanupStates?.[job.status] || job.status }} · {{ formatLocale(locale.cleanupAttempts, '', job.attempts) }}
                   </p>
-                  <p v-if="job.lastError" class="text-[10px] text-error break-all">
-                    {{ job.lastError }}
+                  <p v-if="job.lastError" class="text-[10px] break-all" :class="job.status === 'held' ? 'text-text-tertiary' : 'text-error'">
+                    {{ cleanupErrorText(job.lastError) }}
                   </p>
                 </li>
               </ul>
@@ -491,14 +491,24 @@ const runMaintenance = async operation => {
   maintenanceBusy.value = true
   maintenanceError.value = ''
   try {
-    if (operation === 'cleanup') await $fetch('/api/admin/storage/cleanup/drain', { method: 'POST' })
+    let result = null
+    if (operation === 'cleanup') result = await $fetch('/api/admin/storage/cleanup/drain', { method: 'POST' })
     if (operation === 'requeue') await $fetch('/api/admin/storage/cleanup/requeue', { method: 'POST' })
     if (operation === 'backfill') await $fetch('/api/admin/storage/backfill', { method: 'POST' })
     cleanupStatus.value = await $fetch('/api/admin/storage/cleanup')
-    if (operation !== 'status') showToast(locale.value.maintenanceDone, 'success')
+    if (result) showToast(formatLocale(locale.value.cleanupResult, '', result.completed || 0, result.failed || 0, result.held || 0), result.failed ? 'warning' : 'success')
+    else if (operation !== 'status') showToast(locale.value.maintenanceDone, 'success')
   } catch (error) {
     maintenanceError.value = localizeServerError(error, locale.value.loadFailed)
   } finally { maintenanceBusy.value = false }
+}
+
+// 清理任务原因码本地化，未知码原样显示
+const cleanupErrorText = (code) => {
+  const value = String(code || '')
+  const status = /^http_(\d+)$/.exec(value)?.[1]
+  if (status) return formatLocale(locale.value.cleanupErrors?.http, '', status)
+  return locale.value.cleanupErrors?.[value] || value
 }
 
 // 自检步骤正文按失败原因码本地化；成功步骤只显示「通过」，避免英文界面出现中文

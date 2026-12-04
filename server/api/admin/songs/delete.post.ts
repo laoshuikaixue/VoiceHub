@@ -3,7 +3,7 @@ import { db } from '~/drizzle/db'
 import { schedules, songs, votes, requestTimes } from '~/drizzle/schema'
 import { eq, sql } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
-import { lockStorage, releaseSongStorageFile } from '~~/server/utils/storage/file-store'
+import { lockStorage, releaseDeletedSongStorage } from '~~/server/utils/storage/file-store'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
       }
 
       // 删除歌曲
-      await releaseSongStorageFile(tx, song.id)
+      await releaseDeletedSongStorage(tx, [song.id])
       const deletedSong = await tx.delete(songs).where(eq(songs.id, body.songId)).returning()
       const deletedSongData = deletedSong[0]
 

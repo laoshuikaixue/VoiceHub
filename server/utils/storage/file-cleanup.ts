@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray, lte, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, lte, or, sql } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { storageFiles, storageFileReferences, storageCleanupJobs, songs } from '~/drizzle/schema'
 import { STORAGE_UPLOAD_LIMITS as limits } from '../../config/constants'
@@ -9,7 +9,8 @@ import { storageTargetHash } from './file-policy'
 import { isStorageKeyInPrefix } from './song-storage'
 import { lockStorage, queueStorageCleanup } from './file-store'
 import { storageRequest } from './file-upload'
-import { CLEANUP_HELD_REASON, cleanupJobMustHold, heldJobRequeueable, shouldCheckCoverReference } from './cleanup-policy'
+import { classifyCleanupError, cleanupHoldReason, cleanupHttpError, cleanupRetryDelayMs, heldJobRequeueable,
+  shouldCheckCoverReference, type CleanupErrorCode } from './cleanup-policy'
 import { storageCoverUrl, STORAGE_COVER_URL_PREFIX, STORAGE_COVER_URL_SUFFIX } from '../../../app/utils/storage-cover.ts'
 
 async function queueExpiredFiles() {
@@ -51,11 +52,12 @@ async function claimCleanup() {
     const [coverReference] = shouldCheckCoverReference(currentObject, job.fileId)
       ? await tx.select({ id: songs.id }).from(songs).where(eq(songs.cover, storageCoverUrl(job.fileId!))).limit(1)
       : []
-    if (cleanupJobMustHold({ safe, legacyReference: Boolean(legacyReference), coverReference: Boolean(coverReference),
-      reference: Boolean(reference), currentObject, fileStatus: file?.status ?? null })) {
+    const holdReason = cleanupHoldReason({ safe, legacyReference: Boolean(legacyReference), coverReference: Boolean(coverReference),
+      reference: Boolean(reference), currentObject, fileStatus: file?.status ?? null })
+    if (holdReason) {
       await tx.update(storageCleanupJobs).set({ status: 'held', leaseToken: null, leaseUntil: null,
-        lastError: CLEANUP_HELD_REASON }).where(eq(storageCleanupJobs.id, job.id))
-      return null
+        lastError: holdReason }).where(eq(storageCleanupJobs.id, job.id))
+      return 'held' as const
     }
     if (currentObject) await tx.update(storageFiles).set({ status: 'deleting', updatedAt: now }).where(eq(storageFiles.id, file.id))
     const leaseToken = randomUUID()
@@ -65,30 +67,43 @@ async function claimCleanup() {
   })
 }
 
-export async function drainStorageCleanup() {
+// 手动清理时跳过失败退避；未执行过的任务（如上传宽限期内的临时对象）保持原定时间。
+async function retryFailedCleanupNow() {
+  await db.update(storageCleanupJobs).set({ availableAt: getServerDate() }).where(and(
+    eq(storageCleanupJobs.status, 'pending'), gt(storageCleanupJobs.attempts, 0), gt(storageCleanupJobs.availableAt, getServerDate())))
+}
+
+export async function drainStorageCleanup(options: { retryFailed?: boolean } = {}) {
   const deadline = getServerTimestamp() + limits.CLEANUP_BUDGET_MS
   await queueExpiredFiles()
+  if (options.retryFailed) await retryFailedCleanupNow()
   let claimed = 0
   let completed = 0
   let failed = 0
+  let held = 0
   const worker = async () => {
+    // 预算只限制领取新任务，单次删除使用独立超时。
     while (claimed < limits.CLEANUP_BATCH && getServerTimestamp() < deadline) {
       claimed++
       const job = await claimCleanup()
       if (!job) return
-      let error: string | null = null
+      if (job === 'held') { held++; continue }
+      let error: CleanupErrorCode | null = null
       try {
         const response = await storageRequest(job.config, job.objectKey, 'DELETE', {},
-          AbortSignal.timeout(Math.max(1, deadline - getServerTimestamp())))
-        if (!response.ok && response.status !== 404) error = `HTTP ${response.status}`
-      } catch { error = '存储对象清理失败' }
+          AbortSignal.timeout(limits.CLEANUP_REQUEST_TIMEOUT_MS))
+        error = cleanupHttpError(response.status)
+      } catch (cause) {
+        error = classifyCleanupError(cause)
+        console.warn(`[Storage] 清理对象失败 ${job.objectKey}: ${error}`, (cause as Error)?.message || cause)
+      }
       await db.transaction(async tx => {
         await lockStorage(tx)
         const [owned] = await tx.select().from(storageCleanupJobs).where(and(eq(storageCleanupJobs.id, job.id),
           eq(storageCleanupJobs.leaseToken, job.leaseToken))).limit(1).for('update')
         if (!owned) return
         await tx.update(storageCleanupJobs).set({ status: error ? 'pending' : 'done', leaseToken: null, leaseUntil: null,
-          lastError: error, availableAt: new Date(getServerTimestamp() + Math.min(3600_000, 30_000 * 2 ** Math.min(job.attempts, 7)))
+          lastError: error, availableAt: new Date(getServerTimestamp() + cleanupRetryDelayMs(job.attempts))
         }).where(eq(storageCleanupJobs.id, job.id))
         if (!error && job.currentObject && job.fileId) await tx.update(storageFiles).set({ status: 'deleted', updatedAt: getServerDate() }).where(eq(storageFiles.id, job.fileId))
       })
@@ -102,7 +117,7 @@ export async function drainStorageCleanup() {
     eq(storageFiles.status, 'delete-pending'), sql`${storageFiles.objectKey} IS NULL`,
     sql`NOT EXISTS (SELECT 1 FROM ${storageCleanupJobs} j WHERE j."fileId" = ${storageFiles.id} AND j.status <> 'done')`
   ))
-  return { success: true, completed, failed }
+  return { success: true, completed, failed, held }
 }
 
 /** 把保留任务重新排队；领取时仍会复核引用与目标，历史保留文件不参与。 */
@@ -132,6 +147,7 @@ export async function storageCleanupStatus() {
     .from(storageCleanupJobs).groupBy(storageCleanupJobs.status)
   const recent = await db.select({ id: storageCleanupJobs.id, status: storageCleanupJobs.status,
     attempts: storageCleanupJobs.attempts, lastError: storageCleanupJobs.lastError })
-    .from(storageCleanupJobs).where(inArray(storageCleanupJobs.status, ['pending', 'held'])).limit(20)
+    .from(storageCleanupJobs).where(inArray(storageCleanupJobs.status, ['pending', 'held']))
+    .orderBy(desc(storageCleanupJobs.attempts)).limit(20)
   return { counts, recent }
 }
