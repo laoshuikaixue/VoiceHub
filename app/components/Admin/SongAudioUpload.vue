@@ -21,14 +21,71 @@
           <p v-if="uploadedFile" class="text-[10px] text-text-tertiary font-medium break-all">
             {{ uploadText('uploadedFile', uploadedFile.name, formatFileSize(uploadedFile.size)) }}
           </p>
-          <button
-            type="button"
-            :disabled="disabled || uploading"
-            class="flex items-center gap-1.5 px-3 py-1.5 bg-bg-tertiary hover:bg-bg-quaternary text-error text-[11px] font-black rounded-lg border border-border-tertiary-30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-            @click="removeFile"
-          >
-            <Trash2 :size="12" /> {{ uploadText('remove') }}
-          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              :disabled="disabled || uploading"
+              class="flex items-center gap-1.5 px-3 py-1.5 bg-bg-tertiary hover:bg-bg-quaternary text-error text-[11px] font-black rounded-lg border border-border-tertiary-30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              @click="removeFile"
+            >
+              <Trash2 :size="12" /> {{ uploadText('remove') }}
+            </button>
+            <button
+              type="button"
+              :disabled="disabled || uploading || matching"
+              class="flex items-center gap-1.5 px-3 py-1.5 bg-bg-tertiary hover:bg-bg-quaternary text-text-secondary text-[11px] font-black rounded-lg border border-border-tertiary-30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              @click="runMatch"
+            >
+              <AppSpinner v-if="matching" :size="12" />
+              <Search v-else :size="12" />
+              {{ matching ? uploadText('matching') : uploadText('match') }}
+            </button>
+          </div>
+          <div v-if="matchOpen" class="space-y-2">
+            <p v-if="matchError" class="text-[10px] text-text-tertiary">
+              {{ matchError }}
+            </p>
+            <ul v-if="matchCandidates.length" class="space-y-1">
+              <li v-for="item in matchCandidates" :key="item.key">
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-[11px] transition-all"
+                  :class="item.key === selectedMatchKey ? 'border-border-tertiary bg-bg-tertiary' : 'border-border-secondary-50 hover:bg-bg-tertiary'"
+                  @click="selectedMatchKey = item.key"
+                >
+                  <img v-if="item.cover" :src="item.cover" alt="" class="h-7 w-7 shrink-0 rounded object-cover">
+                  <span class="min-w-0 flex-1 truncate text-text-secondary">{{ item.title }} · {{ item.artist }}</span>
+                </button>
+              </li>
+            </ul>
+            <div v-if="matchCandidates.length" class="flex flex-wrap items-center gap-1.5">
+              <label
+                v-for="field in matchFieldKeys"
+                :key="field"
+                class="flex cursor-pointer items-center gap-1 rounded-lg bg-bg-tertiary px-2 py-1 text-[10px] font-bold text-text-secondary"
+              >
+                <input v-model="matchFields[field]" type="checkbox" class="accent-primary">
+                {{ uploadText(`matchField_${field}`) }}
+              </label>
+            </div>
+            <div v-if="matchCandidates.length" class="flex items-center gap-2">
+              <button
+                type="button"
+                :disabled="!selectedMatch || applyingMatch || !anyMatchField"
+                class="px-3 py-1.5 bg-primary-hover hover:bg-primary text-text-primary text-[11px] font-black rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                @click="applyMatch"
+              >
+                {{ uploadText('matchApply') }}
+              </button>
+              <button
+                type="button"
+                class="px-3 py-1.5 bg-bg-tertiary hover:bg-bg-quaternary text-text-tertiary text-[11px] font-bold rounded-lg transition-all"
+                @click="closeMatch"
+              >
+                {{ commonText('cancel') }}
+              </button>
+            </div>
+          </div>
         </div>
 
         <template v-if="config.enabled">
@@ -89,11 +146,15 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import StorageFileUpload from '~/components/UI/Common/StorageFileUpload.vue'
-import { Check, Trash2, Upload, X } from '@lucide/vue'
+import { Check, Search, Trash2, Upload, X } from '@lucide/vue'
 import { AUDIO_UPLOAD_DEFAULT_LIMITS, formatFileSize, validateAudioFile } from '~/utils/audio-upload'
 import { readAudioFileMetadata, toCoverUploadFile } from '~/utils/audio-metadata'
 import { uploadStorageFile } from '~/utils/storage-upload'
 import { storageCoverUrl } from '~/utils/storage-cover'
+import { SONG_MATCH_HIGH_SCORE, normalizeMatchCandidate } from '~/utils/song-match'
+import { isPluginPlatform } from '~/utils/pluginPlatform'
+import { useMusicSources } from '~/composables/useMusicSources'
+import { usePlatformConfig } from '~/composables/usePlatformConfig'
 import { useLocale } from '~/utils/locale'
 import { formatLocaleValue, useServerErrors } from '~/composables/useLocaleText'
 import { usePermissions } from '~/composables/usePermissions'
@@ -104,11 +165,13 @@ const props = defineProps({
   storageKey: { type: String, default: null },
   storageFileId: { type: String, default: null },
   durationSeconds: { type: Number, default: null },
+  title: { type: String, default: '' },
+  artist: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
   maxFileSizeMb: { type: Number, default: null },
   allowedExtensions: { type: Array, default: null }
 })
-const emit = defineEmits(['update:storageKey', 'update:storageFileId', 'update:durationSeconds', 'update:cover', 'metadata', 'uploading-change'])
+const emit = defineEmits(['update:storageKey', 'update:storageFileId', 'update:durationSeconds', 'update:cover', 'metadata', 'apply-match', 'uploading-change'])
 
 // 时长口径与歌曲时长校验一致
 const MIN_DURATION_SECONDS = 30
@@ -125,6 +188,8 @@ const { can } = usePermissions()
 const canWrite = computed(() => can('songs:write'))
 const { showToast } = useToast()
 const { localize: localizeServerError } = useServerErrors()
+const musicSources = useMusicSources()
+const { getAvailablePlatforms, loadPlatformConfig } = usePlatformConfig()
 
 const configLoaded = ref(false)
 const configLoading = ref(false)
@@ -142,7 +207,23 @@ let pendingAudio = null
 let cancelDurationRead = null
 let objectUrl = ''
 let coverController = null
+let matchController = null
 let disposed = false
+const MATCH_LIMIT = 5
+const matchFieldKeys = ['cover', 'title', 'artist', 'source']
+const matching = ref(false)
+const matchOpen = ref(false)
+const matchError = ref('')
+const matchCandidates = ref([])
+const selectedMatchKey = ref('')
+const applyingMatch = ref(false)
+// 复选框默认不勾选，由管理员决定要替换哪些数据
+const matchFields = ref({ cover: false, title: false, artist: false, source: false })
+const selectedMatch = computed(() => matchCandidates.value.find((item) => item.key === selectedMatchKey.value) || null)
+const anyMatchField = computed(() => matchFieldKeys.some((field) => matchFields.value[field]))
+const matchKeyword = computed(() => `${props.title || ''} ${props.artist || ''}`.trim() ||
+  String(currentFile.value?.name || '').replace(/\.[^.]+$/, '').trim())
+const matchTarget = computed(() => ({ title: props.title, artist: props.artist, durationSeconds: props.durationSeconds }))
 const hasStorageKey = computed(() => Boolean(props.storageKey || props.storageFileId))
 // 无可上传内容时整体隐藏，避免在每首歌的弹窗里显示无意义提示
 const showUploader = computed(() => canWrite.value && (
@@ -327,8 +408,98 @@ const cancelUpload = () => {
   uploadRef.value?.cancel()
 }
 
+const closeMatch = () => {
+  matchController?.abort()
+  matchController = null
+  matching.value = false
+  matchOpen.value = false
+  matchError.value = ''
+  matchCandidates.value = []
+  selectedMatchKey.value = ''
+}
+
+// 按换源评分搜索候选，只保留高匹配结果
+const runMatch = async () => {
+  if (matching.value) return
+  const keyword = matchKeyword.value
+  matchOpen.value = true
+  matchCandidates.value = []
+  selectedMatchKey.value = ''
+  matchError.value = ''
+  if (!keyword) {
+    matchError.value = uploadText('matchEmpty')
+    return
+  }
+  matchController?.abort()
+  const controller = new AbortController()
+  matchController = controller
+  matching.value = true
+  try {
+    await loadPlatformConfig()
+    const targets = getAvailablePlatforms().filter((platform) => !isPluginPlatform(platform))
+    const responses = await Promise.allSettled(targets.map((platform) =>
+      musicSources.searchSongs({ keywords: keyword, platform, limit: 10, type: 1 }, controller.signal)))
+    if (controller.signal.aborted || disposed) return
+    const seen = new Set()
+    const list = []
+    responses.forEach((response, platformIndex) => {
+      const items = response.status === 'fulfilled' && Array.isArray(response.value?.data) ? response.value.data : []
+      items.forEach((item, index) => {
+        const candidate = normalizeMatchCandidate(item, targets[platformIndex], response.value?.source, index, matchTarget.value)
+        if (!candidate || candidate.score < SONG_MATCH_HIGH_SCORE) return
+        const dedupeKey = `${candidate.musicPlatform}:${candidate.musicId}`
+        if (seen.has(dedupeKey)) return
+        seen.add(dedupeKey)
+        list.push(candidate)
+      })
+    })
+    matchCandidates.value = list.sort((left, right) => right.score - left.score).slice(0, MATCH_LIMIT)
+    if (!matchCandidates.value.length) matchError.value = uploadText('matchEmpty')
+  } catch (error) {
+    if (!controller.signal.aborted && !disposed) matchError.value = localizeServerError(error, uploadText('matchFailed'))
+  } finally {
+    if (matchController === controller) matchController = null
+    matching.value = false
+  }
+}
+
+// 只写入勾选的字段；封面优先用搜索结果，缺失时再取权威封面
+const applyMatch = async () => {
+  const item = selectedMatch.value
+  if (!item || applyingMatch.value || !anyMatchField.value) return
+  applyingMatch.value = true
+  try {
+    const payload = {}
+    if (matchFields.value.title) payload.title = item.title
+    if (matchFields.value.artist) payload.artist = item.artist
+    if (matchFields.value.source) {
+      payload.musicPlatform = item.musicPlatform
+      payload.musicId = item.musicId
+    }
+    if (Object.keys(payload).length) emit('apply-match', payload)
+    if (matchFields.value.cover) {
+      let cover = item.cover
+      if (!cover) {
+        try {
+          const result = await $fetch('/api/admin/songs/cover', {
+            method: 'POST', body: { platform: item.musicPlatform, musicId: item.musicId }, timeout: 15000
+          })
+          if (result?.success && result.cover) cover = result.cover
+        } catch {
+          // 权威封面获取失败时保持无封面
+        }
+      }
+      if (cover) emit('update:cover', cover.startsWith('//') ? `https:${cover}` : cover)
+    }
+    closeMatch()
+  } finally {
+    applyingMatch.value = false
+  }
+}
+
 const removeFile = () => {
   if (props.disabled || uploading.value) return
+  closeMatch()
   uploadRef.value?.discardReady()
   uploadedFile.value = null
   emit('update:storageKey', null)
@@ -340,6 +511,7 @@ const removeFile = () => {
 onBeforeUnmount(() => {
   disposed = true
   coverController?.abort()
+  matchController?.abort()
   if (cancelDurationRead) cancelDurationRead()
   if (pendingAudio) {
     pendingAudio.onloadedmetadata = null

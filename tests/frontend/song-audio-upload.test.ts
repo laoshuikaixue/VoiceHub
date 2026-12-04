@@ -6,6 +6,7 @@ import * as Vue from 'vue'
 import { AUDIO_UPLOAD_DEFAULT_LIMITS, formatFileSize, validateAudioFile } from '../../app/utils/audio-upload.ts'
 import { readAudioFileMetadata, toCoverUploadFile } from '../../app/utils/audio-metadata.ts'
 import { storageCoverUrl } from '../../app/utils/storage-cover.ts'
+import { SONG_MATCH_HIGH_SCORE, normalizeMatchCandidate } from '../../app/utils/song-match.ts'
 import { admin as zhAdmin, common as zhCommonMessages } from '../../app/utils/locale/zh-CN.ts'
 import { admin as enAdmin, common as enCommonMessages } from '../../app/utils/locale/en-US.ts'
 
@@ -152,10 +153,18 @@ function taggedFile(withCover = true) {
   return new File([header, tags, audio], '文件名回退.mp3', { type: 'audio/mpeg' })
 }
 
-function uploadHarness(transfer?: (endpoint: string, file: File, options?: Record<string, unknown>) => Promise<{ fileId: string }>) {
+function uploadHarness(options: {
+  transfer?: (endpoint: string, file: File, options?: Record<string, unknown>) => Promise<{ fileId: string }>
+  search?: (params: Record<string, unknown>) => { success?: boolean; data?: unknown[]; source?: string }
+  cover?: (body: Record<string, unknown>) => { success?: boolean; cover?: string }
+  title?: string
+  artist?: string
+} = {}) {
   const events: { name: string; value: unknown }[] = []
   const toasts: { message: string; type: string }[] = []
   const uploads: { endpoint: string; file: File }[] = []
+  const searches: Record<string, unknown>[] = []
+  const coverRequests: Record<string, unknown>[] = []
   let beforeUnmount = () => {}
   class AudioStub {
     duration = 180.4
@@ -168,8 +177,24 @@ function uploadHarness(transfer?: (endpoint: string, file: File, options?: Recor
   const format = (entry: unknown, ...values: unknown[]) => String(entry || '').replace(/\{(\d+)\}/g, (_match, index) => String(values[Number(index)] ?? ''))
   const globals = {
     ...Vue,
-    AppSpinner: {}, StorageFileUpload: {}, Check: {}, Trash2: {}, Upload: {}, X: {},
+    AppSpinner: {}, StorageFileUpload: {}, Check: {}, Trash2: {}, Upload: {}, X: {}, Search: {},
     AUDIO_UPLOAD_DEFAULT_LIMITS, formatFileSize, validateAudioFile, readAudioFileMetadata, toCoverUploadFile, storageCoverUrl,
+    SONG_MATCH_HIGH_SCORE, normalizeMatchCandidate,
+    isPluginPlatform: (platform: unknown) => String(platform || '').startsWith('plugin:'),
+    useMusicSources: () => ({
+      searchSongs: async (params: Record<string, unknown>) => {
+        searches.push(params)
+        return options.search ? options.search(params) : { success: true, data: [] }
+      }
+    }),
+    usePlatformConfig: () => ({ getAvailablePlatforms: () => ['netease', 'tencent', 'plugin:demo'], loadPlatformConfig: async () => {} }),
+    $fetch: async (path: string, init: Record<string, unknown> = {}) => {
+      if (path === '/api/admin/songs/cover') {
+        coverRequests.push(init.body as Record<string, unknown>)
+        return options.cover ? options.cover(init.body as Record<string, unknown>) : { success: false }
+      }
+      return {}
+    },
     useLocale: () => ({ admin: Vue.ref(zhAdmin), common: Vue.ref(zhCommonMessages) }),
     useSafeLocale: (value: unknown) => value,
     formatLocaleValue: format,
@@ -180,9 +205,9 @@ function uploadHarness(transfer?: (endpoint: string, file: File, options?: Recor
     onBeforeUnmount: (hook: () => void) => { beforeUnmount = hook },
     Audio: AudioStub,
     URL: { createObjectURL: () => 'blob:test-audio', revokeObjectURL: () => {} },
-    uploadStorageFile: async (endpoint: string, file: File, options?: Record<string, unknown>) => {
+    uploadStorageFile: async (endpoint: string, file: File, transferOptions?: Record<string, unknown>) => {
       uploads.push({ endpoint, file })
-      return transfer ? transfer(endpoint, file, options) : { fileId: '11111111-2222-4333-8444-555555555555' }
+      return options.transfer ? options.transfer(endpoint, file, transferOptions) : { fileId: '11111111-2222-4333-8444-555555555555' }
     }
   }
   const { descriptor } = parse(component)
@@ -192,11 +217,12 @@ function uploadHarness(transfer?: (endpoint: string, file: File, options?: Recor
   const parameters = Object.entries(globals).filter(([key]) => /^[A-Za-z_$][\w$]*$/.test(key) && key !== 'default')
   const definition = new Function(...parameters.map(([key]) => key), `${script}; return definition`)(...parameters.map(([, value]) => value))
   const scope = Vue.effectScope()
-  const state = scope.run(() => definition.setup({ storageKey: null, storageFileId: null, durationSeconds: null,
+  const state = scope.run(() => definition.setup({ storageKey: null, storageFileId: null, durationSeconds: 180,
+    title: options.title ?? '标签歌名', artist: options.artist ?? '标签歌手',
     disabled: false, maxFileSizeMb: null, allowedExtensions: null }, {
     expose: () => {}, emit: (name: string, value: unknown) => events.push({ name, value })
   }))
-  return { state, events, toasts, uploads, stop: () => { beforeUnmount(); scope.stop() } }
+  return { state, events, toasts, uploads, searches, coverRequests, stop: () => { beforeUnmount(); scope.stop() } }
 }
 
 const completion = (file: File, metadata: unknown) => ({ fileId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', metadata, fileName: file.name, fileSize: file.size })
@@ -231,7 +257,7 @@ test('无内嵌封面时仍填入标签且不触发图片上传', async () => {
 test('封面未上传完成时维持处理中，完成后才允许保存', async () => {
   let finish!: (value: { fileId: string }) => void
   const pending = new Promise<{ fileId: string }>(resolve => { finish = resolve })
-  const view = uploadHarness(() => pending)
+  const view = uploadHarness({ transfer: () => pending })
   try {
     const file = taggedFile()
     const metadata = await view.state.validateAndRead(file, new AbortController().signal)
@@ -250,7 +276,7 @@ test('封面未上传完成时维持处理中，完成后才允许保存', async
 })
 
 test('封面失败不丢失音频与标签，结束处理中并提示', async () => {
-  const view = uploadHarness(async () => { throw new Error('test-cover-error') })
+  const view = uploadHarness({ transfer: async () => { throw new Error('test-cover-error') } })
   try {
     const file = taggedFile()
     const metadata = await view.state.validateAndRead(file, new AbortController().signal)
@@ -261,6 +287,75 @@ test('封面失败不丢失音频与标签，结束处理中并提示', async ()
     assert.ok(view.toasts.some(toast => toast.type === 'warning'))
     assert.equal(view.state.uploading.value, false)
   } finally { view.stop() }
+})
+
+const searchItem = (overrides: Record<string, unknown> = {}) => ({
+  title: '标签歌名', artist: '标签歌手', musicId: '10001', duration: 180000, cover: 'https://cdn.example.com/cover.jpg', ...overrides
+})
+
+test('匹配只保留高匹配候选、按分数排序并跳过插件音源', async () => {
+  const view = uploadHarness({
+    search: (params) => ({
+      success: true,
+      source: String(params.platform),
+      data: params.platform === 'netease'
+        ? [searchItem(), searchItem({ musicId: '10002', title: '标签歌名 Live', artist: '其他歌手', cover: '' })]
+        : [searchItem({ musicId: '20001', duration: 178 })]
+    })
+  })
+  try {
+    await view.state.runMatch()
+    // 插件音源不参与匹配，避免缺少 selectionToken
+    assert.deepEqual(view.searches.map(item => item.platform), ['netease', 'tencent'])
+    assert.deepEqual(view.state.matchCandidates.value.map(item => item.musicId).sort(), ['10001', '20001'])
+    assert.equal(view.state.matchCandidates.value.every(item => item.score >= SONG_MATCH_HIGH_SCORE), true)
+    assert.equal(view.state.matchError.value, '')
+  } finally { view.stop() }
+})
+
+test('没有高匹配候选时给出提示且不产生候选', async () => {
+  const view = uploadHarness({ search: () => ({ success: true, data: [searchItem({ title: '完全不同的歌', artist: '别的歌手' })] }) })
+  try {
+    await view.state.runMatch()
+    assert.equal(view.state.matchCandidates.value.length, 0)
+    assert.equal(view.state.matchError.value, '无高匹配结果')
+  } finally { view.stop() }
+})
+
+test('复选框默认不勾选，只写入勾选字段并回退权威封面', async () => {
+  const view = uploadHarness({
+    search: (params) => ({ success: true, data: params.platform === 'netease' ? [searchItem({ cover: '' })] : [] }),
+    cover: () => ({ success: true, cover: 'https://cdn.example.com/authoritative.jpg' })
+  })
+  try {
+    await view.state.runMatch()
+    assert.deepEqual(view.state.matchFields.value, { cover: false, title: false, artist: false, source: false })
+    view.state.selectedMatchKey.value = view.state.matchCandidates.value[0].key
+    await view.state.applyMatch()
+    assert.deepEqual(view.events, [])
+    assert.equal(view.coverRequests.length, 0)
+
+    view.state.matchFields.value.cover = true
+    view.state.matchFields.value.source = true
+    view.state.selectedMatchKey.value = view.state.matchCandidates.value[0].key
+    await view.state.applyMatch()
+    assert.deepEqual(view.events.find(event => event.name === 'apply-match')?.value, { musicPlatform: 'netease', musicId: '10001' })
+    assert.equal(view.events.find(event => event.name === 'update:cover')?.value, 'https://cdn.example.com/authoritative.jpg')
+    assert.equal(view.state.matchOpen.value, false)
+  } finally { view.stop() }
+})
+
+test('匹配结果只写入勾选字段，平台音源不覆盖存储播放地址', () => {
+  const handlers = management.match(/const applyMatchedInfo = [\s\S]*?\n}/)
+  assert.ok(handlers, '缺少匹配结果处理函数')
+  const activeForm = Vue.ref({ title: '', artist: '', musicPlatform: '', musicId: '', playUrl: 'https://old.example/a.mp3', storageFileId: 'file-id' })
+  const applyMatchedInfo = new Function('activeForm', `${handlers[0]}; return applyMatchedInfo`)(activeForm)
+  applyMatchedInfo({ title: '新歌名', musicPlatform: 'netease', musicId: '10001' })
+  assert.equal(activeForm.value.title, '新歌名')
+  assert.equal(activeForm.value.artist, '')
+  assert.equal(activeForm.value.musicPlatform, 'netease')
+  assert.equal(activeForm.value.musicId, '10001')
+  assert.equal(activeForm.value.playUrl, 'https://old.example/a.mp3')
 })
 
 function formHarness(editing: boolean, initial: { title?: string; artist?: string } = {}) {
@@ -309,10 +404,10 @@ test('取消或关闭弹窗后，迟到的封面结果不能填入表单', async
     let finish!: (value: { fileId: string }) => void
     let signal: AbortSignal | undefined
     const pending = new Promise<{ fileId: string }>(resolve => { finish = resolve })
-    const view = uploadHarness((_endpoint, _file, options) => {
-      signal = options?.signal as AbortSignal
+    const view = uploadHarness({ transfer: (_endpoint, _file, transferOptions) => {
+      signal = transferOptions?.signal as AbortSignal
       return pending
-    })
+    } })
     try {
       const file = taggedFile()
       const metadata = await view.state.validateAndRead(file, new AbortController().signal)

@@ -1292,11 +1292,14 @@
               :storage-key="activeForm.storageKey || null"
               :storage-file-id="activeForm.storageFileId || null"
               :duration-seconds="activeAudioDurationSeconds"
+              :title="activeForm.title"
+              :artist="activeForm.artist"
               :disabled="showEditModal ? editLoading : addLoading"
               @update:storage-key="setActiveStorageKey"
               @update:storage-file-id="setActiveStorageFileId"
               @update:cover="setActiveCover"
               @metadata="applyAudioMetadata"
+              @apply-match="applyMatchedInfo"
               @update:duration-seconds="setActiveAudioDuration"
               @uploading-change="audioUploading = $event"
             />
@@ -1644,6 +1647,17 @@ const setActiveCover = value => {
 }
 const setActiveAudioDuration = (value) => {
   activeForm.value.durationSeconds = value == null ? '' : value
+}
+// 匹配结果只写入管理员勾选的字段；存储歌曲的播放地址不受平台音源影响。
+const applyMatchedInfo = (payload) => {
+  const form = activeForm.value
+  if (payload.title) form.title = payload.title
+  if (payload.artist) form.artist = payload.artist
+  if (payload.musicPlatform) {
+    form.musicPlatform = payload.musicPlatform
+    form.musicId = payload.musicId || ''
+    if (!form.storageFileId) form.playUrl = ''
+  }
 }
 
 // 平台选项：内置平台按后台排序，插件音源使用插件显示名
