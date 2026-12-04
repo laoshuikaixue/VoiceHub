@@ -386,7 +386,7 @@
                           formatDuration(getPreloadedDuration(song.song.id))
                         }}</span>
                         <span class="text-[9px] font-mono text-text-tertiary"
-                          >≠ {{ formatDuration(getRecordedDuration(song.song)) }}</span
+                          >≠ {{ formatDuration(song.song.durationSeconds) }}</span
                         >
                       </div>
                       <!-- 本地上传标记 -->
@@ -412,11 +412,11 @@
                       </div>
                       <!-- 数据库时长标记 -->
                       <div
-                        v-else-if="getRecordedDuration(song.song) > 0"
+                        v-else-if="song.song.durationSeconds > 0"
                         class="flex items-center gap-1 px-1.5 py-0.5 rounded bg-bg-tertiary border border-border-secondary"
                       >
                         <span class="text-[9px] font-mono text-text-secondary">{{
-                          formatDuration(getRecordedDuration(song.song))
+                          formatDuration(song.song.durationSeconds)
                         }}</span>
                       </div>
                       <!-- API 预估标记 -->
@@ -593,8 +593,6 @@ import { persistQqMusicCookie } from '~/utils/qqCookie'
 import { AUDIO_UPLOAD_DEFAULT_LIMITS, validateAudioFile } from '~/utils/audio-upload'
 import { useLocale } from '~/utils/locale'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
-import { usePermissions } from '~/composables/usePermissions'
-import { useServerErrors } from '~/composables/useLocaleText'
 import {
   X as CloseIcon,
   Check,
@@ -622,11 +620,9 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['close', 'duration-updated'])
+const emit = defineEmits(['close'])
 
 const { getQualityOptions, getQuality } = useAudioQuality()
-const { can } = usePermissions()
-const { localize: localizeServerError } = useServerErrors()
 const { admin } = useLocale()
 const locale = computed(() => {
   const base = admin.value?.songManagement?.songDownloadDialog || {}
@@ -700,8 +696,6 @@ const pendingUploadSongId = ref(null)
 const localUploadAccept = AUDIO_UPLOAD_DEFAULT_LIMITS.allowedExtensions
   .map((item) => `.${item}`)
   .join(',')
-// 本地文件实测时长（songId -> 秒），写入成功后用于展示
-const uploadedDurations = reactive(new Map())
 // 当前活动下载进度映射 (songId -> progress)
 const activeDownloads = reactive(new Map())
 const activeEncoderWorker = ref(null)
@@ -959,16 +953,10 @@ const getLocalUpload = (songId) => {
   return cached?.local ? cached : null
 }
 
-// 系统记录时长：本地文件写入成功后以实测值为准
-const getRecordedDuration = (song) => {
-  const uploaded = uploadedDurations.get(song?.id)
-  if (typeof uploaded === 'number' && uploaded > 0) return uploaded
-  return Number(song?.durationSeconds) || 0
-}
-
-// 预下载实测时长与系统记录时长偏差超出容差时标记为不一致
+// 预下载实测时长与系统记录时长偏差超出容差时标记为不一致；本地上传文件不参与比对
 const isPreloadDurationMismatch = (song) => {
-  const recorded = Math.floor(getRecordedDuration(song))
+  if (getLocalUpload(song?.id)) return false
+  const recorded = Math.floor(Number(song?.durationSeconds) || 0)
   const measured = Math.floor(Number(getPreloadedDuration(song?.id)) || 0)
   if (recorded <= 0 || measured <= 0) return false
   return Math.abs(measured - recorded) > PRELOAD_DURATION_TOLERANCE_SECONDS
@@ -979,7 +967,7 @@ const getDurationMismatchTip = (song) =>
     'durationMismatchTip',
     '',
     formatDuration(getPreloadedDuration(song?.id)),
-    formatDuration(getRecordedDuration(song))
+    formatDuration(song?.durationSeconds)
   )
 
 // 预下载单首歌曲
@@ -1171,55 +1159,11 @@ const applyLocalFile = async (songId, file) => {
     contentType: file.type || validation.contentType
   })
 
-  const durationSeconds = Math.round(duration)
-  // 时长未变化时无需重复写入
-  const saved =
-    getRecordedDuration(songItem.song) === durationSeconds ||
-    (await saveUploadedDuration(songId, durationSeconds))
-  if (saved) {
-    uploadedDurations.set(songId, durationSeconds)
-  }
-
   if (window.$showNotification) {
     window.$showNotification(
       getLocaleText('localUploadSuccess', '', songItem.song.title, formatDuration(duration)),
       'success'
     )
-  }
-}
-
-// 本地文件时长写入歌曲记录；无权限或失败时仅本次导出使用本地文件
-const saveUploadedDuration = async (songId, durationSeconds) => {
-  if (!Number.isInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 7200) {
-    if (window.$showNotification) {
-      window.$showNotification(locale.value.localUploadDurationSaveFailed, 'warning')
-    }
-    return false
-  }
-
-  if (!can('songs:write')) {
-    if (window.$showNotification) {
-      window.$showNotification(locale.value.localUploadDurationNotSaved, 'warning')
-    }
-    return false
-  }
-
-  try {
-    await $fetch('/api/admin/songs/duration', {
-      method: 'POST',
-      body: { songId, durationSeconds }
-    })
-    emit('duration-updated', { songId, durationSeconds })
-    return true
-  } catch (error) {
-    console.error('写入本地文件时长失败:', error)
-    if (window.$showNotification) {
-      window.$showNotification(
-        localizeServerError(error, locale.value.localUploadDurationSaveFailed),
-        'error'
-      )
-    }
-    return false
   }
 }
 
@@ -1400,10 +1344,15 @@ const estimatedTotalDuration = computed(() => {
 
 const getKnownSongDuration = (songItem) => {
   const song = songItem.song
+  // 本地上传文件直接取实测时长
+  const local = getLocalUpload(song.id)
+  if (local?.duration > 0) {
+    return local.duration
+  }
+
   // 优先使用数据库记录的时长
-  const recorded = getRecordedDuration(song)
-  if (recorded > 0) {
-    return recorded
+  if (typeof song.durationSeconds === 'number' && song.durationSeconds > 0) {
+    return song.durationSeconds
   }
 
   // 其次使用预下载的精确时长

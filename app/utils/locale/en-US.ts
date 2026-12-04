@@ -3047,9 +3047,6 @@ export const admin = {
       localUploadDurationFailed: 'Unable to read the local file duration',
       localUploadSuccess: (title: string, duration: string) =>
         `Local file loaded: ${title} (${duration})`,
-      localUploadDurationSaveFailed: 'Failed to save the local file duration',
-      localUploadDurationNotSaved:
-        'No permission to save duration; the local file is used for this export only',
       durationMismatchTip: (actual: string, recorded: string) =>
         `Actual duration ${actual} differs from the saved ${recorded}. Please check.`,
       preloadDurationMismatchCount: (count: number) =>

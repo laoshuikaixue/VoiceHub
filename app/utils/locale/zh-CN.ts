@@ -2979,8 +2979,6 @@ export const admin = {
       localUploadDurationFailed: '无法读取本地文件时长',
       localUploadSuccess: (title: string, duration: string) =>
         `已载入本地文件: ${title} (${duration})`,
-      localUploadDurationSaveFailed: '本地文件时长写入失败',
-      localUploadDurationNotSaved: '无权限写入歌曲时长，本地文件仅用于本次导出',
       durationMismatchTip: (actual: string, recorded: string) =>
         `实测时长 ${actual}，系统记录 ${recorded}，请检查时长`,
       preloadDurationMismatchCount: (count: number) =>

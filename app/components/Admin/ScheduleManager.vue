@@ -1230,7 +1230,6 @@
     :show="showDownloadDialog"
     :songs="localScheduledSongs"
     @close="showDownloadDialog = false"
-    @duration-updated="handleDownloadDurationUpdated"
   />
 
   <!-- 导出歌单对话框 -->
@@ -2493,36 +2492,6 @@ const saveDurationEdit = async (song) => {
   }
 }
 
-// 同步歌曲时长到各列表
-const syncSongDuration = (songId, durationSeconds) => {
-  const normalized = durationSeconds ?? null
-  // 更新待排歌曲列表
-  const pendingIdx = songs.value.findIndex((s) => s.id === songId)
-  if (pendingIdx !== -1) {
-    songs.value[pendingIdx].durationSeconds = normalized
-  }
-  // 更新已排歌曲列表
-  for (const schedule of localScheduledSongs.value) {
-    if (schedule.song && schedule.song.id === songId) {
-      schedule.song.durationSeconds = normalized
-      break
-    }
-  }
-  // 更新备选池
-  for (const p of songPool.value) {
-    if (p.songId === songId) { p.durationSeconds = normalized; break }
-  }
-  // 更新重播申请
-  for (const r of replayRequests.value) {
-    if (r.id === songId) { r.durationSeconds = normalized; break }
-  }
-  // 更新自动排期候选
-  if (autoScheduleCandidates.value) {
-    const cand = autoScheduleCandidates.value.find((c) => c.id === songId)
-    if (cand) cand.durationSeconds = normalized
-  }
-}
-
 // 通用：更新歌曲时长并同步所有列表
 const updateSongDuration = async (songId, durationSeconds) => {
   try {
@@ -2532,7 +2501,32 @@ const updateSongDuration = async (songId, durationSeconds) => {
       ...(auth ? auth.getAuthConfig?.() : {})
     })
 
-    syncSongDuration(songId, durationSeconds)
+    const normalized = durationSeconds ?? null
+    // 更新待排歌曲列表
+    const pendingIdx = songs.value.findIndex((s) => s.id === songId)
+    if (pendingIdx !== -1) {
+      songs.value[pendingIdx].durationSeconds = normalized
+    }
+    // 更新已排歌曲列表
+    for (const schedule of localScheduledSongs.value) {
+      if (schedule.song && schedule.song.id === songId) {
+        schedule.song.durationSeconds = normalized
+        break
+      }
+    }
+    // 更新备选池
+    for (const p of songPool.value) {
+      if (p.songId === songId) { p.durationSeconds = normalized; break }
+    }
+    // 更新重播申请
+    for (const r of replayRequests.value) {
+      if (r.id === songId) { r.durationSeconds = normalized; break }
+    }
+    // 更新自动排期候选
+    if (autoScheduleCandidates.value) {
+      const cand = autoScheduleCandidates.value.find((c) => c.id === songId)
+      if (cand) cand.durationSeconds = normalized
+    }
 
     if (window.$showNotification) {
       window.$showNotification(locale.value.messages?.durationUpdated || '时长已更新', 'success')
@@ -2545,11 +2539,6 @@ const updateSongDuration = async (songId, durationSeconds) => {
     }
     return false
   }
-}
-
-// 下载对话框写入本地文件时长后同步列表
-const handleDownloadDurationUpdated = ({ songId, durationSeconds }) => {
-  syncSongDuration(songId, durationSeconds)
 }
 
 // 取消编辑
