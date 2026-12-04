@@ -4176,6 +4176,7 @@ export const admin = {
     testHint: '用当前表单检查签名、上传、读取、删除与公网访问，未保存也可测试。',
     testPassed: '自检通过',
     testFailed: '自检未通过',
+    testDegraded: '缺少 ETag 或条件复制能力时，服务端会完整校验并转存文件；大文件需更长时间。',
     testSteps: {
       config: '配置校验',
       upload: '上传测试对象',
@@ -4192,7 +4193,8 @@ export const admin = {
       networkFailure: '{0}失败：无法连接存储端点（{1}）',
       httpFailure: '{0}失败（{1}）：请检查 AccessKey/SecretKey、端点区域、存储桶与 CORS 配置',
       contentMismatch: '读取内容不一致：期望 {0} 字节，收到 {1} 字节，类型 {2}',
-      copyFailed: '条件复制失败（{0}）：存储可能不支持按源 ETag 复制对象',
+      copyFailed: '成品复制或读回校验失败（{0}）',
+      copyRelayed: '已通过服务端转存与完整读回校验',
       publicMissing: '公有模式缺少可用的公网访问地址',
       publicHttpFailure: '公网直连失败（{0}）：请检查桶是否公共读、公网访问地址是否正确',
       corsFailed: 'CORS 预检未通过：请允许本站 Origin、方法 PUT/GET/HEAD 与 content-type 请求头'

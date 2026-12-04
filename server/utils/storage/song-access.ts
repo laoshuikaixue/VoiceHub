@@ -1,7 +1,7 @@
 import { and, eq, gte, lt } from 'drizzle-orm'
 import { getRouterParam, setHeader, type H3Event } from 'h3'
 import { db } from '~/drizzle/db'
-import { schedules, songs, systemSettings } from '~/drizzle/schema'
+import { schedules, songs, storageFiles, systemSettings } from '~/drizzle/schema'
 import { addDaysToString, getBeijingDateString } from '~/utils/timeUtils'
 import { getServerDate } from '../serverTime'
 import { parseScheduleDateQuery } from '../schedule-date-query'
@@ -9,6 +9,8 @@ import { createApiError } from '../apiError'
 import { SERVER_ERROR_CODES as codes } from '../../config/constants'
 import { loadSongStorageConfig } from './settings'
 import { songStoragePlayback } from './song-storage'
+import { probeStorageObject } from './file-verify'
+import { storageRequest } from './file-upload'
 
 export async function refreshSongStoragePlayback(event: H3Event, openApi = false) {
   setHeader(event, 'Cache-Control', 'private, no-store')
@@ -33,7 +35,14 @@ export async function refreshSongStoragePlayback(event: H3Event, openApi = false
     if (!published) throw createApiError(404, codes.SONG_NOT_FOUND, '歌曲不可见')
   }
   if (!song.storageKey) throw createApiError(400, codes.STORAGE_FILE_INVALID, '歌曲未绑定存储文件')
-  const playback = songStoragePlayback(song, await loadSongStorageConfig(), getServerDate())
+  const config = await loadSongStorageConfig()
+  // 原地登记的成品没有独立副本，续签前复核 ETag，拦截预签名有效期内的覆盖。
+  const [file] = await db.select().from(storageFiles).where(eq(storageFiles.objectKey, song.storageKey)).limit(1)
+  if (file && file.temporaryKey && file.objectKey === file.temporaryKey && config && file.etag && file.size) {
+    const current = await probeStorageObject(config, file.objectKey, { expectedSize: file.size, contentType: file.contentType }, storageRequest)
+    if (current.etag !== file.etag) throw createApiError(409, codes.STORAGE_FILE_CONFLICT, '存储文件内容已变更，请重新上传')
+  }
+  const playback = songStoragePlayback(song, config, getServerDate())
   if (!playback.playUrl) throw createApiError(400, codes.SONG_STORAGE_NOT_CONFIGURED, '存储文件不可用')
   return { songId: id, ...playback }
 }

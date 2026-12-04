@@ -1633,7 +1633,7 @@ VoiceHub/
 │   │   │   ├── file-policy.ts # 业务策略、目标指纹与文件头校验
 │   │   │   ├── file-store.ts # 上传会话、歌曲引用绑定与历史回填
 │   │   │   ├── file-upload.ts # 完成校验与成品登记
-│   │   │   ├── file-verify.ts # 对象校验与条件复制
+│   │   │   ├── file-verify.ts # 对象校验、条件复制与流式转存
 │   │   │   ├── presets.ts   # 厂商预设与端点/公网地址模板
 │   │   │   ├── provider.ts  # 配置解析与校验
 │   │   │   ├── s3-presign.ts # SigV4 预签名引擎（path/virtual 寻址）
@@ -2004,7 +2004,7 @@ psql -h localhost -U username -d database_name < backup.sql
 
 ## 通用文件存储（S3 兼容对象存储）
 
-后台上传自定义歌曲时，浏览器通过预签名 URL 直传对象存储，文件不经过应用服务器，不受函数请求体大小与时长限制。文件登记、校验、引用与清理由 `StorageFile`、`StorageFileReference`、`StorageCleanupJob` 持久化完成，当前开放业务为后台歌曲音频；图片等其它业务需单独登记策略后才开放。
+后台上传自定义歌曲时，浏览器通过预签名 URL 直传对象存储。文件登记、校验、引用与清理由 `StorageFile`、`StorageFileReference`、`StorageCleanupJob` 持久化完成，当前开放业务为后台歌曲音频与内嵌封面；其它业务需单独登记策略后才开放。标准 S3 使用条件复制，缺少 ETag 或复制能力的网关使用服务端完整校验与转存。
 
 ### 支持范围
 
@@ -2035,6 +2035,7 @@ psql -h localhost -U username -d database_name < backup.sql
 ### 注意事项
 
 - 预签名上传的声明大小由前端与服务端校验，实际体积上限建议在桶侧配置对象大小与内容类型策略兜底；上传 `Content-Type` 由服务端按扩展名固定，不接受客户端自选。
+- OpenList 等缺少 ETag 或条件复制能力的网关：服务端将临时对象流式下载到临时文件，核对实际大小、类型、文件头后转存至独立成品 key，并读回核对完整 SHA-256；浏览器无法用原上传签名覆盖成品。该路径需要额外存储带宽与临时磁盘空间，单进程最多同时转存两个文件，校验超时为 10 分钟，函数托管的更短时长限制仍适用。
 - 「一键自检」与备份目标遵循同一出站策略：默认放行私网（内网 MinIO 是常见部署），设置环境变量 `BACKUP_BLOCK_PRIVATE_NETWORK=true` 可收紧为非公网即拒。
 - `storage:write` 属于凭据级权限（可修改外部存储端点与凭据），默认授予内置 ADMIN 模板；需要更严格隔离时请在权限矩阵中收回。通用系统设置接口仍把存储字段视为超管专属。
 - 升级顺序：先执行 `pnpm db:migrate` 再启动新版本；迁移未执行时读接口会降级为无播放地址。

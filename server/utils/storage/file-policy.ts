@@ -62,13 +62,3 @@ export function matchesStorageFileHeader(extension: string, bytes: Uint8Array): 
     default: return false
   }
 }
-
-export function assertVerifiedObject(headers: Headers, file: { expectedSize: number; contentType: string }) {
-  const size = Number(headers.get('content-length'))
-  const contentType = headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
-  const etag = headers.get('etag')
-  if (!Number.isSafeInteger(size) || size <= 0 || size !== file.expectedSize || contentType !== file.contentType || !etag) {
-    throw new StorageConfigError(SERVER_ERROR_CODES.STORAGE_FILE_VERIFY_FAILED, '对象元信息与上传声明不一致')
-  }
-  return { size, etag }
-}

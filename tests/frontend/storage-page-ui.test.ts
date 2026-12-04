@@ -46,7 +46,7 @@ const REQUIRED_LOCALE_KEYS = [
   'secretKeyPlaceholder', 'secretKeyHint', 'accessMode', 'publicMode', 'privateMode', 'accessModeHint',
   'publicBaseUrl', 'publicBaseUrlPlaceholder', 'publicBaseUrlHint', 'advanced', 'pathPrefix', 'pathPrefixHint',
   'maxFileSizeMb', 'allowedExtensions', 'allowedExtensionsHint', 'presignPutExpires', 'signedUrlTtl',
-  'signedContentType', 'signedContentTypeHint', 'test', 'testHint', 'testPassed', 'testFailed', 'docs',
+  'signedContentType', 'signedContentTypeHint', 'test', 'testHint', 'testPassed', 'testFailed', 'testDegraded', 'docs',
   'save', 'saving', 'maintenance', 'maintenanceHint', 'cleanupRefresh', 'cleanupRun', 'backfill', 'maintenanceDone', 'cleanupStates'
 ]
 

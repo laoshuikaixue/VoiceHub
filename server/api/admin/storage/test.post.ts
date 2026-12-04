@@ -74,5 +74,5 @@ export default defineEventHandler(async (event) => {
     result: result.ok ? ADMIN_AUDIT_RESULT.SUCCESS : ADMIN_AUDIT_RESULT.FAILURE
   })
 
-  return { success: result.ok, steps: result.steps }
+  return { success: result.ok, degraded: result.degraded, steps: result.steps }
 })

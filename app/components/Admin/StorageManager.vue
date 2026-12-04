@@ -329,6 +329,9 @@
           <p v-if="testResult.error" class="text-[11px] text-error break-all">
             {{ testResult.error }}
           </p>
+          <p v-if="testResult.degraded" class="text-[11px] text-warning break-all">
+            {{ locale.testDegraded }}
+          </p>
           <ul v-if="testResult.steps.length" class="space-y-2">
             <li
               v-for="step in testResult.steps"
@@ -628,6 +631,7 @@ const runTest = async () => {
     const response = await $fetch('/api/admin/storage/test', { method: 'POST', body: buildTestBody() })
     testResult.value = {
       success: response?.success === true,
+      degraded: response?.degraded === true,
       steps: Array.isArray(response?.steps) ? response.steps : [],
       error: ''
     }

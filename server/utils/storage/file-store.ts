@@ -25,7 +25,13 @@ export function storageFileId(value: unknown): string {
 }
 export async function queueStorageCleanup(tx: StorageTx, fileId: string, targetHash: string, objectKey: string,
   kind: 'temporary' | 'candidate' | 'final', availableAt = getServerDate()) {
-  await tx.insert(storageCleanupJobs).values({ id: randomUUID(), fileId, targetHash, objectKey, kind, availableAt }).onConflictDoNothing()
+  // 同一对象已有完成或保留的记录时重新排队，避免原地登记的成品无法再被清理。
+  await tx.insert(storageCleanupJobs).values({ id: randomUUID(), fileId, targetHash, objectKey, kind, availableAt })
+    .onConflictDoUpdate({
+      target: [storageCleanupJobs.targetHash, storageCleanupJobs.objectKey],
+      set: { fileId, kind, availableAt, status: 'pending', attempts: 0, lastError: null, leaseToken: null, leaseUntil: null },
+      setWhere: sql`${storageCleanupJobs.status} IN ('done', 'held')`
+    })
 }
 
 export async function createStorageUpload(event: H3Event, purpose: string, body: { fileName?: unknown; fileSize?: unknown }) {

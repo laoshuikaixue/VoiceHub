@@ -1,6 +1,7 @@
 import { resolveStorageTarget, validateStorageConfig } from './provider.ts'
 import { encodeStorageKeyPath, presignStorageUrl } from './s3-presign.ts'
 import { buildSongStorageKey, buildSongPublicUrl } from './song-storage.ts'
+import { storageCopySucceeded, storageCopyUnavailable } from './file-verify.ts'
 import type { StorageConfig } from './types.ts'
 
 export type StorageSelfCheckStepId = 'config' | 'upload' | 'read' | 'copy' | 'delete' | 'public' | 'cors' | 'corsRead'
@@ -12,6 +13,7 @@ export type StorageSelfCheckFailureCode =
   | 'httpFailure'
   | 'contentMismatch'
   | 'copyFailed'
+  | 'copyRelayed'
   | 'publicMissing'
   | 'publicHttpFailure'
   | 'corsFailed'
@@ -26,6 +28,8 @@ export interface StorageSelfCheckStep {
 
 export interface StorageSelfCheckResult {
   ok: boolean
+  /** 缺少 ETag 或条件复制能力，上传需经服务端转存 */
+  degraded: boolean
   steps: StorageSelfCheckStep[]
 }
 
@@ -94,6 +98,7 @@ export async function runStorageSelfCheck(
   if (configErrors.length) {
     return {
       ok: false,
+      degraded: false,
       steps: [{ id: 'config', ok: false, message: configErrors[0], code: 'configInvalid', params: [configErrors[0]] }]
     }
   }
@@ -129,7 +134,7 @@ export async function runStorageSelfCheck(
       params: [detail],
       message: `上传测试对象失败：无法连接存储端点（${detail}）`
     })
-    return { ok: false, steps }
+    return { ok: false, degraded: false, steps }
   }
   if (!uploadResult.value.ok) {
     steps.push({
@@ -139,7 +144,7 @@ export async function runStorageSelfCheck(
       params: [uploadResult.value.status],
       message: describeStorageHttpFailure(uploadResult.value.status, '上传测试对象')
     })
-    return { ok: false, steps }
+    return { ok: false, degraded: false, steps }
   }
   steps.push({ id: 'upload', ok: true, message: '凭据可签名并上传测试对象' })
 
@@ -184,18 +189,41 @@ export async function runStorageSelfCheck(
 
   let readCors = readResult.ok && readResult.value.cors
   const copyKey = `${key}.copy`
-  const copy = presignStorageUrl({ method: 'PUT', config, key: copyKey, expiresIn: 300, now: options.now,
-    headers: { 'x-amz-copy-source': `/${encodeURIComponent(target.bucket)}/${encodeStorageKeyPath(key)}`,
-      'x-amz-copy-source-if-match': readResult.ok ? readResult.value.etag || '"missing"' : '"missing"' } })
+  let relayed = false
   const copied = await runStep(async () => {
-    const response = await fetcher(copy.url, { method: 'PUT', headers: copy.headers })
-    const body = await response.text()
-    return { ok: response.ok && /<(?:\w+:)?CopyObjectResult(?:\s|>)/.test(body) && !/<(?:\w+:)?Error(?:\s|>)/.test(body), status: response.status }
+    if (!readResult.ok || !readResult.value.ok || readResult.value.text !== SELF_CHECK_CONTENT) {
+      throw new Error('源对象读取校验未通过')
+    }
+    if (readResult.value.etag) {
+      const copy = presignStorageUrl({ method: 'PUT', config, key: copyKey, expiresIn: 300, now: options.now,
+        headers: { 'x-amz-copy-source': `/${encodeURIComponent(target.bucket)}/${encodeStorageKeyPath(key)}`,
+          'x-amz-copy-source-if-match': readResult.value.etag } })
+      const response = await fetcher(copy.url, { method: 'PUT', headers: copy.headers })
+      const body = await response.text()
+      if (!storageCopySucceeded(response, body)) {
+        if (!storageCopyUnavailable(response, body)) throw new Error(`条件复制失败 HTTP ${response.status}`)
+        relayed = true
+      }
+    } else relayed = true
+    if (relayed) {
+      const upload = presignStorageUrl({ method: 'PUT', config, key: copyKey, expiresIn: 300,
+        contentType: SELF_CHECK_CONTENT_TYPE, now: options.now })
+      const response = await fetcher(upload.url, { method: 'PUT', headers: {
+        ...upload.headers, 'Content-Length': String(Buffer.byteLength(SELF_CHECK_CONTENT))
+      }, body: readResult.value.text })
+      const body = await response.text()
+      if (!response.ok || /<(?:\w+:)?Error(?:\s|\/?>)/.test(body)) throw new Error(`服务端转存失败 HTTP ${response.status}`)
+    }
+    const readCopy = presignStorageUrl({ method: 'GET', config, key: copyKey, expiresIn: 300, now: options.now })
+    const final = await fetcher(readCopy.url, { method: 'GET' })
+    return { ok: final.ok && await final.text() === SELF_CHECK_CONTENT, status: final.status }
   })
   const copyDetail = !copied.ok ? failureDetail(copied.error) : copied.value.ok ? '' : `HTTP ${copied.value.status}`
-  if (copyDetail) console.warn('[StorageSelfCheck] 条件复制失败:', copyDetail)
-  steps.push({ id: 'copy', ok: copied.ok && copied.value.ok, code: copyDetail ? 'copyFailed' : undefined,
-    params: copyDetail ? [copyDetail] : undefined, message: '条件复制校验' })
+  if (copyDetail) console.warn('[StorageSelfCheck] 成品校验失败:', copyDetail)
+  steps.push({ id: 'copy', ok: copied.ok && copied.value.ok,
+    code: copyDetail ? 'copyFailed' : relayed ? 'copyRelayed' : undefined,
+    params: copyDetail ? [copyDetail] : undefined,
+    message: relayed ? '服务端转存与读回校验' : '条件复制与读回校验' })
 
   // 3. 公有模式：公网地址可直接访问（需在删除前检查，否则对象已被清理必然 404）
   if (config.accessMode === 'public') {
@@ -288,5 +316,5 @@ export async function runStorageSelfCheck(
   }
 
   if (!options.origin) steps.push({ id: 'cors', ok: false, code: 'corsFailed', message: '缺少浏览器 Origin，尚未验证' })
-  return { ok: steps.every((step) => step.ok), steps }
+  return { ok: steps.every((step) => step.ok), degraded: relayed, steps }
 }

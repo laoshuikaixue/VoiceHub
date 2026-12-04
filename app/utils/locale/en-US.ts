@@ -4285,6 +4285,7 @@ export const admin = {
     testHint: 'Checks signing, upload, read, delete and public access with current form values. Testing before saving is allowed.',
     testPassed: 'Test passed',
     testFailed: 'Test failed',
+    testDegraded: 'Without ETag or conditional copy, the server fully verifies and transfers files. Large files take longer.',
     testSteps: {
       config: 'Config check',
       upload: 'Upload test object',
@@ -4301,7 +4302,8 @@ export const admin = {
       networkFailure: '{0} failed: cannot reach the storage endpoint ({1})',
       httpFailure: '{0} failed ({1}): check AccessKey/SecretKey, endpoint region, bucket and CORS',
       contentMismatch: 'Read content mismatch: expected {0} bytes, received {1} bytes, type {2}',
-      copyFailed: 'Conditional copy failed ({0}): the storage may not support copying by source ETag',
+      copyFailed: 'Final object copy or read-back verification failed ({0})',
+      copyRelayed: 'Server-side transfer and complete read-back verification passed',
       publicMissing: 'Public mode requires a usable public base URL',
       publicHttpFailure: 'Public access failed ({0}): check bucket public read and public base URL',
       corsFailed: 'CORS preflight failed: allow this site Origin, methods PUT/GET/HEAD and content-type header'

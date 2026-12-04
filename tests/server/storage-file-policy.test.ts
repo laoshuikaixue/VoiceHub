@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getStoragePolicy, getStoragePolicyLimits, matchesStorageFileHeader, storageTargetHash, validateStorageUpload, assertVerifiedObject } from '../../server/utils/storage/file-policy.ts'
+import { getStoragePolicy, getStoragePolicyLimits, matchesStorageFileHeader, storageTargetHash, validateStorageUpload } from '../../server/utils/storage/file-policy.ts'
 import { mapSongStorageSettings, songStoragePlayback } from '../../server/utils/storage/song-storage.ts'
 import { presignStorageUrl } from '../../server/utils/storage/s3-presign.ts'
 
@@ -35,17 +35,6 @@ test('文件头验证拒绝 HTML 伪装，图片类别可复用验证', () => {
   assert.equal(matchesStorageFileHeader('webp', bytes('RIFF1234WEBP')), true)
   assert.equal(matchesStorageFileHeader('gif', bytes('GIF89a')), true)
   assert.equal(matchesStorageFileHeader('svg', bytes('<svg></svg>')), false)
-})
-
-test('实际对象长度、类型、ETag 都必须通过校验', () => {
-  const file = { expectedSize: 50, contentType: 'audio/mpeg' }
-  const headers = new Headers({ 'content-length': '50', 'content-type': 'audio/mpeg', etag: '"test"' })
-  assert.equal(assertVerifiedObject(headers, file).size, 50)
-  headers.set('content-length', '5000')
-  assert.throws(() => assertVerifiedObject(headers, file))
-  headers.set('content-length', '50')
-  headers.set('content-type', 'text/html')
-  assert.throws(() => assertVerifiedObject(headers, file))
 })
 
 test('配置的签名有效期传到播放响应，续签不改变资源版本', () => {
