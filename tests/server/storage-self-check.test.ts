@@ -97,18 +97,21 @@ test('缺少 Origin 或读取跨域头时不能判定自检通过', async () => 
 })
 
 test('条件复制不可用时验证实际转存与读回，标记兼容路径', async () => {
-  const { calls, fetcher } = createFetcher(call => {
-    if (call.method === 'PUT' && call.headers?.['x-amz-copy-source']) {
-      return new Response('<Error><Code>NotImplemented</Code></Error>', { status: 501 })
-    }
-    return okHandler(call)
-  })
-  const result = await runStorageSelfCheck(config(), { now, fetcher, origin: ORIGIN })
-  assert.equal(result.ok, true)
-  assert.equal(result.degraded, true)
-  assert.equal(stepOf(result.steps, 'copy')?.ok, true)
-  assert.equal(stepOf(result.steps, 'copy')?.code, 'copyRelayed')
-  assert.equal(calls.filter(call => call.method === 'PUT' && call.body === SELF_CHECK_CONTENT).length, 2)
+  // 501 为显式未实现；404 为 R2 这类预签名只放行 GET/HEAD/PUT/DELETE 的实现
+  for (const status of [501, 404]) {
+    const { calls, fetcher } = createFetcher(call => {
+      if (call.method === 'PUT' && call.headers?.['x-amz-copy-source']) {
+        return new Response('<Error><Code>NotImplemented</Code></Error>', { status })
+      }
+      return okHandler(call)
+    })
+    const result = await runStorageSelfCheck(config(), { now, fetcher, origin: ORIGIN })
+    assert.equal(result.ok, true)
+    assert.equal(result.degraded, true)
+    assert.equal(stepOf(result.steps, 'copy')?.ok, true)
+    assert.equal(stepOf(result.steps, 'copy')?.code, 'copyRelayed')
+    assert.equal(calls.filter(call => call.method === 'PUT' && call.body === SELF_CHECK_CONTENT).length, 2)
+  }
 })
 
 test('无 ETag 的上游跳过条件复制但必须写入并读回独立对象', async () => {

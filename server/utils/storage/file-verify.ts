@@ -80,10 +80,13 @@ export function storageCopySucceeded(response: Response, body: string): boolean 
   return response.ok && /<(?:\w+:)?CopyObjectResult(?:\s|\/?>)/.test(body) && !/<(?:\w+:)?Error(?:\s|\/?>)/.test(body)
 }
 export function storageCopyUnavailable(response: Response, body: string): boolean {
-  if (response.status === 401 || response.status === 403 || response.status === 404 || response.status === 412 ||
-    /<(?:\w+:)?Code>\s*(?:PreconditionFailed|AccessDenied|NoSuchKey)\s*<\//.test(body)) return false
-  return [405, 501].includes(response.status) ||
-    /<(?:\w+:)?Code>\s*(?:NotImplemented|NotSupported|UnsupportedOperation)\s*<\//.test(body) ||
+  // 鉴权失败与源版本冲突必须显式失败，不能当作能力缺失降级。
+  if (response.status === 401 || response.status === 403 || response.status === 412 ||
+    /<(?:\w+:)?Code>\s*(?:PreconditionFailed|AccessDenied)\s*<\//.test(body)) return false
+  // 源对象已在复制前探测并读过文件头；此时 404 或未实现说明该实现不支持预签名复制
+  // （R2 的预签名只放行 GET/HEAD/PUT/DELETE），转存路径会重新完整校验源对象。
+  return [404, 405, 501].includes(response.status) ||
+    /<(?:\w+:)?Code>\s*(?:NotImplemented|NotSupported|UnsupportedOperation|NoSuchKey|NoSuchBucket)\s*<\//.test(body) ||
     response.ok && !/<(?:\w+:)?Error(?:\s|\/?>)/.test(body) && !storageCopySucceeded(response, body)
 }
 

@@ -82,7 +82,7 @@ test('读取条件不满足时不能移除 If-Match 后重试', async () => {
   assert.equal(reads, 1)
 })
 
-function relayRequest(options: { etag?: string; corruptFinal?: boolean; corruptSource?: boolean; actualSize?: number } = {}) {
+function relayRequest(options: { etag?: string; corruptFinal?: boolean; corruptSource?: boolean; actualSize?: number; copyStatus?: number } = {}) {
   const content = Buffer.alloc(options.actualSize ?? file.expectedSize)
   content.set(mp3Header)
   if (options.corruptSource) content.fill(0, 0, mp3Header.length)
@@ -95,7 +95,9 @@ function relayRequest(options: { etag?: string; corruptFinal?: boolean; corruptS
     else metadata.delete('etag')
     if (method === 'HEAD') return new Response(null, { headers: metadata })
     if (method === 'PUT') {
-      if (headers['x-amz-copy-source']) return new Response('<Error><Code>NotImplemented</Code></Error>', { status: 501 })
+      if (headers['x-amz-copy-source']) {
+        return new Response('<Error><Code>NotImplemented</Code></Error>', { status: options.copyStatus ?? 501 })
+      }
       assert.equal(headers['Content-Length'], String(file.expectedSize))
       assert.ok(settings.body?.pipe)
       const chunks: Buffer[] = []
@@ -130,6 +132,14 @@ test('现场无 ETag 的 HEAD 200：完整校验后转存独立成品并读回',
 
 test('不支持条件复制时转存完整内容，不登记可覆盖的临时 key', async () => {
   const mock = relayRequest({ etag: '"v1"' })
+  const result = await verifyAndPromoteStorageFile(runtime.config, file, 'songs/final.mp3', mock.request as any)
+  assert.equal(result.objectKey, 'songs/final.mp3')
+  assert.deepEqual(mock.saved(), mock.content)
+  assert.equal(mock.conditionUsed(), true)
+})
+
+test('预签名复制返回 404（R2 只放行 GET/HEAD/PUT/DELETE）时改走服务端转存', async () => {
+  const mock = relayRequest({ etag: '"v1"', copyStatus: 404 })
   const result = await verifyAndPromoteStorageFile(runtime.config, file, 'songs/final.mp3', mock.request as any)
   assert.equal(result.objectKey, 'songs/final.mp3')
   assert.deepEqual(mock.saved(), mock.content)
