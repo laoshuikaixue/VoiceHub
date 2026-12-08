@@ -43,8 +43,8 @@ export async function restoreStorageRecord(tx: StorageTx, tableName: string, rec
   await lockStorage(tx)
   if (tableName === 'storageFiles') {
     const id = storageFileId(record.id)
-    // 音频与封面都按原用途恢复，封面没有引用行，靠 songs.cover 关联。
-    if (!['song-audio', 'song-cover'].includes(record.purpose) || !isValidStorageKey(record.objectKey) || !/^[a-f0-9]{64}$/.test(record.targetHash)) throw fileError()
+    // 各用途按原类型恢复；封面与站点图片没有歌曲引用行。
+    if (!['song-audio', 'song-cover', 'site-image'].includes(record.purpose) || !isValidStorageKey(record.objectKey) || !/^[a-f0-9]{64}$/.test(record.targetHash)) throw fileError()
     const [existing] = await tx.select().from(storageFiles).where(eq(storageFiles.id, id)).limit(1)
     if (existing) {
       if (existing.targetHash !== record.targetHash || existing.objectKey !== record.objectKey || existing.purpose !== record.purpose) {

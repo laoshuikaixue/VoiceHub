@@ -879,6 +879,7 @@ VoiceHub/
 │   │   │   │   ├── CustomSelect.vue   # 自定义选择器
 │   │   │   │   ├── DataTable.vue      # 通用数据表格组件
 │   │   │   │   ├── ErrorBoundary.vue  # 错误边界组件
+│   │   │   │   ├── ImageUploadInput.vue # 站点图片上传输入框（对象存储直传）
 │   │   │   │   ├── InputField.vue     # 通用输入框组件
 │   │   │   │   ├── LoadingState.vue   # 加载状态组件
 │   │   │   │   ├── MethodCard.vue     # 可展开卡片组件
@@ -1250,7 +1251,8 @@ VoiceHub/
 │   │   │   │   ├── cleanup/drain.post.ts # 执行一批持久化清理
 │   │   │   │   ├── cleanup/requeue.post.ts # 把保留的清理任务重新排队
 │   │   │   │   ├── song-audio/uploads/ # 歌曲音频上传会话（签发、查询、完成、取消）
-│   │   │   │   └── song-cover/uploads/ # 歌曲内嵌封面上传会话
+│   │   │   │   ├── song-cover/uploads/ # 歌曲内嵌封面上传会话
+│   │   │   │   └── site-image/uploads/ # 站点图片上传会话
 │   │   │   ├── system-settings/     # 系统设置API
 │   │   │   │   ├── [scope].ts       # 按模块隔离的配置读取与更新
 │   │   │   │   ├── env-oauth-import.post.ts # 导入环境变量OAuth配置
