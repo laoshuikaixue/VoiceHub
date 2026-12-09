@@ -81,10 +81,18 @@ test('SDK 字符串 null 不视为试听，回填的请求音质不视为实测�
   assert.equal(result?.actualQuality, null)
 })
 
+test('只保留官方响应中合法的有效秒数，未知与解锁响应不猜测有效期', () => {
+  assert.equal(getNeteaseCatalogResult(response({ expi: 1200 }), 10001)?.expiresIn, 1200)
+  for (const expi of [undefined, null, '1200', true, 0, -1, NaN, Infinity]) {
+    assert.equal(getNeteaseCatalogResult(response({ expi }), 10001)?.expiresIn, undefined)
+  }
+  assert.equal(getNeteaseCatalogResult(response({ expi: 1200, freeTrialInfo: 'null' }), 10001)?.expiresIn, undefined)
+})
+
 const root = path.resolve(import.meta.dirname, '../..')
 const require = createRequire(import.meta.url)
-type Request = { url: string; params?: Record<string, unknown> }
-type Resolver = { getSongUrl: (id: string, quality: number, platform: string, cookie?: string, options?: { excludeSources?: string[] }) => Promise<{ success: boolean; url?: string; source?: string; actualQuality?: string | null }> }
+type Request = { url: string; params?: Record<string, unknown>; body?: Record<string, unknown> }
+type Resolver = { getSongUrl: (id: string, quality: number, platform: string, cookie?: string, options?: { excludeSources?: string[]; onlySource?: string }) => Promise<{ success: boolean; url?: string; source?: string; actualQuality?: string | null; expiresAt?: number }> }
 
 async function bundleModule<T>(entry: string, fetcher: (request: Request) => unknown, overrides: Record<string, string> = {}, client = false, state: object = {}): Promise<T> {
   const mocks: Record<string, string> = {
@@ -93,6 +101,8 @@ async function bundleModule<T>(entry: string, fetcher: (request: Request) => unk
     '~/utils/lyric/lyricMatchQuality': 'export const evaluateLyricDataMatch=()=>{};export const hasWordTiming=()=>true',
     '~/utils/invalidPlaybackUrls': 'export const isPlaybackUrlInvalid=()=>false',
     './useLyricSettings': 'export const useLyricSettings=()=>({})',
+    './useSyncedTime': 'export const getSyncedTimestamp=()=>__state.now ?? 1000',
+    '~/composables/useSyncedTime': 'export const getSyncedTimestamp=()=>__state.now ?? 1000',
     './usePlatformConfig': 'export const usePlatformConfig=()=>({enabledPlatforms:{value:["netease","tencent","bilibili"]}})',
     './useLocaleText': 'export const useServerErrors=()=>({localize:()=>"错误"});export const useLocaleText=()=>({t:(key,fallback,requested,actual)=>`请求${requested}，当前音质：${actual}`})',
     '~/utils/locale': 'export const useLocale=()=>({audioPlayer:{value:{}},ui:{value:{audioQuality:{unknown:"音质未知",levels:{standard:"标准",higher:"较高",exhigh:"HQ极高",hires:"Hi-Res"},options:{standard:{label:"标准"},neteaseHq:{label:"HQ极高"},neteaseHiRes:{label:"Hi-Res"}}}}}})',
@@ -102,7 +112,7 @@ async function bundleModule<T>(entry: string, fetcher: (request: Request) => unk
   }
   const bundle = await build({
     entryPoints: [path.join(root, entry)], bundle: true, write: false,
-    platform: 'node', format: 'cjs', external: ['vue'], define: { 'import.meta.client': String(client) },
+    platform: 'node', format: 'cjs', external: ['vue'], define: { 'import.meta.client': String(client), 'import.meta.server': 'false' },
     plugins: [{ name: '曲库依赖替身', setup(builder) {
       builder.onResolve({ filter: /^(~\/|\.\/)/ }, args => mocks[args.path]
         ? { path: args.path, namespace: 'mock' }
@@ -111,13 +121,13 @@ async function bundleModule<T>(entry: string, fetcher: (request: Request) => unk
     } }]
   })
   const module = { exports: {} as T }
-  const storage = { getItem: (key: string) => key === 'netease_vip' ? '1' : key === 'netease_cookie' ? '测试会话' : null, setItem: () => {}, removeItem: () => {} }
+  const storage = { getItem: (key: string) => key === 'netease_vip' ? '1' : key === 'netease_cookie' ? '测试会话' : key === 'qq_music_cookie' ? (state as { qqCookie?: string }).qqCookie || null : null, setItem: () => {}, removeItem: () => {} }
   const context = vm.createContext({ module, exports: module.exports, require, ref, computed, readonly, URL,
     console: { log: () => {}, warn: () => {}, error: () => {} },
     __state: state, localStorage: storage, setTimeout, clearTimeout,
     window: { location: { origin: 'http://localhost:3100' }, localStorage: storage, addEventListener: () => {},
       $showNotification: (...args: unknown[]) => (state as { notifications?: unknown[][] }).notifications?.push(args) },
-    $fetch: (url: string, options: { params?: Record<string, unknown> }) => fetcher({ url, params: options?.params }) })
+    $fetch: (url: string, options: { params?: Record<string, unknown>; body?: Record<string, unknown> }) => fetcher({ url, params: options?.params, body: options?.body }) })
   new vm.Script(bundle.outputFiles[0].text).runInContext(context)
   return module.exports
 }
@@ -137,6 +147,46 @@ test('真实取链分支接受正常响应，保持 Cookie、音质请求和 HTT
   assert.equal(requests[0].params?.level, 'exhigh')
   assert.equal(requests[0].params?.cookie, '测试登录态')
   assert.equal(requests[0].params?.unblock, false)
+})
+
+test('有效期按请求开始时刻计算，兼容同步时钟小数且不延长取链耗时', async () => {
+  const state = { now: 1000.5 }
+  const module = await bundleModule<{ useMusicSources: () => Resolver }>('app/composables/useMusicSources.ts', () => {
+    state.now = 1500
+    return response({ expi: 2 })
+  }, {}, false, state)
+  const result = await module.useMusicSources().getSongUrl('10001', 4, 'netease')
+  assert.equal(result.expiresAt, 3000)
+})
+
+test('同源重取只访问指定源；失败或已禁用时不偷偷尝试其他来源', async () => {
+  const requests: Request[] = []
+  const sources = await sourceHarness(request => { requests.push(request); return { code: 403 } })
+  assert.equal((await sources.getSongUrl('10001', 4, 'netease', undefined, { onlySource: 'netease-backup-1' })).success, false)
+  assert.deepEqual(requests.map(request => request.url), ['/netease/song/url/v1'])
+  requests.length = 0
+  assert.equal((await sources.getSongUrl('10001', 4, 'netease', undefined, {
+    onlySource: 'netease-backup-1', excludeSources: ['netease-backup-1']
+  })).success, false)
+  assert.equal(requests.length, 0)
+})
+
+test('网易云 Vkeys 同源刷新使用已配置端点，不改成官方来源', async () => {
+  const requests: Request[] = []
+  const sources = await sourceHarness(request => { requests.push(request); return { code: 200, data: { url: track().url } } })
+  const result = await sources.getSongUrl('10001', 4, 'netease', undefined, { onlySource: 'vkeys' })
+  assert.equal(result.source, 'vkeys')
+  assert.equal(requests.length, 1)
+  assert.match(requests[0].url, /^\/qq\/netease\?/)
+})
+
+test('取链完成时已过期的地址不能返回给播放器', async () => {
+  const state = { now: 1000 }
+  const module = await bundleModule<{ useMusicSources: () => Resolver }>('app/composables/useMusicSources.ts', () => {
+    state.now = 4000
+    return response({ expi: 2 })
+  }, {}, false, state)
+  assert.equal((await module.useMusicSources().getSongUrl('10001', 4, 'netease', undefined, { onlySource: 'netease-backup-1' })).success, false)
 })
 
 test('真实取链分支拒绝试听片段，继续原有备用音源', async () => {
@@ -210,6 +260,71 @@ test('统一解析保留真实音质，按 URL 缓存，预加载其他歌曲不
     await core.getMusicUrlResult('netease', String(index + 1))
   }
   assert.equal(core.getCachedMusicUrlQuality('https://audio.example/own.wav'), undefined)
+})
+
+test('统一解析保留有效期，过期后先同源一次，失败才换源且不复用旧链', async () => {
+  const state = { now: 1000, failRefresh: false, calls: [] as any[], url: 'https://audio.example/old.mp3', expiresAt: 2000 }
+  const core = await bundleModule<any>('app/utils/musicUrl.ts', () => null, {
+    '~/composables/useMusicSources': `export const useMusicSources=()=>({getSongUrl:async(id,q,p,c,options)=>{
+      __state.calls.push(options);
+      if(options?.onlySource && __state.failRefresh) return {success:false};
+      if(options?.onlySource) return {success:true,url:'https://audio.example/new.mp3',source:options.onlySource,expiresAt:__state.now+2000};
+      if(options?.excludeSources?.includes('netease-backup-1')) return {success:true,url:'https://audio.example/fallback.mp3',source:'netease-gdstudio'};
+      return {success:true,url:__state.url,source:'netease-backup-1',expiresAt:__state.expiresAt};
+    }})`,
+    '~/composables/useChkszSource': 'export const useChkszSource=()=>({hasChkszKey:()=>false})',
+    '~/utils/pluginResolver': 'export const resolvePluginUrl=async()=>null',
+    '~/utils/qqCookie': 'export const persistQqMusicCookie=()=>{};export const clearQqMusicLoginState=()=>{};export const QQ_MUSIC_COOKIE_KEY="qq"'
+  }, true, state)
+  assert.equal((await core.getMusicUrlResult('netease', '10001')).expiresAt, 2000)
+  assert.equal(core.isMusicUrlExpired(state.url), false)
+  assert.equal(core.isMusicUrlExpired('https://audio.example/unknown.mp3'), false)
+  state.now = 2000
+  assert.equal(core.isMusicUrlExpired('http://audio.example/old.mp3'), true)
+  state.calls.length = 0
+  assert.equal(await core.getMusicUrl('netease', '10001', state.url), 'https://audio.example/new.mp3')
+  assert.equal(state.calls.length, 1)
+  assert.equal(state.calls[0].onlySource, 'netease-backup-1')
+  state.calls.length = 0
+  state.failRefresh = true
+  assert.equal(await core.getMusicUrl('netease', '10001', state.url), 'https://audio.example/fallback.mp3')
+  assert.equal(state.calls.length, 2)
+  assert.equal(state.calls[1].excludeSources[0], 'netease-backup-1')
+  assert.equal(core.isMusicUrlExpired('https://audio.example/fallback.mp3'), false)
+  for (let i = 0; i < 201; i++) {
+    state.url = `https://audio.example/cache-${i}.mp3`
+    state.expiresAt = 5000
+    await core.getMusicUrlResult('netease', String(i))
+  }
+  assert.equal(core.isMusicUrlExpired('https://audio.example/old.mp3'), false)
+})
+
+test('QQ 官方同源刷新仍用当前 Cookie，失败不自动调用聚合源', async () => {
+  const state = { qqCookie: '测试QQ会话' }
+  const requests: Request[] = []
+  let fail = false
+  const core = await bundleModule<any>('app/utils/musicUrl.ts', (request) => {
+    requests.push(request)
+    if (fail) throw new Error('测试取链失败')
+    return { success: true, url: 'https://audio.example/qq.mp3', source: 'qq-official' }
+  }, {
+    '~/composables/useMusicSources': 'export const useMusicSources=()=>({getSongUrl:async()=>{throw new Error("不应访问其他源")}})',
+    '~/composables/useChkszSource': 'export const useChkszSource=()=>({hasChkszKey:()=>false})',
+    '~/utils/pluginResolver': 'export const resolvePluginUrl=async()=>{throw new Error("不应访问插件")}',
+    '~/utils/qqCookie': 'export const persistQqMusicCookie=()=>{};export const clearQqMusicLoginState=()=>{};export const QQ_MUSIC_COOKIE_KEY="qq_music_cookie"'
+  }, true, state)
+  const result = await core.getMusicUrlResult('tencent', 'qq-mid', 'https://audio.example/old.mp3', { onlySource: 'qq-official' })
+  assert.equal(result.source, 'qq-official')
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].body?.cookie, state.qqCookie)
+  assert.equal(requests[0].body?.strategy, 'official-first')
+  assert.equal(requests[0].body?.playUrl, undefined)
+  fail = true
+  await assert.rejects(core.getMusicUrlResult('tencent', 'qq-mid', undefined, { onlySource: 'qq-official' }))
+  assert.equal(requests.length, 2)
+  state.qqCookie = ''
+  assert.equal((await core.getMusicUrlResult('tencent', 'qq-mid', undefined, { onlySource: 'qq-official' })).url, null)
+  assert.equal(requests.length, 2)
 })
 
 test('切换提示仅在返回音质可识别时改用实际音质，未知音质回落请求音质', async () => {

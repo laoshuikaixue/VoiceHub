@@ -21,6 +21,7 @@ import { evaluateLyricDataMatch, hasWordTiming } from '~/utils/lyric/lyricMatchQ
 import { isPlaybackUrlInvalid } from '~/utils/invalidPlaybackUrls'
 import { normalizeDurationSeconds } from '~/utils/preview-duration'
 import { getNeteaseCatalogResult } from '~/utils/neteaseCatalog'
+import { getSyncedTimestamp } from './useSyncedTime'
 import { getNeteaseQualityLevel } from './useAudioQuality'
 import { useLyricSettings } from './useLyricSettings'
 import { usePlatformConfig } from './usePlatformConfig'
@@ -1879,6 +1880,7 @@ export const useMusicSources = () => {
     options?: {
       unblock?: boolean
       bilibiliCid?: string
+      onlySource?: string
       excludeSources?: string[]
       musicInfo?: { title?: string; artist?: string; album?: string; rawItem?: any }
     }
@@ -1887,6 +1889,7 @@ export const useMusicSources = () => {
     url?: string
     source?: string
     actualQuality?: string | null
+    expiresAt?: number
     error?: string
   }> => {
     // 特殊处理 netease-podcast 平台：使用网易云逻辑但禁用 unblock
@@ -2017,15 +2020,22 @@ export const useMusicSources = () => {
         }
       }
 
+      if (platform === 'netease' && options?.onlySource === 'vkeys') {
+        const source = enabledSources.find((item) => item.id === 'vkeys')
+        if (source) sourcesToTry.push({ source, type: 'netease' })
+      }
+
       // 逐个尝试音源
       for (const { source, type } of sourcesToTry) {
-        if (options?.excludeSources?.includes(source.id)) {
+        if (options?.excludeSources?.includes(source.id) ||
+          (options?.onlySource && options.onlySource !== source.id)) {
           continue
         }
 
         try {
           let url: string | null = null
           let actualQuality: string | null | undefined
+          let expiresAt: number | undefined
 
           if (source.id === 'bilibili') {
             const result = await getBilibiliTrackUrl(idParam, options?.bilibiliCid)
@@ -2180,14 +2190,21 @@ export const useMusicSources = () => {
               params.cookie = cookie
             }
 
+            const requestedAt = getSyncedTimestamp()
             const response = await $fetch(`${source.baseUrl}/song/url/v1`, {
               params,
+              cache: 'no-store',
+              retry: 0,
               timeout: source.timeout || 8000
             })
 
             const result = getNeteaseCatalogResult(response, idParam)
             url = result?.url || null
             actualQuality = result?.actualQuality
+            if (result?.expiresIn !== undefined) {
+              const deadline = Math.floor(requestedAt + result.expiresIn * 1000)
+              if (Number.isSafeInteger(deadline)) expiresAt = deadline
+            }
           }
 
           if (url) {
@@ -2204,7 +2221,8 @@ export const useMusicSources = () => {
               const validation = await validatePlayUrl(url)
 
               if (validation.valid) {
-                return { success: true, url, source: source.id, actualQuality }
+                if (expiresAt !== undefined && expiresAt <= getSyncedTimestamp()) continue
+                return { success: true, url, source: source.id, actualQuality, expiresAt }
               } else {
                 // 继续尝试下一个音源
               }

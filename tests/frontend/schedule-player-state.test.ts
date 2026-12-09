@@ -23,6 +23,8 @@ const dependencies: Record<string, string> = {
   '~/utils/bilibiliSource': "export const isBilibiliSong = song => song.musicPlatform === 'bilibili'",
   '~/utils/musicUrl': `import { PLATFORM_AUTHORIZED_PLATFORMS } from '~/utils/platforms';
     import { isStoragePlayback, resolveStoragePlayback } from '~/utils/storage-playback';
+    export const isMusicUrlExpired = (url) => globalThis.__expiredScheduleUrl === url;
+    const getCachedMusicUrlSource = () => 'netease-backup-1';
     const getMusicUrlResult = async (...args) => ({ url: args[2]?.trim() && !args[3]?.ignoreProvidedUrl
       ? args[2].trim() : await globalThis.__resolveScheduleTestMusic(...args) });
     ${musicUrlWrapper}`,
@@ -667,6 +669,7 @@ class RecoveryAudioFixture extends EventTarget {
   paused = true
   autoplay = false
   playCalls = 0
+  currentTime = 0
   pause() { this.paused = true }
   load() {}
   play() { this.playCalls++; this.paused = false; return Promise.resolve() }
@@ -682,6 +685,96 @@ function prepareRecovery(t) {
   t.after(() => { control.stop(); control.setAudioPlayerRef(null); player.stopSong() })
   return audio
 }
+
+for (const available of [true, false]) {
+  test(`预载的链接过期后先刷新再加载，刷新可用=${available}`, async (t) => {
+    const audio = prepareRecovery(t)
+    const old = 'https://audio.example/expired.mp3'
+    const song = { ...item(1).song, musicPlatform: 'netease', musicId: '1', musicUrl: old }
+    player.playSong(song)
+    let calls = 0
+    Object.assign(globalThis, {
+      __expiredScheduleUrl: old,
+      __resolveScheduleTestMusic: async () => {
+        calls++
+        if (!available) throw new Error('测试刷新失败')
+        return 'https://audio.example/fresh.mp3'
+      }
+    })
+    t.after(() => { Reflect.deleteProperty(globalThis, '__expiredScheduleUrl') })
+    const loaded: string[] = []
+    audio.load = () => {
+      if (audio.src) loaded.push(audio.src)
+      queueMicrotask(() => audio.ready())
+    }
+    assert.equal(await control.loadSong(song), available)
+    assert.equal(calls, available ? 1 : 2)
+    assert.ok(!loaded.includes(old))
+    if (available) assert.equal(audio.src, 'https://audio.example/fresh.mp3')
+  })
+}
+
+test('恢复播放先刷新过期地址，等待期间暂停不启动新音源', async (t) => {
+  const audio = prepareRecovery(t)
+  let complete
+  let refreshes = 0
+  const dispose = control.setPlaybackUrlRefreshHandler(() => {
+    refreshes++
+    return new Promise((resolve) => { complete = resolve })
+  })
+  t.after(dispose)
+  const pending = control.play()
+  assert.equal(refreshes, 1)
+  control.pause()
+  audio.src = 'https://audio.example/new.mp3'
+  complete(true)
+  assert.equal(await pending, false)
+  assert.equal(audio.playCalls, 0)
+})
+
+test('单曲循环通过刷新入口从零重播，不直接播放过期地址', async (t) => {
+  const audio = prepareRecovery(t)
+  audio.ready()
+  control.setPlayMode('loopOne')
+  t.after(() => control.setPlayMode('order'))
+  const positions: number[] = []
+  let expired = true
+  const dispose = control.setPlaybackUrlRefreshHandler(async (position) => {
+    if (expired) {
+      positions.push(position)
+      expired = false
+      audio.src = 'https://audio.example/new.mp3'
+    }
+    return true
+  })
+  t.after(dispose)
+  control.onEnded()
+  await flush()
+  assert.deepEqual(positions, [0])
+  assert.equal(audio.playCalls, 1)
+  assert.equal(audio.currentTime, 0)
+})
+
+test('暂停中跳转可刷新地址但不播放，刷新失败时不改进度', async (t) => {
+  const audio = prepareRecovery(t)
+  audio.ready()
+  control.pause()
+  let available = true
+  const targets: number[] = []
+  const dispose = control.setPlaybackUrlRefreshHandler(async (position) => {
+    targets.push(position)
+    if (available) audio.src = 'https://audio.example/new.mp3'
+    return available
+  })
+  t.after(dispose)
+  assert.equal(await control.seek(25), true)
+  assert.equal(audio.currentTime, 25)
+  assert.equal(audio.playCalls, 0)
+  available = false
+  assert.equal(await control.seek(60), false)
+  assert.equal(audio.currentTime, 25)
+  assert.deepEqual(targets, [25, 60])
+})
 
 test('原生暂停仅同步实际状态，不覆盖播放意图；手动暂停会覆盖', (t) => {
   prepareRecovery(t)

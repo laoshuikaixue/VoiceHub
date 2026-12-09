@@ -335,6 +335,7 @@ import { isPreviewClipDuration, normalizeDurationSeconds } from '~/utils/preview
 import { useTheme } from '~/composables/useTheme'
 import {
   getCachedMusicUrlSource,
+  isMusicUrlExpired,
   getCachedMusicUrlQuality,
   getMusicUrlResult,
   isKnownInvalidQqAudioUrl
@@ -419,6 +420,9 @@ const MAX_NETEASE_SCROBBLE_RETRIES = 3
 const failedPlaybackSources = ref<string[]>([])
 // 已重载过直链的歌曲，避免同一首歌反复失败循环
 const retriedDirectPlayKeys = new Set()
+const refreshedPlaybackSources = new Set()
+let pendingPlatformRefresh = null
+let removePlaybackUrlRefreshHandler = () => {}
 const neteaseScrobbleReportedKey = ref<string | null>(null)
 const neteaseScrobblePendingKey = ref<string | null>(null)
 const neteaseScrobbleRetryCount = ref(0)
@@ -596,6 +600,7 @@ watch(
       isFallbackHandling.value = false
       failedPlaybackSources.value = []
       retriedDirectPlayKeys.clear()
+      refreshedPlaybackSources.clear()
       resetNeteaseScrobbleState()
       enhanced.resetRetryState()
     }
@@ -605,8 +610,8 @@ watch(
 
 const getCurrentFailedSource = () => {
   const song = activeSong.value
-  const audioSrc = audioPlayer.value?.currentSrc || audioPlayer.value?.src || song?.musicUrl
-  return song?.sourceInfo?.playSource || getCachedMusicUrlSource(audioSrc) || null
+  const audioSrc = audioPlayer.value?.src || audioPlayer.value?.currentSrc || song?.musicUrl
+  return getCachedMusicUrlSource(audioSrc) || song?.sourceInfo?.playSource || null
 }
 
 const buildFallbackResolveOptions = (song, excludeSources) => {
@@ -630,8 +635,8 @@ const buildFallbackResolveOptions = (song, excludeSources) => {
   }
 }
 
-// options.silent 为 true 时不弹内置换源提示，由调用方按场景自行提示
-const trySwitchPlaybackSource = async (options = { silent: false }) => {
+// 同源刷新不提示换源；到期预检由调用方决定是否继续播放。
+const trySwitchPlaybackSource = async ({ silent = false, refreshFirst = false, expired = false, resume = true, position = NaN } = {}) => {
   const song = activeSong.value
   if (song?.audioSource === 'storage') return retryDirectPlayUrlOnce()
   if (!song?.musicPlatform || !song?.musicId || isBilibiliSong(song)) {
@@ -657,15 +662,36 @@ const trySwitchPlaybackSource = async (options = { silent: false }) => {
   const playbackKey = getPreviewSongKey(song)
   const recoveryEpoch = sourceRecoveryEpoch
   const isCurrentRecovery = () => isSourceRecoveryCurrent(playbackKey, recoveryEpoch)
-  const resumePosition = audioPlayer.value?.currentTime || 0
+  const resumePosition = Number.isFinite(position) ? position : audioPlayer.value?.currentTime || 0
+  const previousUrl = audioPlayer.value?.src || audioPlayer.value?.currentSrc || song.musicUrl
+  let refreshedSameSource = false
 
   try {
-    const result = await getMusicUrlResult(
-      song.musicPlatform,
-      song.musicId,
-      song.playUrl,
-      buildFallbackResolveOptions(song, excludeSources)
-    )
+    let result
+    if (refreshFirst && failedSource && failedSource !== 'play-url' &&
+      !failedSource.startsWith('plugin:') && (expired || !refreshedPlaybackSources.has(failedSource))) {
+      refreshedPlaybackSources.add(failedSource)
+      try {
+        result = await getMusicUrlResult(song.musicPlatform, song.musicId, undefined, {
+          ...buildFallbackResolveOptions(song, failedPlaybackSources.value),
+          onlySource: failedSource
+        })
+      } catch (error) {
+        console.warn('[AudioPlayer] 同源刷新失败，继续换源:', error)
+      }
+      if (!isCurrentRecovery()) return false
+      refreshedSameSource = Boolean(result?.url &&
+        (result.url !== previousUrl || (expired && !isMusicUrlExpired(result.url))))
+    }
+    if (!refreshedSameSource) {
+      if (refreshFirst && !expired && !sync.globalAudioPlayer.getPlaybackIntent().value) return false
+      result = await getMusicUrlResult(
+        song.musicPlatform,
+        song.musicId,
+        song.playUrl,
+        buildFallbackResolveOptions(song, excludeSources)
+      )
+    }
 
     if (!isCurrentRecovery()) return false
 
@@ -673,12 +699,12 @@ const trySwitchPlaybackSource = async (options = { silent: false }) => {
       return false
     }
 
-    const currentSrc = audioPlayer.value?.currentSrc || audioPlayer.value?.src || ''
-    if (currentSrc && result.url === currentSrc) {
+    const currentSrc = audioPlayer.value?.src || audioPlayer.value?.currentSrc || ''
+    if (currentSrc && result.url === currentSrc && !refreshedSameSource) {
       return false
     }
 
-    failedPlaybackSources.value = excludeSources
+    if (!refreshedSameSource) failedPlaybackSources.value = excludeSources
     const updatedSong = {
       ...song,
       musicUrl: result.url,
@@ -692,7 +718,7 @@ const trySwitchPlaybackSource = async (options = { silent: false }) => {
     sync.globalAudioPlayer.updateCurrentSong(updatedSong)
     emit('songChange', updatedSong)
 
-    if (!options.silent && window.$showNotification) {
+    if (!silent && !refreshedSameSource && window.$showNotification) {
       window.$showNotification(audioPlayerLocale.value.fallbackSource, 'warning')
     }
 
@@ -713,8 +739,9 @@ const trySwitchPlaybackSource = async (options = { silent: false }) => {
       )
       // 不调用 load()：song.musicUrl 变化会通过 :src 绑定自动走加载算法，
       // 额外一次 load() 会多排一轮 pause/emptied 事件，可能把刚起的播放又改回暂停
+      if (result.url === currentSrc && refreshedSameSource) element.load()
       const shouldPlay = () => isCurrentRecovery() && sync.globalAudioPlayer.getPlaybackIntent().value
-      if (!shouldPlay()) return true
+      if (!resume || !shouldPlay()) return true
       started = await control.play(shouldPlay)
       if (!isCurrentRecovery()) return false
       if (!sync.globalAudioPlayer.getPlaybackIntent().value) return true
@@ -726,6 +753,9 @@ const trySwitchPlaybackSource = async (options = { silent: false }) => {
     }
 
     if (!started) {
+      if (refreshedSameSource && isCurrentRecovery()) {
+        return await trySwitchPlaybackSource({ silent, position: resumePosition })
+      }
       failedPlaybackSources.value = excludeSources
       return false
     }
@@ -741,6 +771,21 @@ const trySwitchPlaybackSource = async (options = { silent: false }) => {
       control.isLoadingTrack.value = false
     }
   }
+}
+
+const refreshExpiredPlaybackUrl = (position) => {
+  const song = activeSong.value
+  if (!song?.musicPlatform || !song.musicId || song.audioSource === 'storage' || isBilibiliSong(song)) return Promise.resolve(true)
+  const url = audioPlayer.value?.src || audioPlayer.value?.currentSrc || song.musicUrl
+  if (!isMusicUrlExpired(url)) return Promise.resolve(true)
+  const key = getPreviewSongKey(song)
+  const epoch = sourceRecoveryEpoch
+  if (pendingPlatformRefresh?.key === key && pendingPlatformRefresh.epoch === epoch) return pendingPlatformRefresh.promise
+  if (isFallbackHandling.value) return Promise.resolve(false)
+  const promise = trySwitchPlaybackSource({ silent: true, refreshFirst: true, expired: true, resume: false, position })
+    .finally(() => { if (pendingPlatformRefresh?.promise === promise) pendingPlatformRefresh = null })
+  pendingPlatformRefresh = { key, epoch, promise }
+  return promise
 }
 
 // CDN 偶发阶段限速时音频会无限停在 readyState 0/1，按超时换源而不是一直转圈
@@ -770,7 +815,7 @@ const checkPlaybackStall = async () => {
 
   const playbackIdentity = getPreviewSongKey(activeSong.value)
   const recoveryEpoch = sourceRecoveryEpoch
-  const switched = await trySwitchPlaybackSource({ silent: true })
+  const switched = await trySwitchPlaybackSource({ silent: true, refreshFirst: true })
   if (!isSourceRecoveryCurrent(playbackIdentity, recoveryEpoch) ||
     !sync.globalAudioPlayer.getPlaybackIntent().value) return
   if (switched) {
@@ -1305,7 +1350,7 @@ const handleError = async (error, options = { skipSourceSwitch: false }) => {
   }
 
   if (!options.skipSourceSwitch) {
-    const switchedSource = await trySwitchPlaybackSource()
+    const switchedSource = await trySwitchPlaybackSource({ refreshFirst: true })
     if (switchedSource || !canContinue()) return
   }
   if (!canContinue()) return
@@ -2141,6 +2186,8 @@ onMounted(async () => {
   widgetResizeObserver = new ResizeObserver(clampLayoutToViewport)
   widgetResizeObserver.observe(widgetRef.value)
 
+  removePlaybackUrlRefreshHandler = control.setPlaybackUrlRefreshHandler(refreshExpiredPlaybackUrl)
+
   // 尽早初始化鸿蒙系统控制事件
   if (sync.isHarmonyOS()) {
     sync.initializeHarmonyOSControls({
@@ -2372,6 +2419,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  removePlaybackUrlRefreshHandler()
   invalidateSourceRecovery()
   clearStallWatch()
   // 清理音频播放器

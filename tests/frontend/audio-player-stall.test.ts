@@ -168,6 +168,7 @@ function previewFixture(t) {
     }, onLoaded: (duration) => loaded.push(duration) }
   const context = load([
     'getPreviewSongKey', 'sourceRecoveryEpoch', 'badDurationFixTask', 'previewWarnedSongKey',
+    'refreshedPlaybackSources', 'pendingPlatformRefresh', 'refreshExpiredPlaybackUrl',
     'invalidateSourceRecovery', 'isSourceRecoveryCurrent', 'getCurrentFailedSource', 'buildFallbackResolveOptions',
     'trySwitchPlaybackSource', 'isPreviewAudio', 'notifyPreviewOnly',
     'PREVIEW_RECHECK_TIMEOUT_MS', 'notifyIfStillPreview', 'BAD_DURATION_FIX_TIMEOUT_MS',
@@ -175,6 +176,7 @@ function previewFixture(t) {
   ], {
     activeSong, audioPlayer, control, watch, nextTick,
     props: { get song() { return activeSong.value } }, lastSong: ref(null),
+    isMusicUrlExpired: () => false,
     getDirectPlayUrl: (song) => song?.playUrl,
     resolveStoragePlayback: () => new Promise((resolve, reject) => { requests.push({ resolve, reject }) }),
     clearStallWatch() {}, navigator: { onLine: true },
@@ -231,6 +233,102 @@ function previewFixture(t) {
   return { context, activeSong, element, audioPlayer, control, requests, notices, emitted, loaded, timers,
     changeSong, flush, run, pause, resume, playbackIntent, getPlayCalls: () => playCalls }
 }
+
+test('到期预检合并并发刷新，仅更新地址与指定进度、不自行起播', async (t) => {
+  const f = previewFixture(t)
+  const old = f.element.src
+  f.context.isMusicUrlExpired = (url) => url === old
+  f.pause()
+  const first = f.run('refreshExpiredPlaybackUrl(0)')
+  const second = f.run('refreshExpiredPlaybackUrl(0)')
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.requests[0].options.onlySource, 'preview-source')
+  f.requests[0].resolve({ url: 'https://audio.example/renewed.mp3', source: 'preview-source' })
+  assert.equal(await first, true)
+  assert.equal(await second, true)
+  f.element.duration = 240
+  f.element.currentTime = 60
+  f.element.dispatchEvent(new Event('loadedmetadata'))
+  assert.equal(f.element.currentTime, 0)
+  assert.equal(f.getPlayCalls(), 0)
+  assert.equal(f.context.pendingPlatformRefresh, null)
+  assert.equal(f.notices.length, 0)
+})
+
+test('同一地址续期后强制重载，过期预检不会递归刷新', async (t) => {
+  const f = previewFixture(t)
+  const url = f.element.src
+  let expired = true
+  let loads = 0
+  f.context.isMusicUrlExpired = () => expired
+  f.element.load = () => { loads++ }
+  const pending = f.run('refreshExpiredPlaybackUrl(18)')
+  expired = false
+  f.requests[0].resolve({ url, source: 'preview-source' })
+  assert.equal(await pending, true)
+  assert.equal(loads, 1)
+  assert.equal(await f.run('refreshExpiredPlaybackUrl(18)'), true)
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.getPlayCalls(), 0)
+})
+
+test('同源新地址仍无法播放时继续换源，不再刷新原源', async (t) => {
+  const f = previewFixture(t)
+  const play = f.control.play
+  let first = true
+  f.control.play = async (shouldPlay) => {
+    if (first) { first = false; return false }
+    return play(shouldPlay)
+  }
+  const pending = f.run('trySwitchPlaybackSource({ silent: true, refreshFirst: true })')
+  f.requests[0].resolve({ url: 'https://audio.example/broken-new.mp3', source: 'preview-source' })
+  await f.flush()
+  assert.equal(f.requests.length, 2)
+  assert.equal(f.requests[1].options.onlySource, undefined)
+  assert.ok(f.requests[1].options.excludeSources.includes('preview-source'))
+  f.requests[1].resolve({ url: 'https://audio.example/good.mp3', source: 'fallback' })
+  assert.equal(await pending, true)
+  assert.equal(f.getPlayCalls(), 1)
+  assert.equal(f.context.isFallbackHandling.value, false)
+})
+
+test('未知有效期不主动刷新，存储音源不走平台续期', async (t) => {
+  const f = previewFixture(t)
+  assert.equal(await f.run('refreshExpiredPlaybackUrl(12)'), true)
+  assert.equal(f.requests.length, 0)
+  f.context.isMusicUrlExpired = () => true
+  f.activeSong.value = { ...f.activeSong.value, audioSource: 'storage' }
+  assert.equal(await f.run('refreshExpiredPlaybackUrl(12)'), true)
+  assert.equal(f.requests.length, 0)
+})
+
+test('同源刷新失败后排除原源，且同一故障不反复重取原源', async (t) => {
+  const f = previewFixture(t)
+  const first = f.run('trySwitchPlaybackSource({ silent: true, refreshFirst: true })')
+  assert.equal(f.requests[0].options.onlySource, 'preview-source')
+  f.requests[0].resolve({ url: null })
+  await f.flush()
+  assert.equal(f.requests.length, 2)
+  assert.ok(f.requests[1].options.excludeSources.includes('preview-source'))
+  f.requests[1].resolve({ url: null })
+  assert.equal(await first, false)
+  const next = f.run('trySwitchPlaybackSource({ silent: true, refreshFirst: true })')
+  assert.equal(f.requests.length, 3)
+  assert.equal(f.requests[2].options.onlySource, undefined)
+  f.requests[2].resolve({ url: null })
+  assert.equal(await next, false)
+})
+
+test('过期刷新期间切歌，旧结果不能覆盖新歌曲或进度', async (t) => {
+  const f = previewFixture(t)
+  f.context.isMusicUrlExpired = () => true
+  const pending = f.run('refreshExpiredPlaybackUrl(30)')
+  f.changeSong(2)
+  f.requests[0].resolve({ url: 'https://audio.example/stale.mp3', source: 'preview-source' })
+  assert.equal(await pending, false)
+  assert.deepEqual(f.emitted, [])
+  assert.equal(f.getPlayCalls(), 0)
+})
 
 test('取链期间暂停后仍更新音源和进度，但不自动播放', async (t) => {
   const f = previewFixture(t)

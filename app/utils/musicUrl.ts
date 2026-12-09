@@ -12,6 +12,7 @@ import { getExpectedDurationSeconds, isPreviewAudioUrl, PREVIEW_PRONE_PLATFORMS 
 import { useServerErrors } from '~/composables/useLocaleText'
 import { shallowReactive } from 'vue'
 import { isStoragePlayback, resolveStoragePlayback } from '~/utils/storage-playback'
+import { getSyncedTimestamp } from '~/composables/useSyncedTime'
 
 /**
  * 动态获取音乐播放URL
@@ -26,6 +27,8 @@ export type MusicUrlResolveOptions = {
   quality?: number | string
   mediaId?: string
   excludeSources?: string[]
+  /** 恢复播放时仅重取指定内置音源，不触发其他来源。 */
+  onlySource?: string
   ignoreProvidedUrl?: boolean
   /** 播放链路传入：受授权控制的音源忽略调用方带来的链接，按当前登录态重新取链 */
   preferPlatformResolve?: boolean
@@ -53,6 +56,7 @@ export type MusicUrlResolveResult = {
   normalizedMusicId?: string
   idType?: string
   actualQuality?: string | null
+  expiresAt?: number
 }
 
 export const INVALID_QQ_AUDIO_URL_SUFFIX = '/2149972737147268278.mp3'
@@ -203,6 +207,7 @@ const fetchXinghaiMiguUrl = async (
 }
 
 const musicUrlSourceCache = new Map<string, string>()
+const musicUrlExpiryCache = new Map<string, number>()
 const musicUrlQualityCache = shallowReactive(new Map<string, string | null | undefined>())
 // 每次解析都会产生新地址（插件代理票据各不相同），需设上限否则长时间播放会无界增长
 const MUSIC_URL_SOURCE_CACHE_SIZE = 200
@@ -219,30 +224,42 @@ export const isKnownInvalidQqAudioUrl = (url: string | null | undefined) => {
 }
 
 /** 接受一个解析结果：播放端已确认无效的地址直接丢弃，让链路继续尝试其它来源 */
-const acceptResult = (url: string, source: string, actualQuality?: string | null): MusicUrlResolveResult | null => {
+const acceptResult = (url: string, source: string, actualQuality?: string | null, expiresAt?: number): MusicUrlResolveResult | null => {
   if (isPlaybackUrlInvalid(url)) {
     console.warn(`[musicUrl] 跳过已知无效地址（来源 ${source}）`)
     return null
   }
-  rememberMusicUrlSource(url, source, actualQuality)
-  return { url, source, actualQuality }
+  if (expiresAt !== undefined && expiresAt <= getSyncedTimestamp()) return null
+  rememberMusicUrlSource(url, source, actualQuality, expiresAt)
+  return { url, source, actualQuality, expiresAt }
 }
 
-const rememberMusicUrlSource = (url: string | null | undefined, source?: string, actualQuality?: string | null) => {
+const rememberMusicUrlSource = (url: string | null | undefined, source?: string, actualQuality?: string | null, expiresAt?: number) => {
   if (!url || !source) return
-  musicUrlSourceCache.set(normalizeCacheUrl(url), source)
+  const key = normalizeCacheUrl(url)
+  if (typeof expiresAt === 'number' && Number.isFinite(expiresAt)) musicUrlExpiryCache.set(key, expiresAt)
+  else musicUrlExpiryCache.delete(key)
+  musicUrlSourceCache.set(key, source)
   if (import.meta.client) musicUrlQualityCache.set(normalizeCacheUrl(url), actualQuality)
   // 插件代理模式下缓存的是相对地址，而 <audio>.currentSrc 是绝对地址，两者都登记失败回退才找得到来源
   if (import.meta.client && url.startsWith('/')) {
     const absoluteKey = normalizeCacheUrl(new URL(url, window.location.origin).href)
     musicUrlSourceCache.set(absoluteKey, source)
     musicUrlQualityCache.set(absoluteKey, actualQuality)
+    if (musicUrlExpiryCache.has(key)) musicUrlExpiryCache.set(absoluteKey, musicUrlExpiryCache.get(key)!)
+    else musicUrlExpiryCache.delete(absoluteKey)
   }
   while (musicUrlSourceCache.size > MUSIC_URL_SOURCE_CACHE_SIZE) {
     const oldest = musicUrlSourceCache.keys().next().value!
     musicUrlSourceCache.delete(oldest)
     musicUrlQualityCache.delete(oldest)
+    musicUrlExpiryCache.delete(oldest)
   }
+}
+
+export const isMusicUrlExpired = (url: string | null | undefined): boolean => {
+  const deadline = url ? musicUrlExpiryCache.get(normalizeCacheUrl(url)) : undefined
+  return deadline !== undefined && deadline <= getSyncedTimestamp()
 }
 
 export const getCachedMusicUrlQuality = (url: string | null | undefined) =>
@@ -296,7 +313,7 @@ export async function getMusicUrlResult(
     return { url: await resolveStoragePlayback(storedSong, options?.ignoreProvidedUrl === true), source: 'storage' }
   }
   // 如果用户提供了播放链接，优先使用
-  if (!options?.ignoreProvidedUrl && playUrl && playUrl.trim()) {
+  if (!options?.ignoreProvidedUrl && !options?.onlySource && playUrl && playUrl.trim()) {
     return {
       url: playUrl.trim(),
       source: 'play-url'
@@ -329,15 +346,24 @@ export async function getMusicUrlResult(
     url: string,
     source: string,
     actualQuality?: string | null,
-    extra?: Partial<Pick<MusicUrlResolveResult, 'normalizedMusicId' | 'idType'>>
+    extra?: Partial<Pick<MusicUrlResolveResult, 'normalizedMusicId' | 'idType' | 'expiresAt'>>
   ): Promise<MusicUrlResolveResult | null> => {
     if (previewProne && await isPreviewAudioUrl(url, expectedDurationSeconds)) {
+      if (extra?.expiresAt !== undefined && extra.expiresAt <= getSyncedTimestamp()) return null
       console.warn(`[musicUrl] 跳过试听或不可解码片段（来源 ${source}），继续寻找完整版`)
-      previewFallback = { url, source, actualQuality }
+      previewFallback = { url, source, actualQuality, ...extra }
       return null
     }
-    const accepted = acceptResult(url, source, actualQuality)
+    const accepted = acceptResult(url, source, actualQuality, extra?.expiresAt)
     return accepted ? { ...accepted, ...extra } : null
+  }
+
+  const { getSongUrl } = useMusicSources()
+  if (options?.onlySource && !(platform === 'tencent' && options.onlySource === 'qq-official')) {
+    if (isPluginPlatform(platform) || options.excludeSources?.includes(options.onlySource)) return { url: null }
+    const result = await getSongUrl(musicId, Number(quality), platform, undefined, options)
+    if (!result.success || !result.url || result.source !== options.onlySource) return { url: null }
+    return await acceptComplete(result.url, result.source, result.actualQuality, { expiresAt: result.expiresAt }) || { url: null }
   }
 
   // ChKSz 音源（用户自配 apikey）：非 VIP 登录态下最优先，VIP 登录态下官方链路之后的次优先
@@ -388,6 +414,8 @@ export async function getMusicUrlResult(
     ) => {
       const response: any = await $fetch('/api/music/resolve-url', {
         method: 'POST',
+        retry: 0,
+        timeout: 20000,
         body: {
           platform,
           musicId: String(musicId),
@@ -395,7 +423,7 @@ export async function getMusicUrlResult(
           mediaId: options?.mediaId,
           name: options?.musicInfo?.name,
           artist: options?.musicInfo?.artist,
-          playUrl: options?.ignoreProvidedUrl ? undefined : playUrl,
+          playUrl: options?.ignoreProvidedUrl || options?.onlySource ? undefined : playUrl,
           cookie: qqMusicCookie,
           excludeSources: [...excludedSources],
           strategy
@@ -417,6 +445,11 @@ export async function getMusicUrlResult(
       }
 
       throw new Error(response?.message || 'QQ音乐播放链接解析失败')
+    }
+
+    if (options?.onlySource === 'qq-official') {
+      if (!qqMusicCookie || excludedSources.has('qq-official')) return { url: null }
+      return await requestBackendResolve('official-first')
     }
 
     // 有登录态就优先后端用用户 Cookie 走官方链路，权限不足时上游会拒绝并继续降级第三方
@@ -522,7 +555,6 @@ export async function getMusicUrlResult(
     throw new Error('QQ音乐播放链接解析失败')
   }
 
-  const { getSongUrl } = useMusicSources()
   const isNeteasePlatform = platform === 'netease' || platform === 'netease-podcast'
   const hasNeteaseLogin =
     isNeteasePlatform &&
@@ -566,7 +598,7 @@ export async function getMusicUrlResult(
   // 先使用统一组件的音源选择逻辑
   const backupResult = await getSongUrl(finalMusicId, quality, platform, undefined, extendedOptions)
   if (backupResult.success && backupResult.url) {
-    const accepted = await acceptComplete(backupResult.url, backupResult.source || 'music-source', backupResult.actualQuality)
+    const accepted = await acceptComplete(backupResult.url, backupResult.source || 'music-source', backupResult.actualQuality, { expiresAt: backupResult.expiresAt })
     if (accepted) return accepted
   }
 
@@ -663,7 +695,7 @@ export async function getMusicUrlResult(
     throw new Error('咪咕音乐播放链接获取失败')
   }
 
-  for (const candidateQuality of qualityCandidates) {
+  for (const candidateQuality of (isExcluded('vkeys') ? [] : qualityCandidates)) {
     const idParam = getVkeysIdParam(endpoint as 'netease' | 'tencent', musicId)
     const apiUrl = `https://api.vkeys.cn/v2/music/${endpoint}?${idParam.key}=${encodeURIComponent(idParam.value)}&quality=${candidateQuality}`
     const response = await fetch(apiUrl, {
@@ -709,6 +741,22 @@ export async function getMusicUrl(
   const storedSong = options?.musicInfo?.rawItem
   if (isStoragePlayback(storedSong)) return resolveStoragePlayback(storedSong, options?.ignoreProvidedUrl === true)
   const providedUrl = String(playUrl || '').trim()
+  if (isMusicUrlExpired(providedUrl)) {
+    const source = getCachedMusicUrlSource(providedUrl)
+    if (source) {
+      try {
+        const refreshed = await getMusicUrlResult(platform, musicId, undefined, {
+          ...options, ignoreProvidedUrl: true, onlySource: source
+        })
+        if (refreshed.url) return refreshed.url
+      } catch { /* 同源不可用时继续既有换源链路 */ }
+    }
+    const result = await getMusicUrlResult(platform, musicId, undefined, {
+      ...options, ignoreProvidedUrl: true, onlySource: undefined,
+      excludeSources: [...new Set([...(options?.excludeSources || []), ...(source ? [source] : [])])]
+    })
+    return result.url
+  }
   // 播放链路要求按当前登录态重新取链：库里的 playUrl 可能是历史试听或失效链接
   const resolveFirst =
     options?.preferPlatformResolve === true &&
