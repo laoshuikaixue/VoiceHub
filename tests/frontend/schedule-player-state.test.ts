@@ -660,6 +660,109 @@ test('控制器直接加载平台歌曲也优先按登录态取链', async () =>
   } finally { control.setAudioPlayerRef(null); player.stopSong() }
 })
 
+class RecoveryAudioFixture extends EventTarget {
+  src = 'https://audio.example/recovered.mp3'
+  volume = 1
+  readyState = 1
+  paused = true
+  autoplay = false
+  playCalls = 0
+  pause() { this.paused = true }
+  load() {}
+  play() { this.playCalls++; this.paused = false; return Promise.resolve() }
+  ready() { this.readyState = 4; this.dispatchEvent(new Event('canplay')) }
+}
+
+function prepareRecovery(t) {
+  player.stopSong()
+  player.playSong(item(1).song)
+  control.resetState()
+  const audio = new RecoveryAudioFixture()
+  control.setAudioPlayerRef(audio as unknown as HTMLAudioElement)
+  t.after(() => { control.stop(); control.setAudioPlayerRef(null); player.stopSong() })
+  return audio
+}
+
+test('原生暂停仅同步实际状态，不覆盖播放意图；手动暂停会覆盖', (t) => {
+  prepareRecovery(t)
+  sync.syncPlayStateToGlobal(false)
+  assert.equal(player.getPlayingStatus().value, false)
+  assert.equal(player.getPlaybackIntent().value, true)
+  player.pauseSong()
+  assert.equal(player.getPlaybackIntent().value, false)
+  player.resumeSong()
+  assert.equal(player.getPlaybackIntent().value, true)
+})
+
+test('自动恢复等待 canplay 时暂停，缓冲完成也不能播放', async (t) => {
+  const audio = prepareRecovery(t)
+  const pending = control.play(() => player.getPlaybackIntent().value)
+  control.pause()
+  audio.ready()
+  assert.equal(await pending, false)
+  assert.equal(audio.playCalls, 0)
+  assert.equal(audio.autoplay, false)
+  assert.equal(control.hasError.value, false)
+})
+
+test('等待 canplay 期间先暂停再播放，仅最新请求起播', async (t) => {
+  const audio = prepareRecovery(t)
+  const first = control.play(() => player.getPlaybackIntent().value)
+  control.pause()
+  const latest = control.play()
+  audio.ready()
+  assert.equal(await first, false)
+  assert.equal(await latest, true)
+  assert.equal(audio.playCalls, 1)
+  assert.equal(player.getPlaybackIntent().value, true)
+})
+
+test('等待 canplay 期间停止，旧请求不改播放状态或错误状态', async (t) => {
+  const audio = prepareRecovery(t)
+  const pending = control.play(() => player.getPlaybackIntent().value)
+  control.stop()
+  audio.ready()
+  assert.equal(await pending, false)
+  assert.equal(audio.playCalls, 0)
+  assert.equal(control.hasError.value, false)
+  assert.equal(player.getPlaybackIntent().value, false)
+})
+
+test('等待 canplay 期间更换音频元素，不把旧请求应用到新元素', async (t) => {
+  const audio = prepareRecovery(t)
+  const pending = control.play(() => player.getPlaybackIntent().value)
+  const nextAudio = new RecoveryAudioFixture()
+  control.setAudioPlayerRef(nextAudio as unknown as HTMLAudioElement)
+  audio.ready()
+  assert.equal(await pending, false)
+  assert.equal(audio.playCalls, 0)
+  assert.equal(nextAudio.playCalls, 0)
+})
+
+test('浏览器拒绝自动播放后，首次点击仍可播放而非误判为暂停', async (t) => {
+  const audio = prepareRecovery(t)
+  audio.ready()
+  control.isLoadingTrack.value = true
+  const play = audio.play.bind(audio)
+  audio.play = () => Promise.reject(Object.assign(new Error('需用户交互'), { name: 'NotAllowedError' }))
+  assert.equal(await control.play(() => player.getPlaybackIntent().value), false)
+  assert.equal(control.isLoadingTrack.value, false)
+  audio.play = play
+  assert.equal(await control.togglePlay(), true)
+  assert.equal(audio.playCalls, 1)
+})
+
+test('缓冲期间播放按钮可暂停，下一次点击才恢复', async (t) => {
+  const audio = prepareRecovery(t)
+  control.isLoadingTrack.value = true
+  assert.equal(await control.togglePlay(), true)
+  assert.equal(player.getPlaybackIntent().value, false)
+  audio.ready()
+  assert.equal(await control.togglePlay(), true)
+  assert.equal(player.getPlaybackIntent().value, true)
+  assert.equal(audio.playCalls, 1)
+})
+
 for (const direction of [1, -1] as const) {
   test(`排期${direction === 1 ? '下一首' : '上一首'}保留纯自定义链接与B站链接`, async () => {
     Object.assign(globalThis, { __resolveScheduleTestMusic: async () => { throw new Error('不应解析自定义链接') } })

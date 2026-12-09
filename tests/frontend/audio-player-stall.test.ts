@@ -41,6 +41,7 @@ function fixture(overrides = {}) {
     isFallbackHandling: ref(false), isClosing: ref(false), isClosed: ref(false),
     control: { isPlaying: ref(true), isLoadingTrack: ref(true), onCanPlay() {}, onLoadStart() {} },
     navigator: { onLine: true },
+    sync: { globalAudioPlayer: { getPlaybackIntent: () => ref(true) } },
     audioPlayerLocale: ref({ slowNetworkRetry: '换源成功', slowNetworkFailed: '换源失败' }),
     window: { $showNotification: (...args) => notices.push(args) },
     handleError: async (...args) => { errors.push(args) },
@@ -108,6 +109,9 @@ test('超时进入错误恢复后仍计入连续失败保护', async () => {
   const failures = ref(2)
   const context = load(['handleError'], {
     clearStallWatch() {},
+    getPreviewSongKey: () => 'song', activeSong: ref({ id: 1 }), sourceRecoveryEpoch: 0,
+    isSourceRecoveryCurrent: () => true,
+    sync: { globalAudioPlayer: { getPlaybackIntent: () => ref(true) } },
     audioPlayer: ref({ src: 'https://music.163.com/audio.mp3' }),
     window: { location: { href: 'https://voicehub.example/', origin: 'https://voicehub.example' }, $showNotification() {} },
     isFallbackHandling: ref(false), navigator: { onLine: true }, MediaError: { MEDIA_ERR_DECODE: 3, MEDIA_ERR_SRC_NOT_SUPPORTED: 4 },
@@ -139,19 +143,42 @@ function previewFixture(t) {
     currentTime = 0
     currentSrc = 'https://audio.example/preview.mp3'
     src = this.currentSrc
+    paused = false
+    autoplay = true
+    pause() { this.paused = true }
+    load() { this.paused = true }
   }
   const element = new AudioFixture()
   const audioPlayer = shallowRef(element)
-  const control = { isLoadingTrack: ref(false), isPlaying: ref(true), hasError: ref(false),
-    play: async () => true, onLoaded: (duration) => loaded.push(duration) }
+  const playbackIntent = ref(true)
+  let playCalls = 0
+  const control = { isLoadingTrack: ref(false), isPlaying: ref(true), hasError: ref(false), currentTime: ref(37),
+    pause: (preserveIntent = false) => {
+      if (!preserveIntent) playbackIntent.value = false
+      element.autoplay = false
+      element.pause()
+      control.isPlaying.value = false
+      return true
+    },
+    play: async (shouldPlay = () => true) => {
+      if (!shouldPlay()) return false
+      playCalls++
+      element.paused = false
+      return true
+    }, onLoaded: (duration) => loaded.push(duration) }
   const context = load([
     'getPreviewSongKey', 'sourceRecoveryEpoch', 'badDurationFixTask', 'previewWarnedSongKey',
     'invalidateSourceRecovery', 'isSourceRecoveryCurrent', 'getCurrentFailedSource', 'buildFallbackResolveOptions',
     'trySwitchPlaybackSource', 'isPreviewAudio', 'notifyPreviewOnly',
     'PREVIEW_RECHECK_TIMEOUT_MS', 'notifyIfStillPreview', 'BAD_DURATION_FIX_TIMEOUT_MS',
-    'maybeSwitchForBadDuration', 'handleLoaded'
+    'maybeSwitchForBadDuration', 'handleLoaded', 'isRetryingDirectPlay', 'retryDirectPlayUrlOnce', 'handleError'
   ], {
     activeSong, audioPlayer, control, watch, nextTick,
+    props: { get song() { return activeSong.value } }, lastSong: ref(null),
+    getDirectPlayUrl: (song) => song?.playUrl,
+    resolveStoragePlayback: () => new Promise((resolve, reject) => { requests.push({ resolve, reject }) }),
+    clearStallWatch() {}, navigator: { onLine: true },
+    MediaError: { MEDIA_ERR_DECODE: 3, MEDIA_ERR_SRC_NOT_SUPPORTED: 4 },
     isFallbackHandling: ref(false), isClosing: ref(false), isClosed: ref(false),
     failedPlaybackSources: ref([]), lastOpenedFallbackSongId: ref(null), retriedDirectPlayKeys: new Set(),
     enhanced: { resetRetryState() {} }, resetNeteaseScrobbleState() {},
@@ -159,13 +186,17 @@ function previewFixture(t) {
     isInvalidTencentAudio: () => false, isPreviewClipDuration, normalizeDurationSeconds,
     PLATFORM_AUTHORIZED_PLATFORMS: ['tencent', 'netease', 'netease-podcast', 'migu'],
     audioPlayerLocale: ref({ previewOnly: '仅试听' }),
-    window: { $showNotification: (...args) => notices.push(args) },
+    window: { location: { href: 'https://voicehub.example/', origin: 'https://voicehub.example' },
+      $showNotification: (...args) => notices.push(args) },
     setTimeout: (callback, ms) => { timers.set(++timerId, { callback, ms }); return timerId },
     clearTimeout: (id) => timers.delete(id), console: { warn() {} },
     getMusicUrlResult: (_platform, musicId, _url, options) => new Promise((resolve, reject) => {
       requests.push({ musicId, options, resolve, reject })
     }),
-    sync: { globalAudioPlayer: { updateCurrentSong: (song) => { activeSong.value = song } } },
+    sync: { globalAudioPlayer: {
+      getPlaybackIntent: () => playbackIntent,
+      updateCurrentSong: (song) => { activeSong.value = song }
+    } },
     emit: (_event, song) => {
       emitted.push(song)
       element.currentSrc = element.src = song.musicUrl
@@ -175,17 +206,202 @@ function previewFixture(t) {
     descriptor.scriptSetup.content.slice(node.expression.arguments[0].start, node.expression.arguments[0].end).includes('getPreviewSongKey'))
   assert.ok(identityWatch)
   const stopWatch = new vm.Script(descriptor.scriptSetup.content.slice(identityWatch.start, identityWatch.end)).runInContext(context)
+  const otherWatches = script.scriptSetupAst.filter((node) => node.expression?.callee?.name === 'watch' &&
+    (descriptor.scriptSetup.content.slice(node.start, node.end).includes('onCleanup') ||
+      descriptor.scriptSetup.content.slice(node.expression.arguments[0].start, node.expression.arguments[0].end).includes('getPlaybackIntent')))
+  const stopOtherWatches = otherWatches.map((node) =>
+    new vm.Script(descriptor.scriptSetup.content.slice(node.start, node.end)).runInContext(context))
   t.after(() => {
     vm.runInContext('invalidateSourceRecovery()', context)
     stopWatch()
+    stopOtherWatches.forEach((stop) => stop())
   })
   const changeSong = (id, schedulePlaybackKey = id) => {
     activeSong.value = { ...activeSong.value, id, musicId: String.fromCharCode(96 + id), schedulePlaybackKey }
   }
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
   const run = (code = 'maybeSwitchForBadDuration(audioPlayer.value.duration)') => vm.runInContext(code, context)
-  return { context, activeSong, element, audioPlayer, control, requests, notices, emitted, loaded, timers, changeSong, flush, run }
+  const pause = () => {
+    playbackIntent.value = false
+    control.isPlaying.value = false
+    element.autoplay = false
+    element.pause()
+  }
+  const resume = () => { playbackIntent.value = true }
+  return { context, activeSong, element, audioPlayer, control, requests, notices, emitted, loaded, timers,
+    changeSong, flush, run, pause, resume, playbackIntent, getPlayCalls: () => playCalls }
 }
+
+test('取链期间暂停后仍更新音源和进度，但不自动播放', async (t) => {
+  const f = previewFixture(t)
+  f.element.currentTime = 37
+  const pending = f.run('trySwitchPlaybackSource({ silent: true })')
+  f.pause()
+  f.requests[0].resolve({ url: 'https://audio.example/full.mp3', source: 'full' })
+  assert.equal(await pending, true)
+  f.element.currentTime = 0
+  f.element.duration = 240
+  f.element.dispatchEvent(new Event('loadedmetadata'))
+  assert.equal(f.getPlayCalls(), 0)
+  assert.equal(f.element.paused, true)
+  assert.equal(f.element.autoplay, false)
+  assert.equal(f.element.currentTime, 37)
+  assert.equal(f.control.hasError.value, false)
+  assert.equal(f.context.isFallbackHandling.value, false)
+  assert.equal(f.control.isLoadingTrack.value, false)
+})
+
+test('取链期间先暂停再播放，按最后一次操作恢复播放', async (t) => {
+  const f = previewFixture(t)
+  const pending = f.run('trySwitchPlaybackSource({ silent: true })')
+  f.pause()
+  f.resume()
+  f.requests[0].resolve({ url: 'https://audio.example/full.mp3', source: 'full' })
+  assert.equal(await pending, true)
+  assert.equal(f.getPlayCalls(), 1)
+  assert.equal(f.element.paused, false)
+})
+
+test('换源开始前已暂停，完成后不主动播放', async (t) => {
+  const f = previewFixture(t)
+  f.pause()
+  const pending = f.run('trySwitchPlaybackSource({ silent: true })')
+  f.requests[0].resolve({ url: 'https://audio.example/full.mp3', source: 'full' })
+  assert.equal(await pending, true)
+  assert.equal(f.getPlayCalls(), 0)
+  assert.equal(f.element.paused, true)
+})
+
+for (const resume of [false, true]) {
+  test(`新音源等待缓冲期间暂停，最后播放意图为 ${resume}`, async (t) => {
+    const f = previewFixture(t)
+    let ready
+    const gate = new Promise((resolve) => { ready = resolve })
+    const originalPlay = f.control.play
+    f.control.play = async (shouldPlay) => { await gate; return originalPlay(shouldPlay) }
+    const pending = f.run('trySwitchPlaybackSource({ silent: true })')
+    f.requests[0].resolve({ url: 'https://audio.example/full.mp3', source: 'full' })
+    await f.flush()
+    assert.equal(f.emitted.length, 1)
+    f.pause()
+    if (resume) f.resume()
+    ready()
+    assert.equal(await pending, true)
+    assert.equal(f.getPlayCalls(), resume ? 1 : 0)
+    assert.equal(f.element.paused, !resume)
+    assert.equal(f.context.isFallbackHandling.value, false)
+  })
+}
+
+test('同曲换址的元数据回调不覆盖后续暂停', async (t) => {
+  const f = previewFixture(t)
+  f.activeSong.value = { ...f.activeSong.value, musicUrl: 'https://audio.example/full.mp3' }
+  await f.flush()
+  f.pause()
+  f.element.dispatchEvent(new Event('loadedmetadata'))
+  await f.flush()
+  assert.equal(f.getPlayCalls(), 0)
+  assert.equal(f.element.paused, true)
+  assert.equal(f.element.currentTime, 37)
+})
+
+test('全局暂停意图在元素尚未播放时仍关闭自动播放', (t) => {
+  const f = previewFixture(t)
+  f.control.isPlaying.value = false
+  f.playbackIntent.value = false
+  assert.equal(f.element.autoplay, false)
+  assert.equal(f.element.paused, true)
+})
+
+test('取链失败前暂停，不继续重试、跳歌或关闭播放器', async (t) => {
+  const f = previewFixture(t)
+  const pending = f.run("handleError(new Error('音源失效'))")
+  f.pause()
+  f.requests[0].resolve({ url: null })
+  await pending
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.getPlayCalls(), 0)
+  assert.deepEqual(f.emitted, [])
+  assert.deepEqual(f.notices, [])
+  assert.equal(f.control.isLoadingTrack.value, false)
+})
+
+for (const resume of [false, true]) {
+  test(`存储音源重新取链期间暂停，最终播放意图为 ${resume}`, async (t) => {
+    const f = previewFixture(t)
+    f.activeSong.value = { ...f.activeSong.value, audioSource: 'storage', playUrl: 'https://audio.example/old.mp3' }
+    f.element.currentTime = 37
+    const pending = f.run('retryDirectPlayUrlOnce()')
+    f.pause()
+    if (resume) f.resume()
+    f.requests[0].resolve('https://audio.example/new.mp3')
+    assert.equal(await pending, true)
+    f.element.currentTime = 0
+    f.element.duration = 240
+    f.element.dispatchEvent(new Event('loadedmetadata'))
+    assert.equal(f.getPlayCalls(), resume ? 1 : 0)
+    assert.equal(f.element.currentTime, 37)
+    assert.equal(f.element.paused, !resume)
+    assert.equal(f.context.isRetryingDirectPlay, false)
+  })
+}
+
+test('存储续签返回相同地址时仍重载，但保持暂停', async (t) => {
+  const f = previewFixture(t)
+  const url = f.element.src
+  f.activeSong.value = { ...f.activeSong.value, audioSource: 'storage', playUrl: url, musicUrl: url }
+  f.pause()
+  let loads = 0
+  f.element.load = () => { loads++ }
+  const pending = f.run('retryDirectPlayUrlOnce()')
+  f.requests[0].resolve(url)
+  assert.equal(await pending, true)
+  assert.equal(loads, 1)
+  assert.equal(f.getPlayCalls(), 0)
+  assert.equal(f.element.autoplay, false)
+})
+
+test('普通直链重试保留暂停状态和进度', async (t) => {
+  const f = previewFixture(t)
+  f.activeSong.value = { ...f.activeSong.value, musicPlatform: undefined, musicId: undefined,
+    playUrl: 'https://audio.example/direct.mp3' }
+  f.element.currentTime = 24
+  f.pause()
+  assert.equal(await f.run('retryDirectPlayUrlOnce()'), true)
+  f.element.currentTime = 0
+  f.element.dispatchEvent(new Event('loadedmetadata'))
+  assert.equal(f.getPlayCalls(), 0)
+  assert.equal(f.element.currentTime, 24)
+  assert.equal(f.element.paused, true)
+})
+
+test('延迟重试等待期间暂停，不重载音频或自动播放', async (t) => {
+  const f = previewFixture(t)
+  Object.assign(f.control, { playMode: ref('off'), onError() {} })
+  f.context.openFallbackLinkForFailedSong = () => 'none'
+  f.context.enhanced.handlePlaybackError = async () => ({ handled: true, shouldRetry: true })
+  let loads = 0
+  f.element.load = () => { loads++ }
+  await f.run("handleError(new Error('音源失败'), { skipSourceSwitch: true })")
+  const retry = [...f.timers.values()].find((timer) => timer.ms === 500)
+  assert.ok(retry)
+  f.pause()
+  retry.callback()
+  await f.flush()
+  assert.equal(loads, 0)
+  assert.equal(f.getPlayCalls(), 0)
+})
+
+test('存储音源取链期间关闭，迟到结果不写回歌曲或启动播放', async (t) => {
+  const f = previewFixture(t)
+  f.activeSong.value = { ...f.activeSong.value, audioSource: 'storage', playUrl: 'https://audio.example/old.mp3' }
+  const pending = f.run('retryDirectPlayUrlOnce()')
+  f.run('invalidateSourceRecovery(); isClosing.value = true')
+  f.requests[0].resolve('https://audio.example/new.mp3')
+  assert.equal(await pending, false)
+  assert.equal(f.getPlayCalls(), 0)
+  assert.deepEqual(f.emitted, [])
+})
 
 test('旧歌曲换源失败后不提示正在完整播放的新歌曲', async (t) => {
   const f = previewFixture(t)

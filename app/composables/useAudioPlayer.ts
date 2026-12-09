@@ -44,6 +44,8 @@ interface PlaylistItem {
 // 创建一个单例实例
 const currentSong = ref<PlayableSong | null>(null)
 const isPlaying = ref(false)
+// 用户播放意图不随换源产生的原生 pause 事件变化。
+const playbackIntent = ref(false)
 const currentPlaylist = ref<PlaylistItem[]>([])
 const currentPlaylistIndex = ref(-1)
 const currentPosition = ref(0) // 当前播放位置（秒）
@@ -81,6 +83,7 @@ export function useAudioPlayer() {
     }
 
     playbackRequest++
+    playbackIntent.value = true
     schedulePlayback.value = null
 
     // 如果提供了播放列表，更新播放列表
@@ -123,6 +126,7 @@ export function useAudioPlayer() {
   // 暂停播放
   const pauseSong = (userInitiated = true) => {
     if (userInitiated) {
+      playbackIntent.value = false
       playbackRequest++
       if (schedulePlayback.value) {
         schedulePlayback.value.autoContinue = false
@@ -227,6 +231,7 @@ export function useAudioPlayer() {
       currentSong.value = nextSong
       currentPosition.value = 0
       duration.value = 0
+      playbackIntent.value = true
       isPlaying.value = true
       return true
     }
@@ -255,6 +260,7 @@ export function useAudioPlayer() {
       }
     }
     if (!currentSong.value) return false
+    playbackIntent.value = true
     isPlaying.value = true
     return true
   }
@@ -341,6 +347,7 @@ export function useAudioPlayer() {
 
   // 停止播放
   const stopSong = () => {
+    playbackIntent.value = false
     clearScheduleBinding()
     isPlaying.value = false
     currentSong.value = null
@@ -379,6 +386,7 @@ export function useAudioPlayer() {
         currentSong.value = nextSong
         currentPosition.value = 0
         duration.value = 0 // 重置时长
+        playbackIntent.value = true
         isPlaying.value = true
         return true
       }
@@ -424,6 +432,7 @@ export function useAudioPlayer() {
             currentSong.value = nextSong
             currentPosition.value = 0
             duration.value = 0 // 重置时长
+            playbackIntent.value = true
             isPlaying.value = true
             return true
           } else {
@@ -447,6 +456,7 @@ export function useAudioPlayer() {
         currentSong.value = nextSong
         currentPosition.value = 0
         duration.value = 0
+        playbackIntent.value = true
         isPlaying.value = true
         return true
       } else {
@@ -497,6 +507,7 @@ export function useAudioPlayer() {
         currentSong.value = prevSong
         currentPosition.value = 0
         duration.value = 0 // 重置时长
+        playbackIntent.value = true
         isPlaying.value = true
         return true
       }
@@ -534,6 +545,7 @@ export function useAudioPlayer() {
             currentSong.value = prevSong
             currentPosition.value = 0
             duration.value = 0 // 重置时长
+            playbackIntent.value = true
             isPlaying.value = true
             return true
           } else {
@@ -549,6 +561,7 @@ export function useAudioPlayer() {
         currentSong.value = prevSong
         currentPosition.value = 0
         duration.value = 0
+        playbackIntent.value = true
         isPlaying.value = true
         return true
       } else {
@@ -758,6 +771,8 @@ export function useAudioPlayer() {
     playSong,
     beginPlaybackRequest: () => ++playbackRequest,
     getPlaybackRequest: () => playbackRequest,
+    getPlaybackIntent: () => readonly(playbackIntent),
+    setPlaybackIntent: (playing: boolean) => { playbackIntent.value = playing },
     isPlaybackRequestCurrent: (request: number) => request === playbackRequest,
     playScheduleSong,
     isCurrentScheduleItem,

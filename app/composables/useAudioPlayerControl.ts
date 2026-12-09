@@ -73,6 +73,7 @@ const isLoadingNewSong = ref(false)
 const isLoadingTrack = ref(false)
 const progressBarRef = ref<HTMLElement | null>(null)
 const hasUserInteracted = ref(false)
+let playRequest = 0
 
 // 播放模式: 'off' (单曲播放完退出) | 'order' (顺序播放列表) | 'loopOne' (单曲循环)
 const playMode = ref<'off' | 'order' | 'loopOne'>('order')
@@ -89,7 +90,14 @@ export const useAudioPlayerControl = () => {
   const globalAudioPlayer = useAudioPlayer()
 
   // 基本播放控制
-  const play = async (): Promise<boolean> => {
+  const play = async (shouldPlay?: () => boolean): Promise<boolean> => {
+    // 自动恢复只读取最新意图，显式播放才更新意图。
+    if (!shouldPlay) globalAudioPlayer.setPlaybackIntent(true)
+    const request = ++playRequest
+    const isCurrentPlay = () => request === playRequest &&
+      globalAudioPlayer.getPlaybackIntent().value && (!shouldPlay || shouldPlay())
+    if (!isCurrentPlay()) return false
+
     // 等待音频播放器引用设置完成
     let retryCount = 0
     const maxRetries = 20
@@ -99,28 +107,34 @@ export const useAudioPlayerControl = () => {
       retryCount++
     }
 
-    if (!audioPlayer.value || hasError.value) {
+    if (!audioPlayer.value || hasError.value || !isCurrentPlay()) {
       return false
     }
 
+    const element = audioPlayer.value
+    const source = element.src
+    const canStart = () => isCurrentPlay() && audioPlayer.value === element && element.src === source
     try {
       // 确保音频已经加载
-      if (audioPlayer.value.readyState < 2) {
-        await waitForCanPlay(audioPlayer.value)
+      if (element.readyState < 2) {
+        await waitForCanPlay(element)
       }
+      if (!canStart()) return false
 
       // 设置音频属性以支持自动播放
-      audioPlayer.value.autoplay = true
-      audioPlayer.value.preload = 'auto'
+      element.autoplay = true
+      element.preload = 'auto'
 
-      const playPromise = audioPlayer.value.play()
+      const playPromise = element.play()
 
       // 处理播放 Promise
       if (playPromise !== undefined) {
         await playPromise
       }
-      return true
+      return canStart()
     } catch (error) {
+      if (!canStart()) return false
+      isLoadingTrack.value = false
       // 检查是否是自动播放被阻止的错误
       if (error.name === 'NotAllowedError') {
         console.warn('[AudioPlayerControl] ⚠️ 自动播放被浏览器阻止，需要用户交互')
@@ -137,14 +151,18 @@ export const useAudioPlayerControl = () => {
     }
   }
 
-  const pause = (): boolean => {
+  const pause = (preserveIntent = false): boolean => {
+    playRequest++
+    if (!preserveIntent) globalAudioPlayer.setPlaybackIntent(false)
     if (!audioPlayer.value) {
       console.warn('[AudioPlayerControl] pause called but audioPlayer is null')
       return false
     }
 
     try {
+      audioPlayer.value.autoplay = false
       audioPlayer.value.pause()
+      isPlaying.value = false
       return true
     } catch (error) {
       console.error('暂停失败:', error)
@@ -152,10 +170,13 @@ export const useAudioPlayerControl = () => {
     }
   }
 
-  const stop = (): boolean => {
+  const stop = (preserveIntent = false): boolean => {
+    playRequest++
+    if (!preserveIntent) globalAudioPlayer.setPlaybackIntent(false)
     if (!audioPlayer.value) return false
 
     try {
+      audioPlayer.value.autoplay = false
       audioPlayer.value.pause()
       audioPlayer.value.src = ''
       audioPlayer.value.load()
@@ -255,7 +276,7 @@ export const useAudioPlayerControl = () => {
   ): Promise<boolean> => {
     if (!audioPlayer.value) return false
 
-    stop()
+    stop(true)
     isLoadingNewSong.value = true
     isLoadingTrack.value = true // 开始加载时设置加载状态
     hasError.value = false
@@ -399,7 +420,7 @@ export const useAudioPlayerControl = () => {
       globalAudioPlayer.pauseSong()
       return true
     }
-    if (isPlaying.value) {
+    if (isPlaying.value || (isLoadingTrack.value && globalAudioPlayer.getPlaybackIntent().value)) {
       globalAudioPlayer.pauseSong()
       return pause()
     } else {
@@ -423,7 +444,7 @@ export const useAudioPlayerControl = () => {
 
     // 立即暂停
     if (wasPlaying) {
-      pause()
+      pause(true)
     }
 
     try {

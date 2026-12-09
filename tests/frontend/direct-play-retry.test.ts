@@ -28,19 +28,30 @@ function fixture(overrides: Record<string, unknown> = {}) {
   const calls = { load: 0, play: 0 }
   let playImpl: () => Promise<void> = async () => {}
   const element = {
+    currentTime: 0,
+    duration: 180,
+    autoplay: true,
+    addEventListener() {},
     load() { calls.load++ },
     play() { calls.play++; return playImpl() }
   }
   const audioPlayer = ref(element)
   const retriedDirectPlayKeys = new Set()
-  const context = load(['retryDirectPlayUrlOnce', 'handleError'], {
+  const context = load(['isSourceRecoveryCurrent', 'retryDirectPlayUrlOnce', 'handleError'], {
     activeSong: ref({ id: 1, title: '直链歌曲', musicPlatform: null, musicId: null, playUrl: 'https://cdn.example.com/a.mp3', musicUrl: 'https://cdn.example.com/a.mp3' }),
     getDirectPlayUrl,
     isBilibiliSong: () => false,
     getPreviewSongKey: (song: any) => `${song?.id}:${song?.musicPlatform || ''}:${song?.musicId || ''}`,
     audioPlayer,
     retriedDirectPlayKeys,
-    control: { hasError: ref(true) },
+    sourceRecoveryEpoch: 0,
+    isClosing: ref(false), isClosed: ref(false),
+    sync: { globalAudioPlayer: { getPlaybackIntent: () => ref(true) } },
+    control: { hasError: ref(true), play: async (shouldPlay: () => boolean) => {
+      if (!shouldPlay()) return false
+      await audioPlayer.value.play()
+      return true
+    } },
     clearStallWatch() {},
     isRetryingDirectPlay: false,
     ...overrides
@@ -59,7 +70,7 @@ test('直链歌曲失败后重载一次并成功恢复播放', async () => {
 
 test('平台歌曲不进入直链重试分支', async () => {
   const { context, calls, audioPlayer } = fixture()
-  audioPlayer.value = { load() { calls.load++ }, play: audioPlayer.value.play }
+  audioPlayer.value = { ...audioPlayer.value, load() { calls.load++ } }
   context.activeSong.value = { id: 2, musicPlatform: 'netease', musicId: '123', playUrl: 'https://cdn.example.com/b.mp3' }
   const started = await vm.runInContext('retryDirectPlayUrlOnce()', context)
   assert.equal(started, false)
