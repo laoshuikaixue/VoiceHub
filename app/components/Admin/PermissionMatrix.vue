@@ -58,11 +58,14 @@
       </div>
 
       <div class="overflow-x-auto bg-bg-secondary rounded-2xl border border-border-tertiary">
-        <table class="w-full text-left border-collapse min-w-[900px]">
+        <table class="w-full text-left border-collapse min-w-[1080px]">
           <thead>
             <tr class="border-b border-border-secondary">
               <th class="px-4 py-3 text-[10px] font-black text-text-disabled uppercase tracking-wider">
                 {{ locale.code }}
+              </th>
+              <th class="px-4 py-3 text-[10px] font-black text-text-disabled uppercase tracking-wider">
+                {{ locale.description }}
               </th>
               <th class="px-2 py-3 text-[10px] font-black text-text-disabled uppercase tracking-wider text-right">
                 {{ locale.holders }}
@@ -84,7 +87,7 @@
           <tbody v-for="group in matrix.groups" :key="group.domain">
             <tr class="bg-bg-tertiary-30">
               <td
-                :colspan="2 + roles.length"
+                :colspan="3 + roles.length"
                 class="px-4 py-2 text-[10px] font-black text-text-secondary uppercase tracking-[0.14em]"
               >
                 {{ domainLabel(group.domain) }}
@@ -111,8 +114,22 @@
                   />
                 </div>
               </td>
-              <td class="px-2 py-2 text-right text-[11px] font-bold text-text-tertiary">
-                {{ matrix.codeHolders[code] || 0 }}
+              <td class="px-4 py-2 text-[11px] text-text-tertiary leading-relaxed">
+                {{ codeDescription(code) }}
+              </td>
+              <td class="px-2 py-2 text-right">
+                <button
+                  type="button"
+                  class="text-[11px] font-bold rounded-lg px-2 py-1 transition-colors"
+                  :class="holderUsers(code).length
+                    ? 'text-primary hover:bg-primary-10 cursor-pointer'
+                    : 'text-text-tertiary cursor-default'"
+                  :disabled="!holderUsers(code).length"
+                  :aria-label="holderButtonLabel(code)"
+                  @click="openHolderPopover(code, $event)"
+                >
+                  {{ holderUsers(code).length }}
+                </button>
               </td>
               <td v-for="role in roles" :key="role" class="px-2 py-2 text-center">
                 <label class="inline-flex items-center justify-center cursor-pointer">
@@ -132,6 +149,69 @@
 
       <p class="text-[11px] text-text-tertiary">{{ locale.superAdminNote }}</p>
     </template>
+
+    <Teleport to="body">
+      <Transition
+        enter-active-class="transition duration-150 ease-out"
+        enter-from-class="opacity-0"
+        enter-to-class="opacity-100"
+        leave-active-class="transition duration-100 ease-in"
+        leave-from-class="opacity-100"
+        leave-to-class="opacity-0"
+      >
+        <div
+          v-if="holderPopover"
+          ref="holderPopoverEl"
+          class="fixed z-[70] w-[320px] max-w-[calc(100vw-1rem)] max-h-[70vh] overflow-y-auto rounded-2xl border border-border-secondary bg-bg-secondary shadow-2xl"
+          :style="{ top: `${holderPopover.top}px`, left: `${holderPopover.left}px` }"
+          role="dialog"
+          :aria-label="locale.holderPopoverTitle"
+        >
+          <div class="sticky top-0 flex items-start justify-between gap-3 px-4 py-3 border-b border-border-secondary-50 bg-bg-secondary">
+            <div class="min-w-0">
+              <p class="text-[11px] font-black text-text-primary break-all">{{ holderPopover.code }}</p>
+              <p class="text-[10px] text-text-tertiary mt-0.5 leading-relaxed">
+                {{ codeDescription(holderPopover.code) }}
+              </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="px-2 py-0.5 rounded-full bg-primary-10 text-primary text-[10px] font-black">
+                {{ holderPopover.users.length }}
+              </span>
+              <button
+                type="button"
+                class="p-1 rounded-lg text-text-tertiary hover:text-text-primary hover:bg-bg-tertiary transition-colors"
+                :aria-label="common.close"
+                @click="closeHolderPopover"
+              >
+                <X :size="14" />
+              </button>
+            </div>
+          </div>
+
+          <ul v-if="holderPopover.users.length" class="divide-y divide-border-secondary-50">
+            <li
+              v-for="user in holderPopover.users"
+              :key="user.id"
+              class="flex items-start gap-3 px-4 py-2.5"
+            >
+              <div class="w-7 h-7 shrink-0 rounded-full bg-bg-tertiary flex items-center justify-center text-[10px] font-black text-text-secondary">
+                {{ holderInitial(user) }}
+              </div>
+              <div class="min-w-0 flex-1">
+                <p class="text-[11px] font-bold text-text-primary break-all">{{ holderDisplayName(user) }}</p>
+                <p class="text-[10px] text-text-tertiary mt-0.5 break-all">
+                  @{{ user.username || user.id }} · {{ roleLabel(user.role) }}
+                </p>
+              </div>
+            </li>
+          </ul>
+          <p v-else class="px-4 py-5 text-[11px] text-text-tertiary text-center">
+            {{ locale.holderEmpty }}
+          </p>
+        </div>
+      </Transition>
+    </Teleport>
 
     <Teleport to="body">
       <Transition
@@ -212,7 +292,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { Plus, RotateCcw, Save, X } from '@lucide/vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import InputField from '~/components/UI/Common/InputField.vue'
@@ -238,6 +318,7 @@ const matrix = ref({
   templates: {},
   defaults: {},
   codeHolders: {},
+  codeHolderUsers: {},
   holdersByRole: {},
   protectedCodes: [],
   customizedRoles: [],
@@ -256,6 +337,9 @@ const roleDialog = ref(null)
 const addRoleButton = ref(null)
 const roleDialogTitleId = useId()
 const roleHintId = useId()
+const holderPopover = ref(null)
+const holderPopoverEl = ref(null)
+let detachHolderListeners = () => {}
 
 const roleLabels = computed(() => admin.value?.sidebar?.roles || {})
 
@@ -263,6 +347,61 @@ const roleLabel = (role) => roleLabels.value[role] || role
 
 const domainLabel = (domain) =>
   locale.value?.domains?.[domain] || getLocaleMessage('domainFallback', domain)
+
+const codeDescription = (code) => locale.value?.codeDescriptions?.[code] || ''
+
+const holderUsers = (code) => matrix.value.codeHolderUsers?.[code] || []
+
+const holderDisplayName = (user) => user.name?.trim() || user.username || `#${user.id}`
+
+const holderInitial = (user) => holderDisplayName(user).slice(0, 1).toUpperCase()
+
+const holderButtonLabel = (code) =>
+  getLocaleMessage('holderButtonLabel', code, holderUsers(code).length)
+
+const closeHolderPopover = () => {
+  holderPopover.value = null
+  detachHolderListeners()
+  detachHolderListeners = () => {}
+}
+
+const openHolderPopover = (code, event) => {
+  const users = holderUsers(code)
+  if (!users.length) return
+  detachHolderListeners()
+  const width = 320
+  const margin = 8
+  const anchor = event.currentTarget
+  const rect = anchor.getBoundingClientRect()
+  const estimatedHeight = Math.min(users.length * 56 + 76, window.innerHeight * 0.7)
+  const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin))
+  const top = rect.bottom + margin + estimatedHeight > window.innerHeight - margin
+    ? Math.max(margin, rect.top - estimatedHeight - margin)
+    : rect.bottom + margin
+  holderPopover.value = { code, users, top, left }
+
+  const onPointerDown = (e) => {
+    if (holderPopoverEl.value?.contains(e.target) || e.target === anchor) return
+    closeHolderPopover()
+  }
+  const onKeydown = (e) => {
+    if (e.key === 'Escape') closeHolderPopover()
+  }
+  const onScroll = (e) => {
+    if (e.target instanceof Node && holderPopoverEl.value?.contains(e.target)) return
+    closeHolderPopover()
+  }
+  document.addEventListener('mousedown', onPointerDown)
+  document.addEventListener('keydown', onKeydown)
+  window.addEventListener('scroll', onScroll, true)
+  window.addEventListener('resize', closeHolderPopover)
+  detachHolderListeners = () => {
+    document.removeEventListener('mousedown', onPointerDown)
+    document.removeEventListener('keydown', onKeydown)
+    window.removeEventListener('scroll', onScroll, true)
+    window.removeEventListener('resize', closeHolderPopover)
+  }
+}
 
 const isProtected = (code) => matrix.value.protectedCodes.includes(code)
 
@@ -388,4 +527,5 @@ const save = async () => {
 }
 
 onMounted(reload)
+onBeforeUnmount(closeHolderPopover)
 </script>

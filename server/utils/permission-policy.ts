@@ -28,6 +28,9 @@ export interface PermissionHolderRow {
   id: number
   role: string
   permissions: unknown
+  // 仅权限矩阵展示持有者名单时需要；安全阀等判定逻辑不依赖这两个字段
+  username?: string | null
+  name?: string | null
 }
 
 export interface PermissionCodeHolders {
