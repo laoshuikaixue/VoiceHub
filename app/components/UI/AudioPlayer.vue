@@ -43,18 +43,14 @@
             data-player-no-drag
             @click.stop="isBilibiliSong(activeSong) ? openBilibiliVideo() : toggleLyrics()"
           >
-            <template v-if="activeSong && activeSong.cover && !coverError">
-              <img
-                :src="getCoverThumbUrl(activeSong.cover)"
-                alt="封面"
-                class="player-cover"
-                referrerpolicy="no-referrer"
-                @error="handleImageError"
-              />
-            </template>
-            <div v-else class="text-cover">
-              {{ getFirstChar(activeSong?.title || '') }}
-            </div>
+            <PlayerCover
+              :src="getCoverThumbUrl(activeSong?.cover)"
+              :alt="activeSong?.title || ''"
+              :active="visible"
+              class="player-cover"
+            >
+              <div class="text-cover">{{ getFirstChar(activeSong?.title || '') }}</div>
+            </PlayerCover>
 
             <!-- 悬浮展开提示遮罩 -->
             <div class="cover-hover-overlay">
@@ -305,6 +301,7 @@ import { Move, Pin } from '@lucide/vue'
 import AppleMusicLyrics from './AppleMusicLyrics.vue'
 import LyricsModal from './LyricsModal.vue'
 import AudioElement from './AudioPlayer/AudioElement.vue'
+import PlayerCover from './AudioPlayer/PlayerCover.vue'
 import VolumeControl from './AudioPlayer/VolumeControl.vue'
 import BilibiliIframeModal from './BilibiliIframeModal.vue'
 import Icon from './Icon.vue'
@@ -396,7 +393,6 @@ const isClosed = ref(false)
 const showLyrics = ref(false)
 const showFullscreenLyrics = ref(false)
 const showQualitySettings = ref(false)
-const coverError = ref(false)
 const useAppleMusicStyle = ref(true) // 默认使用Apple Music风格
 const showBilibiliIframe = ref(false) // 显示哔哩哔哩 iframe 预览
 
@@ -1849,9 +1845,6 @@ watch(
   async (newSong, oldSong) => {
     if (!newSong) return
 
-    // 重置封面错误状态
-    coverError.value = false
-
     // 避免双向触发 - 仅当是同一首歌时才跳过（防止playNext时block加载新歌）
     if (isSyncingFromGlobal.value && oldSong && String(newSong.id) === String(oldSong.id) &&
       newSong.schedulePlaybackKey === oldSong.schedulePlaybackKey) return
@@ -2468,11 +2461,6 @@ const formatTime = (seconds) => {
   return `${mins}:${secs.toString().padStart(2, '0')}`
 }
 
-// 处理图片错误
-const handleImageError = () => {
-  coverError.value = true
-}
-
 // 获取首字符
 const getFirstChar = (text) => {
   if (!text) return '?'
@@ -2831,8 +2819,7 @@ const getFirstChar = (text) => {
   opacity: 1;
 }
 
-.cover-container.clickable:hover .player-cover,
-.cover-container.clickable:hover .text-cover {
+.cover-container.clickable:hover .player-cover {
   transform: scale(1.1);
 }
 

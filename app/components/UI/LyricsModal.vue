@@ -14,13 +14,15 @@
               :class="{ dynamic: backgroundConfig.dynamic, visible: showBackgroundFallback }"
               class="gradient-background"
             />
-            <div
+            <PlayerCover
               v-else
-              ref="coverBlurContainer"
+              :src="getCoverThumbUrl(currentCoverUrl)"
+              :active="isVisible && showBackgroundFallback"
               :class="{ visible: showBackgroundFallback }"
-              :style="{ backgroundImage: `url(${getSizedCoverUrl(currentCoverUrl)})` }"
               class="cover-background"
-            />
+            >
+              <div class="gradient-background visible" />
+            </PlayerCover>
             <!-- 叠加暗化层，提升白色背景下歌词对比度 -->
             <div class="background-overlay" />
           </div>
@@ -55,15 +57,15 @@
             ref="mobileFloatingCoverRef"
             class="mobile-floating-cover"
           >
-            <img
-              v-if="currentSong.cover"
+            <PlayerCover
               :src="getCoverLargeUrl(currentSong.cover)"
+              :fallback-src="getCoverThumbUrl(currentSong.cover)"
+              :alt="currentSong.title || ''"
+              :active="isVisible && isMobile"
               class="cover-image"
-              referrerpolicy="no-referrer"
-            />
-            <div v-else class="default-cover">
-              <Icon name="music" size="64" />
-            </div>
+            >
+              <div class="default-cover"><Icon name="music" size="64" /></div>
+            </PlayerCover>
           </div>
 
           <!-- 主内容区域 -->
@@ -85,17 +87,15 @@
               >
                 <div class="song-cover-container">
                   <div class="song-cover shadow-cover" :class="{ playing: isPlaying }">
-                    <img
-                      v-if="currentSong?.cover"
-                      :alt="currentSong.title"
-                      :src="getCoverLargeUrl(currentSong.cover)"
+                    <PlayerCover
+                      :src="getCoverLargeUrl(currentSong?.cover)"
+                      :fallback-src="getCoverThumbUrl(currentSong?.cover)"
+                      :alt="currentSong?.title || ''"
+                      :active="isVisible && !isMobile"
                       class="cover-image"
-                      referrerpolicy="no-referrer"
-                      @error="handleCoverError"
-                    />
-                    <div v-else class="default-cover">
-                      <Icon name="music" size="64" />
-                    </div>
+                    >
+                      <div class="default-cover"><Icon name="music" size="64" /></div>
+                    </PlayerCover>
                   </div>
                 </div>
               </div>
@@ -418,7 +418,8 @@ import { useAudioQuality } from '~/composables/useAudioQuality'
 import { getCachedMusicUrlQuality } from '~/utils/musicUrl'
 import { useAudioPlayerEnhanced } from '~/composables/useAudioPlayerEnhanced'
 import { useAudioVisualizer } from '~/composables/useAudioVisualizer'
-import { convertToHttps, getCoverLargeUrl, getSizedCoverUrl } from '~/utils/url'
+import { convertToHttps, getCoverLargeUrl, getCoverThumbUrl } from '~/utils/url'
+import PlayerCover from '~/components/UI/AudioPlayer/PlayerCover.vue'
 import AMLyric from '~/components/Player/PlayerLyric/AMLyric.vue'
 import DefaultLyric from '~/components/Player/PlayerLyric/DefaultLyric.vue'
 import Popover from '~/components/UI/Common/Popover.vue'
@@ -451,7 +452,6 @@ const showQualitySettings = ref(false)
 const showLyricSourceMenu = ref(false)
 const progressBar = ref(null)
 const backgroundContainer = ref(null)
-const coverBlurContainer = ref(null)
 const spectrumCanvas = ref(null)
 const progressUpdateTimer = ref(null)
 const fullscreenContainer = ref(null)
@@ -501,7 +501,8 @@ const hasCurrentLyrics = computed(() => {
   return Array.isArray(lyrics) && lyrics.length > 0
 })
 const showBackgroundFallback = computed(
-  () => !backgroundRenderer.isInitialized.value || backgroundRenderer.hasRenderError.value
+  () => !backgroundRenderer.isInitialized.value || backgroundRenderer.hasRenderError.value ||
+    (Boolean(currentCoverUrl.value) && !backgroundRenderer.hasCover.value)
 )
 
 const currentLyricLine = computed(() => {
@@ -1104,11 +1105,6 @@ const formatTime = (seconds) => {
   return `${mins}:${secs.toString().padStart(2, '0')}`
 }
 
-const handleCoverError = (event) => {
-  const img = event.target
-  img.style.display = 'none'
-}
-
 const handlePopState = () => {
   if (props.isVisible) {
     hasPushedHistory.value = false
@@ -1214,7 +1210,6 @@ watch(
           await backgroundRenderer.initializeBackground(backgroundContainer.value)
           if (!props.isVisible) return
 
-          backgroundRenderer.setCoverBlurElement(coverBlurContainer.value)
           await syncBackgroundState()
           backgroundRenderer.startRender()
           if (!isPlaying.value) {
@@ -1494,14 +1489,10 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   z-index: 0;
-  background-size: cover;
-  background-position: center;
   filter: blur(60px) brightness(0.4) saturate(1.4);
   transform: scale(1.3);
   opacity: 0;
-  transition:
-    background-image 0.8s ease-in-out,
-    opacity 0.5s ease;
+  transition: opacity 0.5s ease;
 }
 
 .cover-background.visible {
@@ -2619,7 +2610,7 @@ onUnmounted(() => {
   -webkit-perspective: 1000px;
 }
 
-.mobile-floating-cover img {
+.mobile-floating-cover .cover-image {
   width: 100%;
   height: 100%;
   object-fit: cover;

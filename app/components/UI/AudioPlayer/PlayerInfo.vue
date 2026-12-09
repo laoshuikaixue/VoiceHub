@@ -1,18 +1,9 @@
 <template>
   <div class="player-info">
     <div class="cover-container" :title="locale.openLyrics" @click="openLyrics">
-      <template v-if="song.cover && !coverError">
-        <img
-          :src="getCoverThumbUrl(song.cover)"
-          :alt="locale.coverAlt"
-          class="player-cover"
-          referrerpolicy="no-referrer"
-          @error="handleImageError"
-        >
-      </template>
-      <div v-else class="text-cover">
-        {{ getFirstChar(song.title || '') }}
-      </div>
+      <PlayerCover :src="getCoverThumbUrl(song.cover)" :alt="locale.coverAlt" class="player-cover">
+        <div class="text-cover">{{ getFirstChar(song.title || '') }}</div>
+      </PlayerCover>
       <!-- 悬浮提示层 -->
       <div class="lyrics-overlay">
         <svg
@@ -41,7 +32,8 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
+import PlayerCover from './PlayerCover.vue'
 import { getCoverThumbUrl } from '~/utils/url'
 import { useLocale } from '~/utils/locale'
 
@@ -56,11 +48,6 @@ const emit = defineEmits(['openLyrics'])
 
 const { ui } = useLocale()
 const locale = computed(() => ui.value?.playerInfo || {})
-const coverError = ref(false)
-
-const handleImageError = () => {
-  coverError.value = true
-}
 
 const getFirstChar = (title) => {
   if (!title) return locale.value.textCoverFallback

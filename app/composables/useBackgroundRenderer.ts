@@ -42,16 +42,36 @@ const toProxiedUrl = (url: string): string => {
 const toBackgroundCoverUrl = (url: string): string => toProxiedUrl(getSizedCoverUrl(url))
 
 // 渲染器加载字符串封面失败时只记日志并重试，不会抛错，因此先自行加载 <img> 以感知失败
-const loadCoverImage = (url: string): Promise<HTMLImageElement> =>
+const loadCoverImage = (url: string, signal: AbortSignal): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
     const image = new Image()
-    image.crossOrigin = 'anonymous'
-    image.onload = () => {
-      if (image.naturalWidth > 0) resolve(image)
-      else reject(new Error('封面图像解码失败'))
+    let settled = false
+    const finish = (error?: Error) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      signal.removeEventListener('abort', abort)
+      image.onload = null
+      image.onerror = null
+      if (error) {
+        image.removeAttribute('src')
+        reject(error)
+      } else resolve(image)
     }
-    image.onerror = () => reject(new Error('封面图像加载失败'))
-    image.src = url
+    const abort = () => finish(new DOMException('封面加载已取消', 'AbortError'))
+    const timer = setTimeout(() => finish(new Error('封面加载超时')), 10000)
+    image.crossOrigin = 'anonymous'
+    image.decoding = 'async'
+    image.onload = async () => {
+      try {
+        if (typeof image.decode === 'function') await image.decode()
+        finish(image.naturalWidth > 0 && image.naturalHeight > 0 ? undefined : new Error('封面图像解码失败'))
+      } catch { finish(new Error('封面图像解码失败')) }
+    }
+    image.onerror = () => finish(new Error('封面图像加载失败'))
+    signal.addEventListener('abort', abort, { once: true })
+    if (signal.aborted) abort()
+    else image.src = url
   })
 
 const ensureCoreModule = async () => {
@@ -85,7 +105,12 @@ export const useBackgroundRenderer = () => {
   const isMotionPaused = ref(false)
   const hasRenderError = ref(false)
   const currentCoverUrl = ref('')
-  const loadedCoverUrl = ref('')
+  const loadedCoverUrl = ref<string | null>(null)
+  let rendererGeneration = 0
+  let coverGeneration = 0
+  let coverAbort: AbortController | null = null
+  let pendingCover: Promise<void> | null = null
+  let albumQueue: Promise<void> = Promise.resolve()
   /** 最近一次成功加载的封面元素，兼作取色输入（已按 CORS 匿名加载） */
   const coverImage = shallowRef<HTMLImageElement | null>(null)
   const { isDark } = useTheme()
@@ -98,7 +123,7 @@ export const useBackgroundRenderer = () => {
       return
     }
     const Core = await ensureCoreModule()
-    if (!Core) return
+    if (!Core || coverImage.value !== image || !backgroundRenderer.value) return
     applyCoverTheme(extractCoverTheme(Core, image, isDark.value))
   }
 
@@ -155,29 +180,43 @@ export const useBackgroundRenderer = () => {
 
     const cover = currentCoverUrl.value
     if (cover !== loadedCoverUrl.value) {
-      try {
-        if (cover) {
-          const image = await loadCoverImage(toBackgroundCoverUrl(cover))
-          coverImage.value = image
-          await renderer.setAlbum(image, false)
-        } else {
-          coverImage.value = null
-          await renderer.setAlbum('', false)
-        }
-        if (currentCoverUrl.value === cover) {
-          loadedCoverUrl.value = cover
-          hasRenderError.value = false
-          await refreshCoverTheme()
-        }
-      } catch (error) {
-        if (currentCoverUrl.value === cover) {
-          hasRenderError.value = true
-        }
-        console.error('应用封面到背景失败:', error)
+      if (!pendingCover) {
+        const generation = coverGeneration
+        const controller = new AbortController()
+        coverAbort = controller
+        const isCurrent = () => generation === coverGeneration && backgroundRenderer.value === renderer
+        const task = (async () => {
+          try {
+            const image = cover ? await loadCoverImage(toBackgroundCoverUrl(cover), controller.signal) : null
+            if (!isCurrent()) return
+            // 串行提交已解码封面，防止渲染器内部的异步更新乱序。
+            const commit = albumQueue.then(async () => {
+              if (!isCurrent()) return
+              await renderer.setAlbum(image || '', false)
+              if (!isCurrent()) return
+              coverImage.value = image
+              loadedCoverUrl.value = cover
+              hasRenderError.value = false
+              await refreshCoverTheme()
+            })
+            albumQueue = commit.catch(() => {})
+            await commit
+          } catch (error) {
+            if (isCurrent()) {
+              hasRenderError.value = true
+              console.error('应用封面到背景失败:', error)
+            }
+          }
+        })().finally(() => {
+          if (pendingCover === task) pendingCover = null
+          if (coverAbort === controller) coverAbort = null
+        })
+        pendingCover = task
       }
+      await pendingCover
     }
 
-    syncRendererMotion()
+    if (backgroundRenderer.value === renderer) syncRendererMotion()
   }
 
   const initializeBackground = async (container: HTMLElement) => {
@@ -188,12 +227,13 @@ export const useBackgroundRenderer = () => {
     }
 
     dispose()
+    const generation = rendererGeneration
     containerElement.value = container
     hasRenderError.value = false
 
     try {
       const Core = await ensureCoreModule()
-      if (!Core) return
+      if (!Core || generation !== rendererGeneration || containerElement.value !== container) return
 
       const renderer = Core.BackgroundRender.new(Core.MeshGradientRenderer)
       backgroundRenderer.value = renderer
@@ -205,6 +245,7 @@ export const useBackgroundRenderer = () => {
       isInitialized.value = true
       await applyRendererState()
     } catch (error) {
+      if (generation !== rendererGeneration) return
       hasRenderError.value = true
       console.error('背景渲染器初始化失败:', error)
       dispose()
@@ -217,7 +258,14 @@ export const useBackgroundRenderer = () => {
   }
 
   const setCoverBackground = async (coverUrl: string) => {
-    currentCoverUrl.value = coverUrl || ''
+    const nextCover = coverUrl || ''
+    if (nextCover !== currentCoverUrl.value) {
+      coverGeneration++
+      coverAbort?.abort()
+      pendingCover = null
+      loadedCoverUrl.value = null
+    }
+    currentCoverUrl.value = nextCover
 
     if (coverBlurElement.value) {
       // 兜底层直连封面（不经图片代理），渲染器失败时仍可显示模糊封面
@@ -265,6 +313,12 @@ export const useBackgroundRenderer = () => {
   }
 
   function dispose() {
+    rendererGeneration++
+    coverGeneration++
+    coverAbort?.abort()
+    coverAbort = null
+    pendingCover = null
+    albumQueue = Promise.resolve()
     const renderer = backgroundRenderer.value
 
     if (renderer) {
@@ -283,7 +337,7 @@ export const useBackgroundRenderer = () => {
     containerElement.value = null
     coverBlurElement.value = null
     currentCoverUrl.value = ''
-    loadedCoverUrl.value = ''
+    loadedCoverUrl.value = null
     coverImage.value = null
     applyCoverTheme(null)
   }
@@ -297,6 +351,7 @@ export const useBackgroundRenderer = () => {
     isInitialized: computed(() => isInitialized.value),
     isRendering: computed(() => isRendering.value),
     hasRenderError: computed(() => hasRenderError.value),
+    hasCover: computed(() => coverImage.value !== null),
     config: computed(() => config.value),
     initializeBackground,
     updateConfig,
