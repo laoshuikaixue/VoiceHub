@@ -73,6 +73,7 @@ function runtime(rows: any[], templates: any = defaults, stepUp: 'allow' | 'deny
       let table = 'users',
         predicate = (_: any) => true,
         limit = Infinity
+      let groupField: string | undefined
       const query = {
         from(value: any) {
           table = value.table
@@ -89,10 +90,20 @@ function runtime(rows: any[], templates: any = defaults, stepUp: 'allow' | 'deny
         for() {
           return query
         },
+        groupBy(field: { key: string }) {
+          groupField = field.key
+          return query
+        },
         then(resolve: any, reject: any) {
           events.push(`read:${table}`)
-          const result = (state as any)[table]
-            .filter(predicate)
+          const selected = (state as any)[table].filter(predicate)
+          if (groupField) {
+            const counts = new Map<unknown, number>()
+            for (const row of selected) counts.set(row[groupField], (counts.get(row[groupField]) ?? 0) + 1)
+            return Promise.resolve([...counts].map(([value, count]) => ({ [groupField!]: value, count })))
+              .then(resolve, reject)
+          }
+          const result = selected
             .slice(0, limit)
             .map((row: any) =>
               fields
@@ -174,6 +185,7 @@ function runtime(rows: any[], templates: any = defaults, stepUp: 'allow' | 'deny
       users,
       eq,
       and,
+      count: () => ({ key: 'count' }),
       sql: () => ({}),
       getRequestURL: (event: any) => new URL(event.path, 'http://localhost'),
       createApiError: apiError,
@@ -206,6 +218,7 @@ function runtime(rows: any[], templates: any = defaults, stepUp: 'allow' | 'deny
     [
       'withPermissionTransaction',
       'loadPermissionHolderRows',
+      'buildPermissionMatrix',
       'assertProtectedCodesAfterAccountChange',
       'assertProtectedCodesAfterAccountChanges',
       'assertGrantChangesWithinOperator',
@@ -335,6 +348,54 @@ test('USER 模板持有者纳入实际数据库查询和最后持有者保护', 
     ),
     { statusCode: 403 }
   )
+})
+
+test('权限矩阵名单完整保留身份字段，并按活跃账号、准入、依赖与拒绝计算', async () => {
+  const templates = { ...defaults, CONTENT_EDITOR: [consoleCode, 'songs:write'] }
+  const editors = Array.from({ length: 40 }, (_, i) => ({
+    id: 10 + i, role: 'CONTENT_EDITOR', status: 'active', permissions: null,
+    name: `编辑${i}的完整姓名`, username: `editor_${i}_full_username`
+  }))
+  const rows = [
+    { id: 1, role: 'SUPER_ADMIN', status: 'active', permissions: null, name: '超级管理员完整姓名', username: 'admin_full_username', email: 'private@example.test' },
+    { id: 2, role: 'USER', status: 'active', permissions: [consoleCode, 'songs:*', '!songs:delete'], name: '单独授权用户', username: 'explicit_user' },
+    { id: 3, role: 'CONTENT_EDITOR', status: 'active', permissions: ['!songs:read'], name: null, username: 'denied_read' },
+    { id: 4, role: 'SUPER_ADMIN', status: 'inactive', permissions: null, name: '停用账号', username: 'inactive_admin' },
+    { id: 5, role: 'USER', status: 'active', permissions: ['songs:write'], name: '无准入账号', username: 'no_console' },
+    { id: 6, role: 'CONTENT_EDITOR', status: 'active', permissions: [`!${consoleCode}`], name: '拒绝准入账号', username: 'denied_console' },
+    ...editors
+  ]
+  const r = runtime(rows, templates)
+  const matrix = await r.admin.buildPermissionMatrix()
+  assert.deepEqual(Object.keys(matrix.codeHolderUsers).sort(), [...permissions.ADMIN_PERMISSION_CODES].sort())
+  assert.equal(matrix.codeHolders['songs:read'], 42)
+  assert.equal(matrix.codeHolders['songs:write'], 43)
+  assert.deepEqual(matrix.codeHolderUsers['songs:delete'].map((row: any) => row.id), [1])
+  assert.equal(matrix.holderTotal, 43)
+  assert.equal(matrix.holdersByRole.CONTENT_EDITOR, 42)
+  for (const code of permissions.ADMIN_PERMISSION_CODES) {
+    const holders = matrix.codeHolderUsers[code]
+    assert.equal(holders.length, matrix.codeHolders[code])
+    for (const holder of holders) {
+      const row = rows.find(row => row.id === holder.id)!
+      assert.deepEqual(holder, { id: row.id, username: row.username, name: row.name, role: row.role })
+      assert.equal(row.status, 'active')
+      assert.ok(![4, 5, 6].includes(holder.id))
+    }
+  }
+  assert.deepEqual(matrix.codeHolderUsers['songs:read'].slice(-editors.length).map((row: any) => row.id), editors.map(row => row.id))
+  assert.equal(r.events.filter(event => event === 'read:users').length, 2)
+})
+
+test('权限矩阵没有活跃持有者时仍返回全部权限码的空名单与零计数', async () => {
+  const r = runtime([{ id: 1, role: 'SUPER_ADMIN', status: 'inactive', permissions: null }])
+  const matrix = await r.admin.buildPermissionMatrix()
+  assert.equal(matrix.holderTotal, 0)
+  assert.deepEqual(matrix.holdersByRole, {})
+  for (const code of permissions.ADMIN_PERMISSION_CODES) {
+    assert.equal(matrix.codeHolders[code], 0)
+    assert.deepEqual(matrix.codeHolderUsers[code], [])
+  }
 })
 
 test('并发移除两个持有者只允许一个提交，事务锁覆盖读取与写入', async () => {

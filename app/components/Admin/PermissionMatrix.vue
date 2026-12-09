@@ -387,14 +387,18 @@ const openHolderPopover = (code, event) => {
   const onKeydown = (e) => {
     if (e.key === 'Escape') closeHolderPopover()
   }
+  const onScroll = (e) => {
+    if (e.target instanceof Node && holderPopoverEl.value?.contains(e.target)) return
+    closeHolderPopover()
+  }
   document.addEventListener('mousedown', onPointerDown)
   document.addEventListener('keydown', onKeydown)
-  window.addEventListener('scroll', closeHolderPopover, true)
+  window.addEventListener('scroll', onScroll, true)
   window.addEventListener('resize', closeHolderPopover)
   detachHolderListeners = () => {
     document.removeEventListener('mousedown', onPointerDown)
     document.removeEventListener('keydown', onKeydown)
-    window.removeEventListener('scroll', closeHolderPopover, true)
+    window.removeEventListener('scroll', onScroll, true)
     window.removeEventListener('resize', closeHolderPopover)
   }
 }

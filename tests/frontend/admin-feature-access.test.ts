@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 import * as Vue from 'vue'
 import * as zh from '../../app/utils/locale/zh-CN.ts'
+import * as en from '../../app/utils/locale/en-US.ts'
 import * as bot from '../../server/utils/astrbot-platforms.ts'
 import * as group from '../../server/utils/astrbot-group.ts'
 import * as weekly from '../../server/utils/astrbot-weekly-config.ts'
@@ -19,7 +20,18 @@ const { renderToString } = require('vue/server-renderer')
 
 const settings = { smtpEnabled: true, smtpHost: 'mail.example', smtpPort: 587, smtpPassword: '****************', smtpUsername: 'school', enabledPlatforms: '["netease"]', platformOrder: '["netease"]', enablePlayTimeSelection: true, playSlotRequired: false, enableRequestTimeLimitation: true }
 const messages = Object.fromEntries(Object.entries(zh).map(([key, value]) => [key, Vue.ref(value)]))
+const matrixHolders = Array.from({ length: 40 }, (_, i) => ({
+  id: i + 1, name: `持有者${i + 1}`, username: `user${i + 1}`, role: 'CONTENT_EDITOR'
+}))
 const fixture = (path: string) => {
+  if (path === '/api/admin/permissions/matrix') return { matrix: {
+    roles: ['CONTENT_EDITOR'], groups: permissions.groupPermissionCodes(),
+    templates: { CONTENT_EDITOR: ['priv:admin-console', 'songs:write'] },
+    defaults: { CONTENT_EDITOR: [] }, protectedCodes: [], customizedRoles: [],
+    codeHolders: { 'songs:write': matrixHolders.length },
+    codeHolderUsers: { 'songs:write': matrixHolders }, holdersByRole: {},
+    explicitGrantUsers: 0, holderTotal: matrixHolders.length
+  } }
   const scope = path.split('/').at(-1)
   if (path.startsWith('/api/admin/system-settings/') && isAdminSettingsScope(scope)) return pickScopeSettings(scope, settings)
   if (path.endsWith('email-templates')) return { templates: [{ key: 'test', name: '测试模板', subject: '广播', html: '<p>test</p>', isBuiltin: true }] }
@@ -29,7 +41,7 @@ const fixture = (path: string) => {
   return { success: true, responseTime: 5, activities: [], data: {} }
 }
 
-async function component(name: string, codes: string[]) {
+async function component(name: string, codes: string[], overrides: Record<string, unknown> = {}) {
   const perms = [permissions.PRIV_ADMIN_CONSOLE, ...codes]
   const can = (code: string) => permissions.hasAdminPermission({ perms }, code)
   const requests: string[] = [], denied: string[] = [], mounted: (() => unknown)[] = []
@@ -75,7 +87,8 @@ async function component(name: string, codes: string[]) {
     $fetch: fetchData,
     fetch: async (path: string, options: any) => ({ ok: true, json: () => fetchData(path, options) }),
     window: { $showNotification: noop, addEventListener: noop, innerWidth: 1280 },
-    document: { addEventListener: noop, title: '' }, renderMarkdown: (value: string) => value
+    document: { addEventListener: noop, title: '' }, renderMarkdown: (value: string) => value,
+    ...overrides
   }
   const file = name === 'Dashboard' ? 'app/pages/dashboard.vue' : `app/components/Admin/${name}.vue`
   const { descriptor } = parse(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'))
@@ -183,4 +196,123 @@ test('控制台自动选择可用功能，没有模块或仅有页面码时显�
   assert.equal(pageOnly.values.activeTab.value, 'users')
   assert.match(pageOnly.html, /缺少模块权限/)
   assert.deepEqual(pageOnly.requests, [])
+})
+
+function eventHub() {
+  const listeners = new Map<string, Map<(event: any) => void, boolean>>()
+  return {
+    addEventListener(type: string, listener: (event: any) => void, capture = false) {
+      if (!listeners.has(type)) listeners.set(type, new Map())
+      listeners.get(type)!.set(listener, capture)
+    },
+    removeEventListener(type: string, listener: (event: any) => void, capture = false) {
+      if (listeners.get(type)?.get(listener) === capture) listeners.get(type)!.delete(listener)
+    },
+    emit(type: string, event: any) {
+      for (const listener of [...(listeners.get(type)?.keys() || [])]) listener(event)
+    },
+    count() {
+      return [...listeners.values()].reduce((total, entries) => total + entries.size, 0)
+    },
+    captures(type: string) {
+      return [...(listeners.get(type)?.values() || [])]
+    }
+  }
+}
+
+class TestNode {
+  children = new Set<TestNode>()
+  contains(target: unknown) {
+    return target === this || this.children.has(target as TestNode)
+  }
+  getBoundingClientRect() {
+    return { left: 500, top: 300, bottom: 320 }
+  }
+}
+
+async function holderPopover() {
+  const window = { ...eventHub(), innerWidth: 1280, innerHeight: 800 }
+  const document = eventHub()
+  const unmount: Array<() => void> = []
+  const view = await component('PermissionMatrix', ['priv:role-template'], {
+    window, document, Node: TestNode, useId: () => 'test-id',
+    onBeforeUnmount: (fn: () => void) => unmount.push(fn)
+  })
+  const anchor = Vue.markRaw(new TestNode())
+  const popover = Vue.markRaw(new TestNode())
+  const child = Vue.markRaw(new TestNode())
+  popover.children.add(child)
+  view.values.holderPopoverEl.value = popover
+  const open = (code = 'songs:write') => view.values.openHolderPopover(code, { currentTarget: anchor })
+  const assertClosed = () => {
+    assert.equal(view.values.holderPopover.value, null)
+    assert.equal(window.count() + document.count(), 0)
+  }
+  return { ...view, window, document, popover, child, anchor, open, assertClosed,
+    unmount: () => unmount.forEach(fn => fn()) }
+}
+
+test('持有者长名单及内部节点滚动保持浮窗开启，页面滚动关闭并清理监听', async () => {
+  const view = await holderPopover()
+  assert.deepEqual(view.requests, ['GET /api/admin/permissions/matrix'])
+  assert.deepEqual(view.denied, [])
+  view.open()
+  assert.equal(view.values.holderPopover.value.users.length, 40)
+  assert.deepEqual(view.window.captures('scroll'), [true])
+  for (const target of [view.popover, view.child]) {
+    view.window.emit('scroll', { target })
+    assert.equal(view.values.holderPopover.value?.users.length, 40)
+  }
+  for (const target of [new TestNode(), view.document, view.window]) {
+    view.open()
+    view.window.emit('scroll', { target })
+    view.assertClosed()
+  }
+})
+
+test('持有者浮窗的关闭、重复打开和卸载均清理监听，空名单不开启', async () => {
+  const view = await holderPopover()
+  view.open('songs:delete')
+  view.assertClosed()
+  view.open()
+  view.open()
+  assert.equal(view.window.count() + view.document.count(), 4)
+  for (const target of [view.popover, view.child, view.anchor]) {
+    view.document.emit('mousedown', { target })
+    assert.ok(view.values.holderPopover.value)
+  }
+  for (const close of [
+    () => view.document.emit('mousedown', { target: new TestNode() }),
+    () => view.document.emit('keydown', { key: 'Escape' }),
+    () => view.window.emit('resize', {}),
+    () => view.values.closeHolderPopover(),
+    () => view.unmount()
+  ]) {
+    view.open()
+    close()
+    view.assertClosed()
+  }
+})
+
+test('权限说明覆盖完整权限目录，中英文结构一致且说明非空', () => {
+  const codes = [...permissions.ADMIN_PERMISSION_CODES].sort()
+  for (const locale of [zh, en]) {
+    const descriptions = locale.admin.permissionMatrix.codeDescriptions
+    assert.deepEqual(Object.keys(descriptions).sort(), codes)
+    for (const value of Object.values(descriptions)) assert.ok(value.trim())
+  }
+  const keys = (value: unknown, prefix = ''): string[] =>
+    value && typeof value === 'object'
+      ? Object.entries(value).flatMap(([key, child]) => keys(child, `${prefix}.${key}`))
+      : [prefix]
+  assert.deepEqual(keys(zh).sort(), keys(en).sort())
+})
+
+test('投稿绕过说明明确数量、时段、重复冷却、关闭与点歌券限制', () => {
+  for (const [text, patterns] of [
+    [zh.admin.permissionMatrix.codeDescriptions['songs:bypass-limits'], [/数量/, /时段/, /重复/, /冷却/, /关闭/, /点歌券/]],
+    [en.admin.permissionMatrix.codeDescriptions['songs:bypass-limits'], [/quotas/, /times/, /duplicate/, /cooldown/, /closed/, /card/]]
+  ] as const) {
+    for (const pattern of patterns) assert.match(text, pattern)
+  }
 })
