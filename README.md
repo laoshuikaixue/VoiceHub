@@ -765,6 +765,7 @@ VoiceHub/
 │   │   ├── Account/           # 账号管理组件
 │   │   │   └── SocialBindings.vue     # 社交账号绑定
 │   │   ├── Admin/             # 管理员功能组件
+│   │   │   ├── AnnouncementHistory.vue # 首页公告发布历史（预览/编辑/删除）
 │   │   │   ├── ApiKeyManager.vue      # API密钥管理
 │   │   │   ├── AuditLogPanel.vue      # 管理员操作审计面板
 │   │   │   ├── LogManagement.vue      # 日志管理（级别/保留天数/查询导出清理）
@@ -1174,6 +1175,14 @@ VoiceHub/
 │   │   │   │   └── preview.post.ts  # 预览邮件模板
 │   │   │   ├── fix-sequence.post.ts # 修复数据库序列
 │   │   │   ├── notifications/       # 管理员通知API
+│   │   │   │   ├── announcement-history/ # 公告历史明细API
+│   │   │   │   │   ├── [id]/        # 公告历史操作
+│   │   │   │   │   │   └── activate.post.ts # 设为当前展示公告
+│   │   │   │   │   ├── [id].delete.ts # 删除公告历史
+│   │   │   │   │   └── [id].put.ts # 更新公告历史
+│   │   │   │   ├── announcement-history.get.ts # 查询首页公告发布历史
+│   │   │   │   ├── announcement.delete.ts # 清除首页公告
+│   │   │   │   ├── announcement.post.ts # 发布首页公告
 │   │   │   │   ├── history/         # 通知批次明细API
 │   │   │   │   │   ├── [batchId].delete.ts # 删除通知批次
 │   │   │   │   │   ├── [batchId].get.ts # 查询批次用户已读明细
