@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray, isNotNull, ne, notInArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, ne, notInArray, sql, type SQL } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { songs, storageFiles, storageFileReferences, storageCleanupJobs } from '~/drizzle/schema'
+import { songs, storageFiles, storageFileReferences, storageCleanupJobs, systemSettings } from '~/drizzle/schema'
 import { createApiError } from '../apiError'
 import { SERVER_ERROR_CODES as codes, STORAGE_UPLOAD_LIMITS as limits } from '../../config/constants'
 import { getServerDate } from '../serverTime'
@@ -17,6 +17,11 @@ import type { StorageConfig } from './types'
 
 export type StorageTx = PermissionTransaction
 export const fileError = (code: keyof typeof codes = 'STORAGE_FILE_INVALID', status = 400) => createApiError(status, codes[code], '文件存储操作不可用')
+// 站点图片没有歌曲引用行，SystemSettings 中的固定地址即业务引用。
+export function siteImageReferenceExists(fileId: string | SQL) {
+  const url = sql`${STORAGE_COVER_URL_PREFIX} || ${fileId}::text || ${STORAGE_COVER_URL_SUFFIX}`
+  return sql`EXISTS (SELECT 1 FROM ${systemSettings} s WHERE s."siteLogoUrl" = ${url} OR s."schoolLogoHomeUrl" = ${url} OR s."schoolLogoPrintUrl" = ${url})`
+}
 export async function lockStorage(tx: Pick<StorageTx, 'execute'>) {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(19831, 1)`)
 }
@@ -44,7 +49,8 @@ export async function createStorageUpload(event: H3Event, purpose: string, body:
     const active = await tx.select({ id: storageFiles.id }).from(storageFiles).where(and(
       eq(storageFiles.ownerId, event.context.user.id), inArray(storageFiles.status, ['uploading', 'verifying', 'ready']),
       sql`NOT EXISTS (SELECT 1 FROM ${storageFileReferences} r WHERE r."fileId" = ${storageFiles.id})`,
-      sql`NOT EXISTS (SELECT 1 FROM ${songs} s WHERE s.cover = ${STORAGE_COVER_URL_PREFIX} || ${storageFiles.id}::text || ${STORAGE_COVER_URL_SUFFIX})`
+      sql`NOT EXISTS (SELECT 1 FROM ${songs} s WHERE s.cover = ${STORAGE_COVER_URL_PREFIX} || ${storageFiles.id}::text || ${STORAGE_COVER_URL_SUFFIX})`,
+      sql`NOT ${siteImageReferenceExists(storageFiles.id)}`
     )).limit(limits.MAX_PENDING_PER_USER)
     if (active.length >= limits.MAX_PENDING_PER_USER) throw fileError('STORAGE_UPLOAD_LIMIT', 429)
     const file = validateStorageUpload(purpose, body.fileName, body.fileSize, getStoragePolicyLimits(purpose) || runtime)
@@ -84,7 +90,8 @@ export async function cancelStorageUpload(event: H3Event, id: string, purpose: s
     const file = await readOwnedStorageFile(tx, id, event.context.user.id, purpose)
     const [reference] = await tx.select().from(storageFileReferences).where(eq(storageFileReferences.fileId, file.id)).limit(1)
     const [cover] = await tx.select({ id: songs.id }).from(songs).where(eq(songs.cover, storageCoverUrl(file.id))).limit(1)
-    if (reference || cover) throw fileError('STORAGE_FILE_CONFLICT', 409)
+    const [siteImage] = await tx.select({ id: systemSettings.id }).from(systemSettings).where(siteImageReferenceExists(file.id)).limit(1)
+    if (reference || cover || siteImage) throw fileError('STORAGE_FILE_CONFLICT', 409)
     if (['deleted', 'deleting', 'delete-pending'].includes(file.status)) return { success: true }
     await tx.update(storageFiles).set({ status: 'delete-pending', verifyToken: null, verifyUntil: null, updatedAt: getServerDate() }).where(eq(storageFiles.id, file.id))
     if (file.objectKey) await queueStorageCleanup(tx, file.id, file.targetHash, file.objectKey, 'final')

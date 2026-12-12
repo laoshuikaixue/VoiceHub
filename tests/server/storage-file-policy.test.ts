@@ -28,6 +28,18 @@ test('封面策略只接受图片类型与自身大小上限', () => {
   assert.throws(() => validateStorageUpload('song-cover', 'cover.png', 11 * 1024 * 1024, limits))
 })
 
+test('站点图片策略只允许系统设置写权限上传图片', () => {
+  const policy = getStoragePolicy('site-image')
+  assert.equal(policy.permission, 'system-settings:write')
+  const limits = getStoragePolicyLimits('site-image')!
+  assert.equal(limits.maxFileSizeMb, 10)
+  assert.deepEqual(limits.allowedExtensions, ['jpg', 'jpeg', 'png', 'webp', 'gif'])
+  assert.equal(validateStorageUpload('site-image', 'logo.PNG', 2048, limits).contentType, 'image/png')
+  assert.throws(() => validateStorageUpload('site-image', 'logo.svg', 2048, limits))
+  assert.throws(() => validateStorageUpload('site-image', 'logo.mp3', 2048, limits))
+  assert.throws(() => validateStorageUpload('site-image', 'logo.png', 11 * 1024 * 1024, limits))
+})
+
 test('文件头验证拒绝 HTML 伪装，图片类别可复用验证', () => {
   const bytes = (text: string) => new TextEncoder().encode(text.padEnd(20, ' '))
   assert.equal(matchesStorageFileHeader('mp3', bytes('<html>bad</html>')), false)

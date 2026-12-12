@@ -35,6 +35,16 @@ test('存储端点按实际方法与业务权限开放，签发用 songs:write�
     all: ['priv:admin-console'], any: ['songs:write'], deny: false, fallback: false
   })
   assert.equal(resolveAdminRouteGuard('/api/admin/storage/song-cover/uploads', 'PUT')?.fallback, true)
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/site-image/uploads', 'POST'), {
+    all: ['priv:admin-console'], any: ['system-settings:write'], deny: false, fallback: false
+  })
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/site-image/uploads/42', 'DELETE'), {
+    all: ['priv:admin-console'], any: ['system-settings:write'], deny: false, fallback: false
+  })
+  assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/site-image/uploads/42/complete', 'POST'), {
+    all: ['priv:admin-console'], any: ['system-settings:write'], deny: false, fallback: false
+  })
+  assert.equal(resolveAdminRouteGuard('/api/admin/storage/site-image/uploads', 'PUT')?.fallback, true)
   assert.equal(resolveAdminRouteGuard('/api/admin/storage/song-audio/uploads', 'PUT')?.fallback, true)
   assert.deepEqual(resolveAdminRouteGuard('/api/admin/storage/cleanup', 'GET'), {
     all: ['priv:admin-console'], any: ['storage:read'], deny: false, fallback: false
@@ -97,11 +107,11 @@ test('写接口只接受完成校验的文件 ID，删除链路改为登记持�
   assert.match(add, /assertStorageCoverFile/)
   assert.match(update, /assertStorageCoverFile/)
   const content = read('../../server/api/storage/files/[fileId]/content.get.ts')
-  assert.match(content, /purpose !== 'song-cover'/)
+  assert.match(content, /\['song-cover', 'site-image'\]\.includes\(file\.purpose\)/)
   assert.match(content, /sendRedirect/)
-  // 恢复按原用途写回，封面记录不能被丢弃
+  // 恢复按原用途写回，封面与站点图片记录不能被丢弃
   const backup = read('../../server/utils/storage/file-backup.ts')
-  assert.match(backup, /\['song-audio', 'song-cover'\]\.includes\(record\.purpose\)/)
+  assert.match(backup, /\['song-audio', 'song-cover', 'site-image'\]\.includes\(record\.purpose\)/)
   assert.match(backup, /purpose: record\.purpose/)
   assert.match(backup, /hasRunningCleanupJob/)
   // 封面引用只在任务对象是当前成品 key 时判定，避免临时对象被永久保留
