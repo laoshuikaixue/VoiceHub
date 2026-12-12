@@ -970,14 +970,17 @@ const getDurationMismatchTip = (song) =>
     formatDuration(song?.durationSeconds)
   )
 
+// 预下载请求序号
+let preloadRequestSeed = 0
+
 // 预下载单首歌曲
 const preloadSong = async (song) => {
   if (getUsablePreload(song.id, selectedQuality.value)) return
 
-  const entry = { loading: true, progress: 0 }
-  preloadedSongs.set(song.id, entry)
+  const token = ++preloadRequestSeed
+  preloadedSongs.set(song.id, { loading: true, progress: 0, token })
   // 本地上传可能中途接管同一首歌，迟到的预下载结果直接丢弃
-  const isCurrentEntry = () => preloadedSongs.get(song.id) === entry
+  const isCurrentEntry = () => preloadedSongs.get(song.id)?.token === token
 
   try {
     const result = await withDownloadSourceFallback(song, selectedQuality.value, async (candidate) => {
@@ -999,9 +1002,9 @@ const preloadSong = async (song) => {
         loaded += value.length
 
         if (total) {
-          const progress = (loaded / total) * 100
-          if (isCurrentEntry()) {
-            entry.progress = progress
+          const current = preloadedSongs.get(song.id)
+          if (current?.token === token) {
+            current.progress = (loaded / total) * 100
           }
         }
       }
@@ -1034,7 +1037,8 @@ const preloadSong = async (song) => {
       progress: 100,
       quality: selectedQuality.value,
       url: result.url,
-      contentType: result.contentType
+      contentType: result.contentType,
+      token
     })
   } catch (error) {
     console.error('预下载失败:', error)
