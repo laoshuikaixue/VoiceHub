@@ -2703,7 +2703,7 @@ Thanks goes to these wonderful people:
 本项目在开发过程中参考和使用了以下优秀的开源项目和API服务：
 
 - [落月API](https://doc.vkeys.cn/api-doc/)
-- [NeteaseCloudMusicApiEnhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced)
+- [NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi)
 - [meting-api](https://github.com/injahow/meting-api)
 - [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop) (搜索功能参考)
 - [the1068fm - 深中风华子衿广播站点歌系统](https://github.com/SMS-COSMO/the1068fm)

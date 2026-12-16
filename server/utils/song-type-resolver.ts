@@ -160,7 +160,7 @@ let ncmConfigPromise: Promise<void> | null = null
 
 const getNeteaseApi = async (): Promise<any> => {
   if (!neteaseApiPromise) {
-    neteaseApiPromise = import('@neteasecloudmusicapienhanced/api').then((mod) => mod.default || mod)
+    neteaseApiPromise = import('@mf-creations/neteasecloudmusicapi').then((mod) => mod.default || mod)
   }
   return neteaseApiPromise
 }
@@ -168,7 +168,7 @@ const getNeteaseApi = async (): Promise<any> => {
 const ensureNcmConfig = async (): Promise<void> => {
   if (ncmConfigReady) return
   if (!ncmConfigPromise) {
-    ncmConfigPromise = import('@neteasecloudmusicapienhanced/api/generateConfig.js')
+    ncmConfigPromise = import('@mf-creations/neteasecloudmusicapi/generateConfig.js')
       .then((mod) => (mod.default || mod)())
       .then(() => {
         ncmConfigReady = true

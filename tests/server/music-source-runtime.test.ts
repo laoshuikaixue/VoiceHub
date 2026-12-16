@@ -10,15 +10,20 @@ const prelude = preparePrelude()
 test('MusicFree 依赖、原始字段和用户参数在受限环境中可用', async () => {
   const response = await runPlugin({ prelude: await prelude, protocol: 'auto', variables: { token: 'sample' }, source: `
     const crypto = require('crypto-js'); const $ = require('cheerio').load('<b>测试</b>');
+    const selectors = require('cheerio').load('<main><b class="track" data-id="1">命中</b><b>忽略</b></main>');
     module.exports = { platform: '测试', async getMediaSource(item) {
       return { url: new URL('/track/' + item.hash, 'https://example.com').href,
         text: $('b').text(), hash: crypto.MD5('abc').toString(), token: env.getUserVariables().token,
+        selected: selectors('main > b.track[data-id="1"]:not(.missing)').text(),
+        filtered: selectors('b').filter('.track').length,
         globals: [typeof process, typeof globalThis.constructor.constructor('return this')().process],
         encoded: btoa('abc'), decoded: atob('YWJj') };
     }};`, action: 'musicUrl', params: { item: { id: 'track', hash: 'abc' }, quality: 'standard' } })
   assert.equal(response.capability.protocol, 'musicfree')
   assert.equal(response.result.url, 'https://example.com/track/abc')
   assert.equal(response.result.text, '测试')
+  assert.equal(response.result.selected, '命中')
+  assert.equal(response.result.filtered, 1)
   assert.equal(response.result.hash, '900150983cd24fb0d6963f7d28e17f72')
   assert.equal(response.result.token, 'sample')
   assert.deepEqual(response.result.globals, ['undefined', 'undefined'])

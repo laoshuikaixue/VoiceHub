@@ -44,7 +44,7 @@
     "@breezystack/lamejs": "^1.2.7",
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@lucide/vue": "^1.87.0",
-    "@neteasecloudmusicapienhanced/api": "^4.41.1",
+    "@mf-creations/neteasecloudmusicapi": "4.42.1",
     "@netlify/functions": "^2.8.2",
     "@nuxt/kit": "4.7.1",
     "@pixi/app": "^7.4.3",

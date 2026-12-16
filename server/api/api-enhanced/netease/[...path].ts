@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { getClientIP, isPrivateOrLoopbackAddress } from '~~/server/utils/ip-utils'
 
-const neteaseEnhancedApiPromise = import('@neteasecloudmusicapienhanced/api').then((mod) => {
+const neteaseEnhancedApiPromise = import('@mf-creations/neteasecloudmusicapi').then((mod) => {
   return (mod.default || {}) as Record<string, (params: Record<string, any>) => Promise<any>>
 })
 
@@ -79,7 +79,7 @@ let ncmConfigPromise: Promise<void> | null = null
 const ensureNcmConfig = (): Promise<void> => {
   if (ncmConfigReady) return Promise.resolve()
   if (!ncmConfigPromise) {
-    ncmConfigPromise = import('@neteasecloudmusicapienhanced/api/generateConfig.js')
+    ncmConfigPromise = import('@mf-creations/neteasecloudmusicapi/generateConfig.js')
       .then((mod) => (mod.default || mod)())
       .then(() => {
         if (existsSync(xeapiPublicKeyPath)) {
