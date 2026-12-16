@@ -5,18 +5,6 @@ import test from 'node:test'
 // 推送配置（SMTP 与 AstrBot）的端到端契约：菜单文案、通知分发路径、推拉模式与群推送目标。
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-test('推送配置的菜单、页签与页面标题一致，保留原路由标识', () => {
-  const zh = read('../../app/utils/locale/zh-CN.ts')
-  const en = read('../../app/utils/locale/en-US.ts')
-  const sidebar = read('../../app/components/Admin/Sidebar.vue')
-  assert.match(zh, /'smtp-config': '推送配置'/)
-  assert.match(zh, /smtpConfig: '推送配置'/)
-  assert.match(zh, /smtpManager: \{\s*title: '推送配置'/)
-  assert.match(en, /'smtp-config': 'Push Configuration'/)
-  assert.match(en, /smtpConfig: 'Push Configuration'/)
-  assert.match(sidebar, /id: 'smtp-config'/)
-})
-
 test('管理员发布通知自动分发给有绑定 UMO 的目标，推拉模式共用此路径', () => {
   const send = read('../../server/api/admin/notifications/send.post.ts')
   const service = read('../../server/services/notificationService.ts')

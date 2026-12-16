@@ -77,13 +77,3 @@ test('modified Vue templates compile without errors', () => {
     assert.deepEqual(compiled.errors, [])
   }
 })
-
-test('both locales provide all platform names and account/admin actions', () => {
-  for (const language of ['zh-CN', 'en-US']) {
-    const locale = source(`utils/locale/${language}.ts`)
-    for (const platform of platforms) assert.match(locale, new RegExp(`${platform}:`))
-    for (const key of ['testFailed', 'testSuccess', 'platforms', 'unbindMessage']) {
-      assert.match(locale, new RegExp(`${key}:`))
-    }
-  }
-})

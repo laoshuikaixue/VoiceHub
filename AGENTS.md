@@ -53,6 +53,12 @@ VoiceHub — Nuxt 4 校园广播站点歌管理系统。
 - 禁止手写时区换算（`+ 8 * 3600 * 1000`、`toISOString().split('T')[0]`、`getHours()` 等）；当天/本周/本月的边界用 `getBeijingStartOfDay` / `getBeijingStartOfWeek` / `getBeijingEndOfMonth` 等
 - 取"当前时间"：服务端 `getServerTimestamp()` / `getServerDate()`（见 2.3），客户端 `getSyncedTimestamp()` / `getSyncedDate()`（`app/composables/useSyncedTime.ts`）
 
+### 2.7. 测试质量
+- 禁止编写或生成毫无意义的测试，包括恒真断言、仅检查文件或符号存在、复制业务逻辑后自测，以及为凑数量新增的冒烟测试；依赖导出兼容性等明确契约检查除外
+- 测试必须针对具体业务行为、边界条件或已知缺陷，执行实际被测代码并断言输出、异常或副作用；替身只隔离依赖，不得替换被测逻辑
+- 源码匹配仅用于明确的静态约束（如组件显式导入、敏感字段白名单、架构依赖），禁止锁死非契约性的文案、格式或内部变量名；不得将源码匹配宣称为行为、HTTP 或浏览器验证
+- 优先扩展已有测试，不重复生成同等或更弱的用例；`tests/**/*.test.ts` 由 `pnpm test` 自动发现，不得仅因没有业务代码引用就删除测试，清理须确认无有效回归价值或已有更强覆盖
+
 ## 3. 项目关键模式
 
 ### 3.1. 音频播放器
