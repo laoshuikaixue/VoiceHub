@@ -456,6 +456,13 @@
       "when": 1796387975339,
       "tag": "20261204123935_generic_file_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796696511742,
+      "tag": "20261208022151_add_announcement",
+      "breakpoints": true
     }
   ]
 }
