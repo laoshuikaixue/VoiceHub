@@ -2,6 +2,12 @@ import { db } from '~/drizzle/db'
 import { requestTimes } from '~/drizzle/schema'
 import { and, eq, ne } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import {
+  assertRequestTimeRange,
+  resolveRequestTimeAcceptModeInput,
+  resolveRequestTimePriorityInput
+} from '~~/server/utils/requestTimeValidation'
+import { normalizeRequestTimeAcceptMode, normalizeRequestTimePriority } from '~~/app/utils/requestTime'
 
 export default defineEventHandler(async (event) => {
   const id = parseInt(event.context.params?.id || '0')
@@ -49,14 +55,22 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    if (body.startTime && body.endTime && body.startTime >= body.endTime) {
-      throw createError({
-        statusCode: 400,
-        message: '开始时间必须早于结束时间'
-      })
-    }
+    assertRequestTimeRange(body.startTime, body.endTime)
 
     try {
+      const currentRows = await db.select().from(requestTimes).where(eq(requestTimes.id, id)).limit(1)
+      const currentRequestTime = currentRows[0]
+      const nextStartTime = body.startTime || null
+      const nextEndTime = body.endTime || null
+      assertRequestTimeRange(nextStartTime, nextEndTime)
+      const priority = resolveRequestTimePriorityInput(
+        body.priority,
+        currentRequestTime ? normalizeRequestTimePriority(currentRequestTime.priority) : 1
+      )
+      const acceptMode = resolveRequestTimeAcceptModeInput(
+        body.acceptMode,
+        currentRequestTime ? normalizeRequestTimeAcceptMode(currentRequestTime.acceptMode) : 'ANY'
+      )
       const existingRequestTimeResult = await db
         .select()
         .from(requestTimes)
@@ -75,10 +89,12 @@ export default defineEventHandler(async (event) => {
         .update(requestTimes)
         .set({
           name: body.name,
-          startTime: body.startTime || null,
-          endTime: body.endTime || null,
+          startTime: nextStartTime,
+          endTime: nextEndTime,
           description: body.description ?? null,
           enabled: body.enabled !== undefined ? body.enabled : true,
+          priority,
+          acceptMode,
           expected: body.expected ?? 0
         })
         .where(eq(requestTimes.id, id))
@@ -90,7 +106,9 @@ export default defineEventHandler(async (event) => {
         targetId: id,
         summary: {
           name: updatedRequestTime?.name,
-          enabled: updatedRequestTime?.enabled
+          enabled: updatedRequestTime?.enabled,
+          priority: updatedRequestTime?.priority,
+          acceptMode: updatedRequestTime?.acceptMode
         }
       })
 
@@ -127,6 +145,12 @@ export default defineEventHandler(async (event) => {
         }
       }
 
+      const currentRows = await db.select().from(requestTimes).where(eq(requestTimes.id, id)).limit(1)
+      const currentRequestTime = currentRows[0]
+      const nextStartTime = body.startTime !== undefined ? body.startTime : currentRequestTime?.startTime
+      const nextEndTime = body.endTime !== undefined ? body.endTime : currentRequestTime?.endTime
+      assertRequestTimeRange(nextStartTime, nextEndTime)
+
       const updateData: any = {}
       if (body.name !== undefined) updateData.name = body.name
       if (body.startTime !== undefined) updateData.startTime = body.startTime
@@ -134,6 +158,12 @@ export default defineEventHandler(async (event) => {
       if (body.description !== undefined) updateData.description = body.description
       if (body.enabled !== undefined) updateData.enabled = body.enabled
       if (body.expected !== undefined) updateData.expected = body.expected || 0
+      if (body.priority !== undefined) {
+        updateData.priority = resolveRequestTimePriorityInput(body.priority)
+      }
+      if (body.acceptMode !== undefined) {
+        updateData.acceptMode = resolveRequestTimeAcceptModeInput(body.acceptMode)
+      }
 
       const updatedRequestTimeResult = await db
         .update(requestTimes)
@@ -147,7 +177,9 @@ export default defineEventHandler(async (event) => {
         targetId: id,
         summary: {
           name: updatedRequestTime?.name,
-          enabled: updatedRequestTime?.enabled
+          enabled: updatedRequestTime?.enabled,
+          priority: updatedRequestTime?.priority,
+          acceptMode: updatedRequestTime?.acceptMode
         }
       })
 

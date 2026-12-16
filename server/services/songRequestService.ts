@@ -36,6 +36,7 @@ import {
 import { SERVER_ERROR_CODES, SONG_DURATION_MAX_SECONDS, SONG_DURATION_MIN_SECONDS, SUBMISSION_NOTE_MAX_LENGTH, SUBMISSION_NOTE_STATUS } from '~~/server/config/constants'
 import { normalizeForMatch } from '~~/server/utils/song-name-normalize'
 import { resolveSubmissionRestrictionPolicy } from '~~/server/utils/submission-restriction-policy'
+import { assignRequestTimeForSubmission, type RequestTimeAssignment } from '~~/server/utils/requestTimeAssignment'
 import { z } from 'zod'
 import { readSelection } from '~~/server/utils/music-source-plugins/resolver'
 
@@ -93,6 +94,10 @@ export const songRequestBodySchema = z.object({
     .optional()
     .nullable(),
   cardCode: z.string().trim().max(100, 'CARD_CODE_TOO_LONG').optional().nullable(),
+  requestTimeId: z.preprocess(
+    (value) => (value === null || value === undefined || value === '' ? null : Number(value)),
+    z.number().int().positive('投稿时段 ID 无效').nullable()
+  ).optional(),
   collaborators: z.array(z.union([z.string(), z.number()])).max(20, '联合投稿人不能超过20个').optional()
 })
 
@@ -292,36 +297,26 @@ export async function requestSongForUser(
       })
     }
 
-    let hitRequestTime: any = null
+    const requestTimeNow = getBeijingTimeISOString()
     if (systemSettingsData?.enableRequestTimeLimitation && !isAdmin) {
-      const currentTime = getBeijingTimeISOString()
-
-      const hitRequestTimeResult = await db
-        .select()
+      const activeTimePeriodResult = await db
+        .select({ id: requestTimes.id })
         .from(requestTimes)
         .where(
           and(
-            lte(requestTimes.startTime, currentTime),
-            gt(requestTimes.endTime, currentTime),
+            lte(requestTimes.startTime, requestTimeNow),
+            gt(requestTimes.endTime, requestTimeNow),
             eq(requestTimes.enabled, true)
           )
         )
         .limit(1)
 
-      hitRequestTime = hitRequestTimeResult[0]
-
-      if (!hitRequestTime) {
-        throw createError({
-          statusCode: 403,
-          message: '当前不在投稿开放时段'
-        })
-      }
-
-      if (hitRequestTime.expected > 0 && hitRequestTime.accepted >= hitRequestTime.expected) {
-        throw createError({
-          statusCode: 403,
-          message: `当前时段投稿名额已满（${hitRequestTime.accepted}/${hitRequestTime.expected}）`
-        })
+      if (activeTimePeriodResult.length === 0) {
+        throw createApiError(
+          403,
+          SERVER_ERROR_CODES.SONG_REQUEST_TIME_CLOSED,
+          '当前不在投稿开放时段'
+        )
       }
     }
 
@@ -476,6 +471,7 @@ export async function requestSongForUser(
     }
 
     const notificationsToSend: { userId: number; songId: number; songTitle: string }[] = []
+    let requestTimeAssignment: RequestTimeAssignment | null = null
 
     const song = await db.transaction(async (tx) => {
       let providedCardCodeId: number | null = null
@@ -586,36 +582,13 @@ export async function requestSongForUser(
         }
       }
 
-      if (hitRequestTime) {
-        const latestRequestTimeResult = await tx
-          .select()
-          .from(requestTimes)
-          .where(eq(requestTimes.id, hitRequestTime.id))
-          .limit(1)
-        const latestRequestTime = latestRequestTimeResult[0]
-
-        if (!latestRequestTime || !latestRequestTime.enabled) {
-          throw createError({ statusCode: 403, message: '投稿时段已失效' })
-        }
-
-        const updateResult = await tx
-          .update(requestTimes)
-          .set({
-            accepted: sql`${requestTimes.accepted} + 1`
-          })
-          .where(
-            and(
-              eq(requestTimes.id, hitRequestTime.id),
-              latestRequestTime.expected > 0
-                ? lt(requestTimes.accepted, latestRequestTime.expected)
-                : undefined
-            )
-          )
-          .returning()
-
-        if (updateResult.length === 0) {
-          throw createError({ statusCode: 403, message: '当前时段投稿名额已满' })
-        }
+      if (systemSettingsData?.enableRequestTimeLimitation && !isAdmin) {
+        const submissionKind = providedCardCodeId ? 'CARD_CODE' : 'NORMAL'
+        requestTimeAssignment = await assignRequestTimeForSubmission(tx, {
+          currentTime: requestTimeNow,
+          submissionKind,
+          selectedId: requestBody.requestTimeId ?? null
+        })
       }
 
       let finalMusicId = requestBody.musicId ? String(requestBody.musicId) : null
@@ -654,7 +627,7 @@ export async function requestSongForUser(
           submissionNotePublic,
           submissionAnonymous,
           submissionNotePublicStatus,
-          hitRequestId: hitRequestTime?.id || null
+          hitRequestId: requestTimeAssignment?.id || null
         })
         .returning()
       const newSong = songResult[0]
@@ -788,7 +761,7 @@ export async function requestSongForUser(
       console.error('发送群聊点歌通知失败:', error)
     }
 
-    return song
+    return { ...song, requestTimeAssignment }
   } catch (error: any) {
     console.error('点歌失败:', error)
 

@@ -10,6 +10,7 @@ import * as group from '../../server/utils/astrbot-group.ts'
 import * as weekly from '../../server/utils/astrbot-weekly-config.ts'
 import { useSafeLocale } from '../../app/composables/useSafeLocale.ts'
 import * as permissions from '../../app/utils/admin-permissions.ts'
+import * as requestTime from '../../app/utils/requestTime.ts'
 import { pickScopeSettings, isAdminSettingsScope } from '../../server/utils/admin-settings-scope.ts'
 import { resolvePermissionRouteGuard } from '../../server/utils/admin-permission-routes.ts'
 
@@ -63,7 +64,7 @@ async function component(name: string, codes: string[], overrides: Record<string
     return { t: get, msg: get, format: text, nested: (sectionKey: string, key: string, ...args: any[]) => text(section.value?.[sectionKey]?.[key], ...args) }
   }
   const deps: Record<string, any> = {
-    ...Vue, ...bot, ...group, ...weekly, ...permissions,
+    ...Vue, ...bot, ...group, ...weekly, ...permissions, ...requestTime,
     onMounted: (fn: () => unknown) => mounted.push(fn), onUnmounted: noop,
     usePermissions: () => ({
       can, canAccessPage: (page: string) => permissions.canAccessAdminPage(perms, page),
@@ -72,7 +73,13 @@ async function component(name: string, codes: string[], overrides: Record<string
       getUserPages: Vue.computed(() => permissions.accessiblePages(perms).filter(page => page !== 'password'))
     }),
     useAuth: () => ({ user: Vue.ref({ id: 9, role: 'TEST', perms }), isAuthenticated: Vue.ref(true), getAuthConfig: () => ({}) }),
-    useSiteConfig: () => ({ siteTitle: Vue.ref('VoiceHub'), initSiteConfig: async () => {} }),
+    useSiteConfig: () => ({
+      siteTitle: Vue.ref('VoiceHub'),
+      enableCardCodeRequests: Vue.ref(false),
+      requireCardCodeForRequests: Vue.ref(false),
+      isLoaded: Vue.ref(true),
+      initSiteConfig: async () => {}
+    }),
     useScrollMemory: noop, definePageMeta: noop, provide: noop, navigateTo: noop,
     useLocale: () => ({ ...messages, currentLocale: Vue.ref('zh-CN') }), useSafeLocale, useLocaleText: localeText,
     formatLocale: text, getThrownMessage: (error: any) => error.message,

@@ -1012,6 +1012,17 @@ export const pages = {
       requestLogin: 'Please log in to request songs',
       requestSuccess: (title: string, artist: string) =>
         `"${title} - ${artist}" submitted successfully.`,
+      requestSuccessWithWindow: (title: string, artist: string, windowName: string, quota: string) =>
+        `"${title} - ${artist}" submitted successfully. Assigned to request window "${windowName}" (${quota}).`,
+      requestSuccessWithWindowDegraded: (
+        title: string,
+        artist: string,
+        windowName: string,
+        quota: string
+      ) =>
+        `"${title} - ${artist}" submitted successfully. Higher-priority windows are full; assigned to "${windowName}" (${quota}).`,
+      requestTimeRemaining: (count: number) => `${count} spots left`,
+      requestTimeUnlimitedQuota: 'unlimited spots',
       requestFailed: 'Song request failed',
       voteLogin: 'Please log in before voting',
       cancelReplayLogin: 'Please log in to cancel replay requests',
@@ -1909,6 +1920,56 @@ export const pages = {
       submissionClosed: 'Submissions are closed',
       globalLimitReached: 'Site-wide submission quota is full, please try again later',
       currentPeriod: 'Current period: ',
+      requestTimeLabel: 'Request window',
+      requestTimeViewAll: 'View all windows',
+      requestTimeWillEnter: 'Will enter: ',
+      requestTimeSelected: 'Selected: ',
+      requestTimeSelectedBadge: 'Selected',
+      requestTimeAutoAssign: (count: number) =>
+        `${count} request windows available; assigned automatically`,
+      requestTimeNoMatchingNormal: 'No request window accepts normal submissions',
+      requestTimeNoMatchingCardCode: 'No request window accepts request-card submissions',
+      requestTimeUseCardCodeHint: '. Use a request card and try again',
+      requestTimeAllFull: 'All request windows are full',
+      requestTimeUnlimited: 'Unlimited',
+      requestTimeQuota: (accepted: number, expected: number) =>
+        `Accepted ${accepted} / ${expected}`,
+      requestTimeSelectionCleared:
+        'The selected request window is no longer available; switched to auto assignment',
+      requestTimeCardCodeSwitched: 'Switched to request-card submission; windows updated',
+      requestTimeCardCodeKept:
+        'Switched to request-card submission; the selected window is still available',
+      requestTimeCardCodeCleared:
+        'Switched to request-card submission; the selected window no longer applies and auto assignment is used',
+      requestTimeNormalSwitched: 'Switched to normal submission; windows updated',
+      requestTimeNormalKept:
+        'Switched to normal submission; the selected window is still available',
+      requestTimeNormalCleared:
+        'Switched to normal submission; the selected window no longer applies and auto assignment is used',
+      requestTimePickerTitle: 'Request window',
+      requestTimePickerSubtitle:
+        'Higher-priority matching windows are assigned first; ties are random, and a full tier falls back to the next priority.',
+      requestTimeAutoAssignTitle: 'Auto assign (recommended)',
+      requestTimeAutoAssignHint: (count: number) =>
+        `Randomly assigned among the ${count} available windows at the highest priority`,
+      requestTimeAutoAssignUnavailable: 'No request window is available',
+      requestTimeStatusSelectable: 'Available',
+      requestTimeStatusFull: 'Full',
+      requestTimeStatusLowerPriority: 'A higher-priority window still has room',
+      requestTimeMismatchCardCodeOnly: 'Request-card submissions only',
+      requestTimeMismatchNormalOnly: 'Normal submissions only',
+      requestTimeUseCardCode: 'Use a request card',
+      requestTimeClearCardCode: 'Clear request card',
+      requestTimeCardCodeRequiredCannotClear: 'This site requires a request card, so it cannot be cleared',
+      requestTimeCardCodeUnavailable: 'Request cards are not enabled on this site',
+      requestTimePriorityBadge: (priority: number) => `Priority ${priority}`,
+      requestTimeAcceptAny: 'Any',
+      requestTimeAcceptNormal: 'Normal only',
+      requestTimeAcceptCardCode: 'Card only',
+      requestTimePickHint:
+        'Click an available window to pick it manually; the actual assignment is confirmed on submit.',
+      requestTimeNoSlots: 'No request window is active right now',
+      requestTimeClose: 'Close',
       accepted: 'Accepted',
       todayRequests: 'Today: ',
       weeklyRequests: 'This week: ',
@@ -4203,6 +4264,19 @@ export const admin = {
     expectedCountShort: 'planned count',
     songUnit: 'songs',
     expectedHint: 'Set to 0 for no total request limit',
+    priorityLabel: 'Priority',
+    priorityHint: 'Integer 1–999; higher goes first, ties are assigned randomly',
+    priorityInvalid: 'Priority must be an integer from 1 to 999',
+    acceptModeLabel: 'Accepted Type',
+    acceptModeHint: 'Which submission type this window accepts',
+    acceptModeAny: 'Any',
+    acceptModeNormal: 'Normal only',
+    acceptModeCardCode: 'Card only',
+    acceptModeConflictHint: 'Never matched under current site settings',
+    acceptModeCardCodeDisabledHint:
+      'Request cards are disabled, so this window is not matched right now',
+    acceptModeNormalForbiddenHint:
+      'The site requires a request card, so this window is not matched right now',
     enableThisRequestTime: 'Enable this request window',
     enableThisRequestTimeHint: 'Only enabled windows apply to time restrictions',
     descriptionOptional: 'Window Description (Optional)',
@@ -4229,7 +4303,9 @@ export const admin = {
     priorityNoLimit:
       'If time limits are off, requests are open all day as long as the global switch is on.',
     noticeTitle: 'Notes',
-    noticeOverlap: 'Overlapping windows are merged by the system.',
+    noticeOverlap: 'Windows may overlap; no need to remove or adjust existing windows.',
+    noticePriority:
+      'Overlapping windows use the higher-priority matching type; ties are random, and a full tier falls back to the next priority.',
     noticeUnlimited: 'When planned request count is 0, the quantity limit is ignored.',
     noticeExpired:
       'Expired windows are shown as “Expired” automatically and cannot be edited or re-enabled.',
@@ -4271,6 +4347,11 @@ export const admin = {
       deleteFailed: 'Failed to delete request window',
       deleteFailedWithStatus: (status: number) => `Failed to delete request window: ${status}`,
       startBeforeEnd: 'Start time must be earlier than end time',
+      priorityInvalid: 'Priority must be an integer from 1 to 999',
+      acceptModeDisabled:
+        'Request cards are not enabled, so a card-only window cannot be created',
+      normalNotAllowed:
+        'The site requires a request card, so a normal-only window cannot be created',
       nameRequired: 'Window name is required',
       nameExists: 'A request window with this name already exists',
       saveFailed: 'Failed to save request window',
@@ -6299,6 +6380,23 @@ export const serverErrors = {
     'The site-wide weekly submission cap ({0}) has been reached, try again later',
   SONG_GLOBAL_MONTHLY_LIMIT_REACHED:
     'The site-wide monthly submission cap ({0}) has been reached, try again later',
+  SONG_REQUEST_TIME_CLOSED: 'Requests are currently closed',
+  SONG_REQUEST_TIME_NO_MATCHING:
+    'No request window matches this submission type. Switch submission type and try again.',
+  SONG_REQUEST_TIME_FULL: 'The current request window is full. Please try again later.',
+  SONG_REQUEST_TIME_SELECTED_INVALID:
+    'The selected request window is no longer available. Please choose again.',
+  SONG_REQUEST_TIME_SELECTED_ACCEPT_MISMATCH:
+    'The selected request window does not accept this submission type. Please choose again.',
+  SONG_REQUEST_TIME_SELECTED_FULL:
+    'The selected request window is full. Please choose again.',
+  REQUEST_TIME_INVALID_RANGE: 'Start time must be earlier than end time',
+  REQUEST_TIME_INVALID_PRIORITY: 'Priority must be an integer from 1 to 999',
+  REQUEST_TIME_INVALID_ACCEPT_MODE: 'Invalid submission type',
+  REQUEST_TIME_ACCEPT_MODE_DISABLED:
+    'Request cards are not enabled, so a request-card-only window cannot be saved',
+  REQUEST_TIME_NORMAL_NOT_ALLOWED:
+    'This site requires a request card, so a normal-only window cannot be saved',
   USER_API_KEY_NOT_FOUND: 'Personal integration token not found',
   USER_API_KEY_ID_REQUIRED: 'Token ID is required',
   USER_API_KEY_ID_INVALID: 'Invalid token ID',

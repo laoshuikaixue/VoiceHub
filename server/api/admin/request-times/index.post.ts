@@ -1,7 +1,13 @@
 import { db } from '~/drizzle/db'
 import { requestTimes } from '~/drizzle/schema'
-import { and, gt, gte, ilike, lt, lte, or } from 'drizzle-orm'
+import { ilike } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import {
+  assertRequestTimeAcceptModeAllowed,
+  assertRequestTimeRange,
+  resolveRequestTimeAcceptModeInput,
+  resolveRequestTimePriorityInput
+} from '~~/server/utils/requestTimeValidation'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -13,12 +19,10 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (body.startTime && body.endTime && body.startTime >= body.endTime) {
-    throw createError({
-      statusCode: 400,
-      message: '开始时间必须早于结束时间'
-    })
-  }
+  assertRequestTimeRange(body.startTime, body.endTime)
+  const priority = resolveRequestTimePriorityInput(body.priority)
+  const acceptMode = resolveRequestTimeAcceptModeInput(body.acceptMode)
+  await assertRequestTimeAcceptModeAllowed(acceptMode)
 
   try {
     const existingRequestTimeResult = await db
@@ -35,25 +39,6 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    const hitRequestTimeResult = await db
-      .select()
-      .from(requestTimes)
-      .where(
-        or(
-          and(lte(requestTimes.startTime, body.endTime), gt(requestTimes.endTime, body.endTime)),
-          and(lte(requestTimes.startTime, body.startTime), gt(requestTimes.endTime, body.startTime))
-        )
-      )
-      .limit(1)
-    const hitRequestTime = hitRequestTimeResult[0]
-
-    if (hitRequestTime) {
-      throw createError({
-        statusCode: 400,
-        message: '投稿开放时段时间冲突，请使用其他时间'
-      })
-    }
-
     const newRequestTimeResult = await db
       .insert(requestTimes)
       .values({
@@ -62,6 +47,8 @@ export default defineEventHandler(async (event) => {
         endTime: body.endTime || null,
         description: body.description || null,
         enabled: body.enabled !== undefined ? body.enabled : true,
+        priority,
+        acceptMode,
         expected: body.expected || 0,
         accepted: body.accepted || 0
       })
@@ -75,7 +62,9 @@ export default defineEventHandler(async (event) => {
         name: newRequestTime?.name,
         startTime: newRequestTime?.startTime,
         endTime: newRequestTime?.endTime,
-        enabled: newRequestTime?.enabled
+        enabled: newRequestTime?.enabled,
+        priority: newRequestTime?.priority,
+        acceptMode: newRequestTime?.acceptMode
       }
     })
 

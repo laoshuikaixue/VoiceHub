@@ -1,3 +1,7 @@
+import {
+  normalizeRequestTimeAcceptMode,
+  normalizeRequestTimePriority
+} from '~~/app/utils/requestTime'
 import { normalizeSubmittedTemplates } from '~~/server/utils/permission-admin'
 import { hasAdminPermission, normalizePermissionTokens, PRIV_ORGANIZATION_LABEL } from '~~/app/utils/admin-permissions'
 import { ORGANIZATION_LABEL_FIELDS, parseOrganizationLabel } from '~/utils/organization-labels'
@@ -2265,6 +2269,8 @@ export default defineEventHandler(async (event) => {
                           endTime: record.endTime ? new Date(record.endTime) : null,
                           enabled: record.enabled !== undefined ? record.enabled : true,
                           description: record.description || null,
+                          priority: normalizeRequestTimePriority(record.priority),
+                          acceptMode: normalizeRequestTimeAcceptMode(record.acceptMode),
                           expected: record.expected || 0,
                           accepted: record.accepted || 0,
                           past: record.past !== undefined ? record.past : false,

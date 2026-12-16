@@ -1,0 +1,577 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { build } from 'esbuild'
+import { fileURLToPath } from 'node:url'
+import {
+  evaluateRequestTimeSlots,
+  isRequestTimeSlotActive,
+  normalizeRequestTimeAcceptMode,
+  normalizeRequestTimePriority,
+  orderRequestTimeSlotsForAssignment
+} from '../../app/utils/requestTime.ts'
+
+/**
+ * 投稿时段优先级/属性规则与事务内分配行为：
+ * - 共享规则：生效层级、属性匹配、满额降级、同优先级随机顺序
+ * - 分配服务：自动分配、属性过滤、抢满重试、降级、手动选择校验
+ * - 校验工具：字段格式校验与创建时站点开关交叉校验
+ */
+
+const sharedPath = fileURLToPath(new URL('../../app/utils/requestTime.ts', import.meta.url))
+
+async function loadWithFixture(entryUrl: URL, modules: Record<string, string>) {
+  const compiled = await build({
+    entryPoints: [fileURLToPath(entryUrl)],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    write: false,
+    plugins: [
+      {
+        name: 'request-time-fixture',
+        setup(builder) {
+          builder.onResolve({ filter: /^~~\/app\/utils\/requestTime$/ }, () => ({ path: sharedPath }))
+          builder.onResolve(
+            { filter: /^(drizzle-orm|~\/drizzle\/schema|~~\/server\/utils\/apiError|~~\/server\/config\/constants|~~\/server\/utils\/system-settings-helper)$/ },
+            (args) => ({ path: args.path, namespace: 'fixture' })
+          )
+          builder.onLoad({ filter: /.*/, namespace: 'fixture' }, (args) => ({
+            contents: modules[args.path],
+            loader: 'js'
+          }))
+        }
+      }
+    ]
+  })
+  return import(
+    `data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].contents).toString('base64')}`
+  )
+}
+
+const assignmentModules: Record<string, string> = {
+  'drizzle-orm': `
+    export const eq=(left,right)=>({op:'eq',left,right});
+    export const and=(...parts)=>({op:'and',parts:parts.filter(Boolean)});
+    export const gt=(left,right)=>({op:'gt',left,right});
+    export const lte=(left,right)=>({op:'lte',left,right});
+    export const sql=(strings,...values)=>({__sql:true,strings,values});
+  `,
+  '~/drizzle/schema': `
+    const table=(name,fields)=>Object.fromEntries(fields.map(key=>[key,{table:name,key}]));
+    export const requestTimes=table('RequestTime',['id','name','startTime','endTime','enabled','expected','accepted','priority','acceptMode']);
+  `,
+  '~~/server/utils/apiError': `
+    export const createApiError=(statusCode,code,message)=>Object.assign(new Error(message),{statusCode,statusMessage:code,data:{code}});
+  `,
+  '~~/server/config/constants': `
+    export const SERVER_ERROR_CODES=new Proxy({}, { get:(_,name)=>name });
+  `
+}
+
+const { assignRequestTimeForSubmission } = await loadWithFixture(
+  new URL('../../server/utils/requestTimeAssignment.ts', import.meta.url),
+  assignmentModules
+)
+
+const currentTime = '2026-12-10 12:00:00'
+
+function slot(overrides: Record<string, any> = {}) {
+  return {
+    id: 1,
+    name: 'slot',
+    startTime: '2026-12-01 00:00:00',
+    endTime: '2026-12-31 23:59:59',
+    enabled: true,
+    expected: 0,
+    accepted: 0,
+    priority: 1,
+    acceptMode: 'ANY',
+    ...overrides
+  }
+}
+
+function createAssignmentTx(initial: any[], hooks: { beforeUpdate?: (row: any) => void } = {}) {
+  const rows = initial.map((row) => ({ ...row }))
+
+  const valueOf = (operand: any, row: any) =>
+    operand && operand.table ? row[operand.key] : operand
+
+  const matches = (condition: any, row: any): boolean => {
+    if (!condition) return true
+    if (condition.__sql) {
+      return row.expected <= 0 || row.accepted < row.expected
+    }
+    if (condition.op === 'and') return condition.parts.every((part: any) => matches(part, row))
+    const left = valueOf(condition.left, row)
+    const right = valueOf(condition.right, row)
+    if (condition.op === 'eq') return left === right
+    if (condition.op === 'gt') return left > right
+    if (condition.op === 'lte') return left <= right
+    throw new Error(`未支持的条件: ${condition.op}`)
+  }
+
+  const tx: any = {
+    select() {
+      let predicate: any
+      let limit: number | null = null
+      const query: any = {
+        from() {
+          return query
+        },
+        where(next: any) {
+          predicate = next
+          return query
+        },
+        limit(next: number) {
+          limit = next
+          return query
+        },
+        orderBy() {
+          return query
+        },
+        then(resolve: any, reject: any) {
+          return Promise.resolve()
+            .then(() => {
+              const result = rows.filter((row) => matches(predicate, row)).map((row) => ({ ...row }))
+              return limit === null ? result : result.slice(0, limit)
+            })
+            .then(resolve, reject)
+        }
+      }
+      return query
+    },
+    update() {
+      let changes: any
+      let predicate: any
+      return {
+        set(next: any) {
+          changes = next
+          return {
+            where(next: any) {
+              predicate = next
+              return {
+                returning() {
+                  const updated: any[] = []
+                  for (const row of rows) {
+                    // 并发窗口：在条件更新真正执行前修改数据，用于模拟被其他请求抢满
+                    hooks.beforeUpdate?.(row)
+                    if (!matches(predicate, row)) continue
+                    if (changes.accepted?.__sql) {
+                      row.accepted = row.accepted + 1
+                    } else {
+                      Object.assign(row, changes)
+                    }
+                    updated.push({ ...row })
+                  }
+                  return Promise.resolve(updated)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return { tx, rows }
+}
+
+async function expectApiError(action: () => Promise<any>, code: string, statusCode = 403) {
+  await assert.rejects(action, (error: any) => {
+    assert.equal(error.statusCode, statusCode)
+    assert.equal(error.data?.code, code)
+    return true
+  })
+}
+
+// ---------- 共享规则 ----------
+
+test('evaluateRequestTimeSlots 按投稿类型计算生效层级与各时段状态', () => {
+  const slots = [
+    slot({ id: 1, priority: 5, acceptMode: 'ANY', expected: 2, accepted: 0 }),
+    slot({ id: 2, priority: 5, acceptMode: 'ANY', expected: 1, accepted: 1 }),
+    slot({ id: 3, priority: 4, acceptMode: 'NORMAL' }),
+    slot({ id: 4, priority: 6, acceptMode: 'CARD_CODE' }),
+    slot({ id: 5, priority: 3, acceptMode: 'ANY' })
+  ]
+
+  const normal = evaluateRequestTimeSlots(slots, 'NORMAL')
+  assert.equal(normal.activeCount, 5)
+  assert.equal(normal.compatibleCount, 4)
+  assert.equal(normal.effectivePriority, 5)
+  assert.deepEqual(
+    normal.slots.map((item) => [item.slot.id, item.status]),
+    [
+      [4, 'accept_mismatch'],
+      [1, 'selectable'],
+      [2, 'full'],
+      [3, 'lower_priority'],
+      [5, 'lower_priority']
+    ]
+  )
+  assert.deepEqual(normal.selectableSlots.map((item) => item.slot.id), [1])
+
+  const card = evaluateRequestTimeSlots(slots, 'CARD_CODE')
+  assert.equal(card.effectivePriority, 6)
+  assert.equal(card.slots.find((item) => item.slot.id === 4)?.status, 'selectable')
+  assert.equal(card.slots.find((item) => item.slot.id === 1)?.status, 'lower_priority')
+  assert.equal(card.slots.find((item) => item.slot.id === 2)?.status, 'full')
+  assert.equal(card.slots.find((item) => item.slot.id === 3)?.status, 'accept_mismatch')
+})
+
+test('旧数据与非法字段回退默认值，时段有效区间为左闭右开', () => {
+  assert.equal(normalizeRequestTimePriority(undefined), 1)
+  assert.equal(normalizeRequestTimePriority(null), 1)
+  assert.equal(normalizeRequestTimePriority(0), 1)
+  assert.equal(normalizeRequestTimePriority(1000), 1)
+  assert.equal(normalizeRequestTimePriority(1.5), 1)
+  assert.equal(normalizeRequestTimePriority('abc'), 1)
+  assert.equal(normalizeRequestTimePriority('7'), 7)
+  assert.equal(normalizeRequestTimePriority(999), 999)
+
+  assert.equal(normalizeRequestTimeAcceptMode(undefined), 'ANY')
+  assert.equal(normalizeRequestTimeAcceptMode('NORMAL'), 'NORMAL')
+  assert.equal(normalizeRequestTimeAcceptMode('CARD_CODE'), 'CARD_CODE')
+  assert.equal(normalizeRequestTimeAcceptMode('UNKNOWN'), 'ANY')
+
+  const activeSlot = slot({ startTime: '2026-12-10 12:00:00', endTime: '2026-12-10 13:00:00' })
+  assert.equal(isRequestTimeSlotActive(activeSlot, '2026-12-10 12:00:00'), true)
+  assert.equal(isRequestTimeSlotActive(activeSlot, '2026-12-10 12:59:59'), true)
+  assert.equal(isRequestTimeSlotActive(activeSlot, '2026-12-10 13:00:00'), false)
+  assert.equal(isRequestTimeSlotActive({ ...activeSlot, enabled: false }, '2026-12-10 12:30:00'), false)
+})
+
+test('orderRequestTimeSlotsForAssignment 只保留匹配且未满的时段并按优先级分层随机', () => {
+  const slots = [
+    slot({ id: 1, priority: 1, acceptMode: 'ANY' }),
+    slot({ id: 2, priority: 3, acceptMode: 'ANY', expected: 1, accepted: 1 }),
+    slot({ id: 3, priority: 3, acceptMode: 'ANY' }),
+    slot({ id: 4, priority: 3, acceptMode: 'ANY' }),
+    slot({ id: 5, priority: 2, acceptMode: 'CARD_CODE' })
+  ]
+
+  const keepOrder = orderRequestTimeSlotsForAssignment(slots, 'NORMAL', () => 0.999)
+  assert.deepEqual(keepOrder.map((item) => item.id), [3, 4, 1])
+
+  const swapOrder = orderRequestTimeSlotsForAssignment(slots, 'NORMAL', () => 0)
+  assert.deepEqual(swapOrder.map((item) => item.id), [4, 3, 1])
+})
+
+// ---------- 事务内分配 ----------
+
+test('自动分配优先命中最高优先级的匹配时段并扣减名额', async () => {
+  const { tx, rows } = createAssignmentTx([
+    slot({ id: 1, name: '任意高优先级', priority: 5, expected: 2, accepted: 0 }),
+    slot({ id: 2, name: '普通中优先级', priority: 4, acceptMode: 'NORMAL' }),
+    slot({ id: 3, name: '点歌券中优先级', priority: 4, acceptMode: 'CARD_CODE' }),
+    slot({ id: 4, name: '任意低优先级', priority: 1 })
+  ])
+
+  const result = await assignRequestTimeForSubmission(tx, {
+    currentTime,
+    submissionKind: 'NORMAL',
+    selectedId: null
+  })
+  assert.equal(result.id, 1)
+  assert.equal(result.accepted, 1)
+  assert.equal(result.remaining, 1)
+  assert.equal(result.autoAssigned, true)
+  assert.equal(result.degraded, false)
+  assert.equal(rows.find((row) => row.id === 1)?.accepted, 1)
+})
+
+test('高优先级层全部满额后降级到下一优先级，并跳过属性不匹配的楼层', async () => {
+  const { tx, rows } = createAssignmentTx([
+    slot({ id: 1, name: '满额任意', priority: 5, expected: 2, accepted: 2 }),
+    slot({ id: 2, name: '普通层', priority: 4, acceptMode: 'NORMAL', expected: 0 }),
+    slot({ id: 3, name: '点歌券层', priority: 4, acceptMode: 'CARD_CODE', expected: 0 }),
+    slot({ id: 4, name: '低层', priority: 1, expected: 0 })
+  ])
+
+  const normal = await assignRequestTimeForSubmission(tx, {
+    currentTime,
+    submissionKind: 'NORMAL',
+    selectedId: null
+  })
+  assert.equal(normal.id, 2)
+  assert.equal(normal.priority, 4)
+  assert.equal(normal.degraded, true)
+  assert.equal(rows.find((row) => row.id === 2)?.accepted, 1)
+  assert.equal(rows.find((row) => row.id === 4)?.accepted, 0)
+
+  const card = await assignRequestTimeForSubmission(tx, {
+    currentTime,
+    submissionKind: 'CARD_CODE',
+    selectedId: null
+  })
+  assert.equal(card.id, 3)
+  assert.equal(card.degraded, true)
+  assert.equal(rows.find((row) => row.id === 3)?.accepted, 1)
+})
+
+test('同优先级随机分配，并且只考虑属性匹配的时段', async () => {
+  const originalRandom = Math.random
+  try {
+    const buildFixture = () => [
+      slot({ id: 1, name: 'A', priority: 2, expected: 0 }),
+      slot({ id: 2, name: 'B', priority: 2, expected: 0 }),
+      slot({ id: 3, name: '点歌券高优', priority: 9, acceptMode: 'CARD_CODE', expected: 0 })
+    ]
+
+    Math.random = () => 0.999
+    const first = createAssignmentTx(buildFixture())
+    const firstResult = await assignRequestTimeForSubmission(first.tx, {
+      currentTime,
+      submissionKind: 'NORMAL',
+      selectedId: null
+    })
+    assert.equal(firstResult.id, 1)
+
+    Math.random = () => 0
+    const second = createAssignmentTx(buildFixture())
+    const secondResult = await assignRequestTimeForSubmission(second.tx, {
+      currentTime,
+      submissionKind: 'NORMAL',
+      selectedId: null
+    })
+    assert.equal(secondResult.id, 2)
+
+    // 点歌券专属高优先级时段不影响普通投稿的生效层
+    assert.equal(secondResult.degraded, false)
+    assert.equal(second.rows.find((row) => row.id === 3)?.accepted, 0)
+  } finally {
+    Math.random = originalRandom
+  }
+})
+
+test('随机抽中候选在扣减瞬间被抢满时自动重试剩余候选', async () => {
+  const originalRandom = Math.random
+  try {
+    Math.random = () => 0.999
+    const { tx, rows } = createAssignmentTx(
+      [
+        slot({ id: 1, name: 'A', priority: 2, expected: 1, accepted: 0 }),
+        slot({ id: 2, name: 'B', priority: 2, expected: 1, accepted: 0 })
+      ],
+      {
+        beforeUpdate(row) {
+          if (row.id === 1 && row.accepted === 0) {
+            row.accepted = 1
+          }
+        }
+      }
+    )
+
+    const result = await assignRequestTimeForSubmission(tx, {
+      currentTime,
+      submissionKind: 'NORMAL',
+      selectedId: null
+    })
+    assert.equal(result.id, 2)
+    assert.equal(result.accepted, 1)
+    assert.equal(rows.find((row) => row.id === 1)?.accepted, 1)
+    assert.equal(rows.find((row) => row.id === 2)?.accepted, 1)
+  } finally {
+    Math.random = originalRandom
+  }
+})
+
+test('手动选择仅允许当前生效层内的可投时段', async () => {
+  const fixture = () => [
+    slot({ id: 1, name: '高优', priority: 5, expected: 2, accepted: 0 }),
+    slot({ id: 2, name: '低优', priority: 2, expected: 0 }),
+    slot({ id: 3, name: '仅普通', priority: 3, acceptMode: 'NORMAL' }),
+    slot({ id: 4, name: '满额', priority: 1, expected: 1, accepted: 1 })
+  ]
+
+  const { tx, rows } = createAssignmentTx(fixture())
+  const success = await assignRequestTimeForSubmission(tx, {
+    currentTime,
+    submissionKind: 'NORMAL',
+    selectedId: 1
+  })
+  assert.equal(success.id, 1)
+  assert.equal(success.autoAssigned, false)
+  assert.equal(success.accepted, 1)
+  assert.equal(rows.find((row) => row.id === 1)?.accepted, 1)
+
+  const lower = createAssignmentTx(fixture())
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(lower.tx, {
+        currentTime,
+        submissionKind: 'NORMAL',
+        selectedId: 2
+      }),
+    'SONG_REQUEST_TIME_SELECTED_INVALID'
+  )
+
+  const mismatch = createAssignmentTx(fixture())
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(mismatch.tx, {
+        currentTime,
+        submissionKind: 'CARD_CODE',
+        selectedId: 3
+      }),
+    'SONG_REQUEST_TIME_SELECTED_ACCEPT_MISMATCH'
+  )
+
+  const full = createAssignmentTx(fixture())
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(full.tx, {
+        currentTime,
+        submissionKind: 'NORMAL',
+        selectedId: 4
+      }),
+    'SONG_REQUEST_TIME_SELECTED_FULL'
+  )
+
+  const missing = createAssignmentTx(fixture())
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(missing.tx, {
+        currentTime,
+        submissionKind: 'NORMAL',
+        selectedId: 999
+      }),
+    'SONG_REQUEST_TIME_SELECTED_INVALID'
+  )
+})
+
+test('手动选择的时段在扣减瞬间被抢满时返回已满错误', async () => {
+  const { tx } = createAssignmentTx(
+    [slot({ id: 1, name: '高优', priority: 5, expected: 1, accepted: 0 })],
+    {
+      beforeUpdate(row) {
+        if (row.id === 1 && row.accepted === 0) row.accepted = 1
+      }
+    }
+  )
+
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(tx, {
+        currentTime,
+        submissionKind: 'NORMAL',
+        selectedId: 1
+      }),
+    'SONG_REQUEST_TIME_SELECTED_FULL'
+  )
+})
+
+test('无匹配属性/全部满额/无有效时段分别返回对应错误码', async () => {
+  const onlyCard = createAssignmentTx([
+    slot({ id: 1, priority: 3, acceptMode: 'CARD_CODE', expected: 0 })
+  ])
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(onlyCard.tx, {
+        currentTime,
+        submissionKind: 'NORMAL',
+        selectedId: null
+      }),
+    'SONG_REQUEST_TIME_NO_MATCHING'
+  )
+
+  const allFull = createAssignmentTx([
+    slot({ id: 1, priority: 3, expected: 1, accepted: 1 }),
+    slot({ id: 2, priority: 1, acceptMode: 'CARD_CODE', expected: 0, accepted: 0 })
+  ])
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(allFull.tx, {
+        currentTime,
+        submissionKind: 'NORMAL',
+        selectedId: null
+      }),
+    'SONG_REQUEST_TIME_FULL'
+  )
+
+  const inactive = createAssignmentTx([
+    slot({ id: 1, startTime: '2026-12-11 00:00:00', endTime: '2026-12-12 00:00:00' }),
+    slot({ id: 2, enabled: false })
+  ])
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(inactive.tx, {
+        currentTime,
+        submissionKind: 'NORMAL',
+        selectedId: null
+      }),
+    'SONG_REQUEST_TIME_CLOSED'
+  )
+})
+
+// ---------- 创建校验与交叉校验 ----------
+
+const validationModules: Record<string, string> = {
+  '~~/server/utils/apiError': assignmentModules['~~/server/utils/apiError'],
+  '~~/server/config/constants': assignmentModules['~~/server/config/constants'],
+  '~~/server/utils/system-settings-helper': `
+    export const getSystemSettingsCached=async()=>globalThis.__requestTimeSettings;
+  `
+}
+
+const {
+  assertRequestTimeAcceptModeAllowed,
+  assertRequestTimeRange,
+  resolveRequestTimeAcceptModeInput,
+  resolveRequestTimePriorityInput
+} = await loadWithFixture(
+  new URL('../../server/utils/requestTimeValidation.ts', import.meta.url),
+  validationModules
+)
+
+test('优先级与投稿属性字段校验拒绝非法输入', async () => {
+  assert.equal(resolveRequestTimePriorityInput(undefined, 3), 3)
+  assert.equal(resolveRequestTimePriorityInput('5'), 5)
+  assert.equal(resolveRequestTimeAcceptModeInput(undefined, 'ANY'), 'ANY')
+  assert.equal(resolveRequestTimeAcceptModeInput('CARD_CODE'), 'CARD_CODE')
+
+  for (const invalid of [0, 1000, 1.5, 'abc', '', null]) {
+    await expectApiError(
+      () => Promise.resolve().then(() => resolveRequestTimePriorityInput(invalid)),
+      'REQUEST_TIME_INVALID_PRIORITY',
+      400
+    )
+  }
+  await expectApiError(
+    () => Promise.resolve().then(() => resolveRequestTimeAcceptModeInput('OTHER')),
+    'REQUEST_TIME_INVALID_ACCEPT_MODE',
+    400
+  )
+  await expectApiError(
+    () =>
+      Promise.resolve().then(() =>
+        assertRequestTimeRange('2026-12-10 00:00:00', '2026-12-10 00:00:00')
+      ),
+    'REQUEST_TIME_INVALID_RANGE',
+    400
+  )
+})
+
+test('创建时段时按站点开关做投稿属性交叉校验', async () => {
+  Object.assign(globalThis, { __requestTimeSettings: { enableCardCodeRequests: false, requireCardCodeForRequests: false } })
+  await assertRequestTimeAcceptModeAllowed('ANY')
+  await assertRequestTimeAcceptModeAllowed('NORMAL')
+  await expectApiError(
+    () => assertRequestTimeAcceptModeAllowed('CARD_CODE'),
+    'REQUEST_TIME_ACCEPT_MODE_DISABLED',
+    400
+  )
+
+  Object.assign(globalThis, { __requestTimeSettings: { enableCardCodeRequests: true, requireCardCodeForRequests: false } })
+  await assertRequestTimeAcceptModeAllowed('CARD_CODE')
+  await assertRequestTimeAcceptModeAllowed('NORMAL')
+
+  Object.assign(globalThis, { __requestTimeSettings: { enableCardCodeRequests: true, requireCardCodeForRequests: true } })
+  await assertRequestTimeAcceptModeAllowed('CARD_CODE')
+  await assertRequestTimeAcceptModeAllowed('ANY')
+  await expectApiError(
+    () => assertRequestTimeAcceptModeAllowed('NORMAL'),
+    'REQUEST_TIME_NORMAL_NOT_ALLOWED',
+    400
+  )
+})

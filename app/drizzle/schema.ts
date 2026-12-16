@@ -732,6 +732,8 @@ export const requestTimes = pgTable("RequestTime", {
   endTime: timestamp({ mode: 'string' }).notNull(),
   enabled: boolean().default(true).notNull(),
   description: text(),
+  priority: integer().default(1).notNull(),
+  acceptMode: text().default('ANY').notNull(),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   expected: bigint({ mode: "number" }).default(0).notNull(),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations

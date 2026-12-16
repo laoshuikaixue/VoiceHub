@@ -172,6 +172,25 @@
                   >({{ slot.accepted }}/{{ slot.expected || '∞' }})</span
                 >
               </h4>
+              <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                <span
+                  class="px-2 py-0.5 rounded text-[9px] font-black bg-primary-10 text-primary border border-primary-20"
+                >
+                  {{ locale.priorityLabel }} {{ normalizePriority(slot.priority) }}
+                </span>
+                <span
+                  class="px-2 py-0.5 rounded text-[9px] font-black bg-bg-tertiary text-text-tertiary border border-border-secondary"
+                >
+                  {{ getAcceptModeLabel(slot.acceptMode) }}
+                </span>
+                <span
+                  v-if="getAcceptModeConflictHint(slot.acceptMode)"
+                  class="px-2 py-0.5 rounded text-[9px] font-bold bg-warning-10 text-warning border border-warning-20"
+                  :title="getAcceptModeConflictHint(slot.acceptMode)"
+                >
+                  {{ locale.acceptModeConflictHint }}
+                </span>
+              </div>
               <div class="mt-3 space-y-2">
                 <div class="flex items-center gap-2 text-text-tertiary font-bold">
                   <Clock :size="12" class="text-text-secondary" />
@@ -462,6 +481,51 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div class="space-y-2">
                 <label class="text-[10px] font-black text-text-disabled uppercase tracking-widest px-1"
+                  >{{ locale.priorityLabel }}</label
+                >
+                <input
+                  v-model="formData.priority"
+                  type="number"
+                  min="1"
+                  max="999"
+                  step="1"
+                  class="w-full bg-bg-primary border border-border-secondary rounded-2xl px-5 py-3.5 text-sm text-text-primary focus:outline-none focus:border-primary-30"
+                >
+                <p class="text-[9px] text-text-disabled px-1">{{ locale.priorityHint }}</p>
+              </div>
+              <div class="space-y-2">
+                <label class="text-[10px] font-black text-text-disabled uppercase tracking-widest px-1"
+                  >{{ locale.acceptModeLabel }}</label
+                >
+                <div class="flex gap-2 p-1 bg-bg-primary border border-border-secondary rounded-xl">
+                  <button
+                    v-for="option in acceptModeOptions"
+                    :key="option.value"
+                    type="button"
+                    :class="[
+                      'flex-1 py-2 rounded-lg text-[10px] font-black tracking-tight transition-all',
+                      formData.acceptMode === option.value
+                        ? 'bg-bg-tertiary text-primary shadow-sm'
+                        : 'text-text-disabled hover:text-text-tertiary'
+                    ]"
+                    @click="formData.acceptMode = option.value"
+                  >
+                    {{ option.label }}
+                  </button>
+                </div>
+                <p class="text-[9px] text-text-disabled px-1">{{ locale.acceptModeHint }}</p>
+                <p
+                  v-if="getAcceptModeConflictHint(formData.acceptMode)"
+                  class="text-[9px] text-warning px-1"
+                >
+                  {{ getAcceptModeConflictHint(formData.acceptMode) }}
+                </p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div class="space-y-2">
+                <label class="text-[10px] font-black text-text-disabled uppercase tracking-widest px-1"
                   >{{ locale.expectedCount }}</label
                 >
                 <div class="relative group">
@@ -618,6 +682,10 @@
             <span class="text-text-secondary font-black">3.</span>
             <span>{{ locale.priorityNoLimit }}</span>
           </li>
+          <li class="flex gap-2">
+            <span class="text-text-secondary font-black">4.</span>
+            <span>{{ locale.noticePriority }}</span>
+          </li>
         </ul>
       </div>
 
@@ -653,6 +721,12 @@ import { usePermissions } from '~/composables/usePermissions'
 import { useToast } from '~/composables/useToast'
 import { useLocale } from '~/utils/locale'
 import { useServerErrors } from '~/composables/useLocaleText'
+import { useSiteConfig } from '~/composables/useSiteConfig'
+import {
+  normalizeRequestTimeAcceptMode,
+  normalizeRequestTimePriority,
+  parseRequestTimePriority
+} from '~/utils/requestTime'
 
 import AppDateTimePicker from '~/components/UI/Common/AppDateTimePicker.vue'
 import {
@@ -692,6 +766,34 @@ const locale = computed(() => {
   })
 })
 const getErrorMessage = (key, ...args) => formatLocale(locale.value?.errors?.[key], ...args)
+const {
+  enableCardCodeRequests,
+  requireCardCodeForRequests,
+  isLoaded: siteConfigLoaded,
+  initSiteConfig
+} = useSiteConfig()
+
+const acceptModeOptions = computed(() => [
+  { value: 'ANY', label: formatLocale(locale.value.acceptModeAny) },
+  { value: 'NORMAL', label: formatLocale(locale.value.acceptModeNormal) },
+  { value: 'CARD_CODE', label: formatLocale(locale.value.acceptModeCardCode) }
+])
+const normalizePriority = (value) => normalizeRequestTimePriority(value)
+const getAcceptModeLabel = (mode) => {
+  const normalized = normalizeRequestTimeAcceptMode(mode)
+  return acceptModeOptions.value.find((item) => item.value === normalized)?.label || normalized
+}
+const getAcceptModeConflictHint = (mode) => {
+  if (!siteConfigLoaded.value) return ''
+  const normalized = normalizeRequestTimeAcceptMode(mode)
+  if (normalized === 'CARD_CODE' && !enableCardCodeRequests.value) {
+    return formatLocale(locale.value.acceptModeCardCodeDisabledHint)
+  }
+  if (normalized === 'NORMAL' && requireCardCodeForRequests.value) {
+    return formatLocale(locale.value.acceptModeNormalForbiddenHint)
+  }
+  return ''
+}
 
 const requestTimes = ref([])
 const loading = ref(false)
@@ -724,6 +826,8 @@ const formData = reactive({
   endTime: '',
   description: '',
   enabled: true,
+  priority: 1,
+  acceptMode: 'ANY',
   expected: 0
 })
 
@@ -778,6 +882,7 @@ const stats = computed(() => {
 onMounted(async () => {
   await fetchRequestTimes()
   await fetchSystemSettings()
+  await initSiteConfig()
   await fetchRequestTimeHit()
 
   // 每 30 秒自动刷新一次状态，以确保时间同步
@@ -986,6 +1091,8 @@ const editRequestTime = (RequestTime) => {
     endTime: RequestTime.endTime,
     description: RequestTime.description || '',
     enabled: RequestTime.enabled,
+    priority: normalizeRequestTimePriority(RequestTime.priority),
+    acceptMode: normalizeRequestTimeAcceptMode(RequestTime.acceptMode),
     expected: RequestTime.expected || 0
   })
 }
@@ -1061,6 +1168,22 @@ const saveRequestTime = async () => {
     formError.value = locale.value.errors.nameExists
     return
   }
+  const priority = parseRequestTimePriority(formData.priority)
+  if (priority === null) {
+    formError.value = formatLocale(locale.value.errors.priorityInvalid)
+    return
+  }
+  const acceptMode = normalizeRequestTimeAcceptMode(formData.acceptMode)
+  if (!editingRequestTime.value) {
+    if (acceptMode === 'CARD_CODE' && siteConfigLoaded.value && !enableCardCodeRequests.value) {
+      formError.value = formatLocale(locale.value.errors.acceptModeDisabled)
+      return
+    }
+    if (acceptMode === 'NORMAL' && siteConfigLoaded.value && requireCardCodeForRequests.value) {
+      formError.value = formatLocale(locale.value.errors.normalNotAllowed)
+      return
+    }
+  }
   formSubmitting.value = true
   try {
     const authConfig = getAuthConfig()
@@ -1075,6 +1198,8 @@ const saveRequestTime = async () => {
           endTime: formData.endTime || null,
           description: formData.description || null,
           enabled: formData.enabled,
+          priority,
+          acceptMode,
           expected: formData.expected || 0
         }),
         ...authConfig
@@ -1090,7 +1215,7 @@ const saveRequestTime = async () => {
     await fetchRequestTimeHit()
     cancelForm()
   } catch (err) {
-    formError.value = getThrownMessage(err) || locale.value.errors.saveFailed
+    formError.value = localizeServerError(err, locale.value.errors.saveFailed)
   } finally {
     formSubmitting.value = false
   }
@@ -1107,6 +1232,8 @@ const cancelForm = () => {
     endTime: '',
     description: '',
     enabled: true,
+    priority: 1,
+    acceptMode: 'ANY',
     expected: 0
   })
 }
