@@ -68,8 +68,8 @@
               </span>
             </button>
 
-            <!-- 全部有效时段 -->
-            <ul v-if="evaluation.slots.length > 0" class="space-y-2.5">
+            <!-- 全部有效投稿计划 -->
+            <ul v-if="evaluation.slots.length > 0" class="m-0 list-none space-y-2.5 p-0">
               <li v-for="item in evaluation.slots" :key="item.slot.id">
                 <div :class="slotCardClass(item)">
                   <div class="flex items-start justify-between gap-3">

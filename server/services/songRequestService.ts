@@ -96,7 +96,7 @@ export const songRequestBodySchema = z.object({
   cardCode: z.string().trim().max(100, 'CARD_CODE_TOO_LONG').optional().nullable(),
   requestTimeId: z.preprocess(
     (value) => (value === null || value === undefined || value === '' ? null : Number(value)),
-    z.number().int().positive('投稿时段 ID 无效').nullable()
+    z.number().int().positive('投稿计划 ID 无效').nullable()
   ).optional(),
   collaborators: z.array(z.union([z.string(), z.number()])).max(20, '联合投稿人不能超过20个').optional()
 })
@@ -315,7 +315,7 @@ export async function requestSongForUser(
         throw createApiError(
           403,
           SERVER_ERROR_CODES.SONG_REQUEST_TIME_CLOSED,
-          '当前不在投稿开放时段'
+          '当前没有开放中的投稿计划'
         )
       }
     }

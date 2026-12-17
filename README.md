@@ -792,7 +792,7 @@ VoiceHub/
 │   │   │   ├── PlayTimeManager.vue    # 播放时间管理
 │   │   │   ├── PermissionMatrix.vue  # 权限矩阵页
 │   │   │   ├── ProviderConfigSection.vue # OAuth 提供商配置组件
-│   │   │   ├── RequestTimeManager.vue # 投稿开放时段 & 重复投稿限制管理
+│   │   │   ├── RequestTimeManager.vue # 投稿计划 & 重复投稿限制管理
 │   │   │   ├── ScheduleForm.vue       # 排期表单
 │   │   │   ├── ScheduleItemPrint.vue  # 排期项目打印
 │   │   │   ├── ScheduleManager.vue    # 排期管理
@@ -861,7 +861,7 @@ VoiceHub/
 │   │   │   ├── QQMusicLoginModal.vue # QQ音乐登录弹窗
 │   │   │   ├── RecentSongsModal.vue   # 最近播放弹窗
 │   │   │   ├── RequestForm.vue        # 点歌表单
-│   │   │   ├── RequestTimePickerModal.vue # 投稿时段选择弹窗（优先级/属性/名额与快捷引导）
+│   │   │   ├── RequestTimePickerModal.vue # 投稿计划选择弹窗（优先级/属性/名额与快捷引导）
 │   │   │   ├── ScheduleList.vue       # 排期列表展示
 │   │   │   ├── SongList.vue           # 歌曲列表
 │   │   │   └── SubmissionOptionsModal.vue # 投稿选项弹窗
@@ -1052,7 +1052,7 @@ VoiceHub/
 │       ├── platforms.ts       # 平台元数据共享（白名单/显示名/图标）
 │       ├── playbackSource.ts  # 歌曲可播来源判定与自定义直链读取（唯一权威）
 │       ├── playerLayout.ts    # 播放器布局模式与自由拖拽坐标解析
-│       ├── requestTime.ts     # 投稿时段优先级、投稿属性匹配与生效层级规则（前后端共用）
+│       ├── requestTime.ts     # 投稿计划优先级、投稿属性匹配与生效层级规则（前后端共用）
 │       ├── blacklist.ts       # 歌曲类型黑名单候选值共享（语种/曲风）
 │       ├── sentryUpstreamMusicErrors.ts # Sentry 上游音源错误过滤
 │       ├── preview-duration.ts # 播放地址时长与歌曲时长比对（试听片段检测）
@@ -1572,8 +1572,8 @@ VoiceHub/
 │   │   ├── ip-utils.ts     # IP地址工具
 │   │   ├── permission-admin.ts # 权限矩阵数据层
 │   │   ├── permission-policy.ts # 权限模板/显式授权校验与安全阀纯策略
-│   │   ├── requestTimeAssignment.ts # 事务内投稿时段分配：优先级、同层随机、满额降级与名额扣减
-│   │   ├── requestTimeValidation.ts # 投稿时段优先级/属性/时间范围校验与创建时站点开关交叉校验
+│   │   ├── requestTimeAssignment.ts # 事务内投稿计划分配：优先级、同层随机、满额降级与名额扣减
+│   │   ├── requestTimeValidation.ts # 投稿计划优先级/属性/时间范围校验与创建时站点开关交叉校验
 │   │   ├── jwt-enhanced.ts # JWT工具
 │   │   ├── log-export.ts   # 日志导出（CSV 转义防公式注入 / JSONL）
 │   │   ├── log-manager.ts  # 日志管理工具

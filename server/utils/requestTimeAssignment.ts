@@ -94,7 +94,7 @@ async function tryIncrementSlotQuota(tx: any, slotId: number, currentTime: strin
 }
 
 /**
- * 在事务内完成投稿时段选择与名额扣减。
+ * 在事务内完成投稿计划选择与名额扣减。
  * 手动选择仅允许生效优先级层内可选时段；自动分配按优先级降序、同优先级随机，抢满后重试下一候选并降级。
  */
 export async function assignRequestTimeForSubmission(
@@ -122,7 +122,7 @@ export async function assignRequestTimeForSubmission(
     throw createApiError(
       403,
       SERVER_ERROR_CODES.SONG_REQUEST_TIME_CLOSED,
-      '当前不在投稿开放时段'
+      '当前没有开放中的投稿计划'
     )
   }
 
@@ -132,14 +132,14 @@ export async function assignRequestTimeForSubmission(
       throw createApiError(
         403,
         SERVER_ERROR_CODES.SONG_REQUEST_TIME_SELECTED_INVALID,
-        '所选投稿时段当前不可选，请重新选择'
+        '所选投稿计划当前不可选，请重新选择'
       )
     }
     if (!isRequestTimeSlotCompatible(selected.acceptMode, submissionKind)) {
       throw createApiError(
         403,
         SERVER_ERROR_CODES.SONG_REQUEST_TIME_SELECTED_ACCEPT_MISMATCH,
-        '所选投稿时段不接受当前投稿方式，请重新选择'
+        '所选投稿计划不接受当前投稿方式，请重新选择'
       )
     }
     const evaluation = evaluateRequestTimeSlots(slots, submissionKind)
@@ -149,13 +149,13 @@ export async function assignRequestTimeForSubmission(
         throw createApiError(
           403,
           SERVER_ERROR_CODES.SONG_REQUEST_TIME_SELECTED_FULL,
-          '所选投稿时段名额已满，请重新选择'
+          '所选投稿计划名额已满，请重新选择'
         )
       }
       throw createApiError(
         403,
         SERVER_ERROR_CODES.SONG_REQUEST_TIME_SELECTED_INVALID,
-        '所选投稿时段当前不可选，请重新选择'
+        '所选投稿计划当前不可选，请重新选择'
       )
     }
 
@@ -172,13 +172,13 @@ export async function assignRequestTimeForSubmission(
         throw createApiError(
           403,
           SERVER_ERROR_CODES.SONG_REQUEST_TIME_SELECTED_INVALID,
-          '所选投稿时段当前不可选，请重新选择'
+          '所选投稿计划当前不可选，请重新选择'
         )
       }
       throw createApiError(
         403,
         SERVER_ERROR_CODES.SONG_REQUEST_TIME_SELECTED_FULL,
-        '所选投稿时段名额已满，请重新选择'
+        '所选投稿计划名额已满，请重新选择'
       )
     }
 
@@ -190,13 +190,13 @@ export async function assignRequestTimeForSubmission(
     throw createApiError(
       403,
       SERVER_ERROR_CODES.SONG_REQUEST_TIME_NO_MATCHING,
-      '当前没有符合本次投稿方式的投稿时段，请切换投稿方式后重试'
+      '当前没有符合本次投稿方式的投稿计划，请切换投稿方式后重试'
     )
   }
 
   const ordered = orderRequestTimeSlotsForAssignment(slots, submissionKind)
   if (ordered.length === 0) {
-    throw createApiError(403, SERVER_ERROR_CODES.SONG_REQUEST_TIME_FULL, '当前投稿时段名额已满，请稍后再试')
+    throw createApiError(403, SERVER_ERROR_CODES.SONG_REQUEST_TIME_FULL, '当前投稿计划名额已满，请稍后再试')
   }
 
   for (const candidate of ordered) {
@@ -206,5 +206,5 @@ export async function assignRequestTimeForSubmission(
     }
   }
 
-  throw createApiError(403, SERVER_ERROR_CODES.SONG_REQUEST_TIME_FULL, '当前投稿时段名额已满，请稍后再试')
+  throw createApiError(403, SERVER_ERROR_CODES.SONG_REQUEST_TIME_FULL, '当前投稿计划名额已满，请稍后再试')
 }

@@ -11,7 +11,7 @@ import {
 } from '../../app/utils/requestTime.ts'
 
 /**
- * 投稿时段优先级/属性规则与事务内分配行为：
+ * 投稿计划优先级/属性规则与事务内分配行为：
  * - 共享规则：生效层级、属性匹配、满额降级、同优先级随机顺序
  * - 分配服务：自动分配、属性过滤、抢满重试、降级、手动选择校验
  * - 校验工具：字段格式校验与创建时站点开关交叉校验
@@ -186,7 +186,7 @@ async function expectApiError(action: () => Promise<any>, code: string, statusCo
 
 // ---------- 共享规则 ----------
 
-test('evaluateRequestTimeSlots 按投稿类型计算生效层级与各时段状态', () => {
+test('evaluateRequestTimeSlots 按投稿类型计算生效层级与各计划状态', () => {
   const slots = [
     slot({ id: 1, priority: 5, acceptMode: 'ANY', expected: 2, accepted: 0 }),
     slot({ id: 2, priority: 5, acceptMode: 'ANY', expected: 1, accepted: 1 }),
@@ -219,7 +219,7 @@ test('evaluateRequestTimeSlots 按投稿类型计算生效层级与各时段状�
   assert.equal(card.slots.find((item) => item.slot.id === 3)?.status, 'accept_mismatch')
 })
 
-test('旧数据与非法字段回退默认值，时段有效区间为左闭右开', () => {
+test('旧数据与非法字段回退默认值，计划有效区间为左闭右开', () => {
   assert.equal(normalizeRequestTimePriority(undefined), 1)
   assert.equal(normalizeRequestTimePriority(null), 1)
   assert.equal(normalizeRequestTimePriority(0), 1)
@@ -241,7 +241,7 @@ test('旧数据与非法字段回退默认值，时段有效区间为左闭右�
   assert.equal(isRequestTimeSlotActive({ ...activeSlot, enabled: false }, '2026-12-10 12:30:00'), false)
 })
 
-test('orderRequestTimeSlotsForAssignment 只保留匹配且未满的时段并按优先级分层随机', () => {
+test('orderRequestTimeSlotsForAssignment 只保留匹配且未满的计划并按优先级分层随机', () => {
   const slots = [
     slot({ id: 1, priority: 1, acceptMode: 'ANY' }),
     slot({ id: 2, priority: 3, acceptMode: 'ANY', expected: 1, accepted: 1 }),
@@ -259,7 +259,7 @@ test('orderRequestTimeSlotsForAssignment 只保留匹配且未满的时段并按
 
 // ---------- 事务内分配 ----------
 
-test('自动分配优先命中最高优先级的匹配时段并扣减名额', async () => {
+test('自动分配优先命中最高优先级的匹配计划并扣减名额', async () => {
   const { tx, rows } = createAssignmentTx([
     slot({ id: 1, name: '任意高优先级', priority: 5, expected: 2, accepted: 0 }),
     slot({ id: 2, name: '普通中优先级', priority: 4, acceptMode: 'NORMAL' }),
@@ -309,7 +309,7 @@ test('高优先级层全部满额后降级到下一优先级，并跳过属性�
   assert.equal(rows.find((row) => row.id === 3)?.accepted, 1)
 })
 
-test('同优先级随机分配，并且只考虑属性匹配的时段', async () => {
+test('同优先级随机分配，并且只考虑属性匹配的计划', async () => {
   const originalRandom = Math.random
   try {
     const buildFixture = () => [
@@ -336,7 +336,7 @@ test('同优先级随机分配，并且只考虑属性匹配的时段', async ()
     })
     assert.equal(secondResult.id, 2)
 
-    // 点歌券专属高优先级时段不影响普通投稿的生效层
+    // 点歌券专属高优先级计划不影响普通投稿的生效层
     assert.equal(secondResult.degraded, false)
     assert.equal(second.rows.find((row) => row.id === 3)?.accepted, 0)
   } finally {
@@ -376,7 +376,7 @@ test('随机抽中候选在扣减瞬间被抢满时自动重试剩余候选', as
   }
 })
 
-test('手动选择仅允许当前生效层内的可投时段', async () => {
+test('手动选择仅允许当前生效层内的可投计划', async () => {
   const fixture = () => [
     slot({ id: 1, name: '高优', priority: 5, expected: 2, accepted: 0 }),
     slot({ id: 2, name: '低优', priority: 2, expected: 0 }),
@@ -440,7 +440,7 @@ test('手动选择仅允许当前生效层内的可投时段', async () => {
   )
 })
 
-test('手动选择的时段在扣减瞬间被抢满时返回已满错误', async () => {
+test('手动选择的计划在扣减瞬间被抢满时返回已满错误', async () => {
   const { tx } = createAssignmentTx(
     [slot({ id: 1, name: '高优', priority: 5, expected: 1, accepted: 0 })],
     {
@@ -461,7 +461,7 @@ test('手动选择的时段在扣减瞬间被抢满时返回已满错误', async
   )
 })
 
-test('无匹配属性/全部满额/无有效时段分别返回对应错误码', async () => {
+test('无匹配属性/全部满额/无有效计划分别返回对应错误码', async () => {
   const onlyCard = createAssignmentTx([
     slot({ id: 1, priority: 3, acceptMode: 'CARD_CODE', expected: 0 })
   ])
@@ -552,7 +552,7 @@ test('优先级与投稿属性字段校验拒绝非法输入', async () => {
   )
 })
 
-test('创建时段时按站点开关做投稿属性交叉校验', async () => {
+test('创建计划时按站点开关做投稿属性交叉校验', async () => {
   Object.assign(globalThis, { __requestTimeSettings: { enableCardCodeRequests: false, requireCardCodeForRequests: false } })
   await assertRequestTimeAcceptModeAllowed('ANY')
   await assertRequestTimeAcceptModeAllowed('NORMAL')

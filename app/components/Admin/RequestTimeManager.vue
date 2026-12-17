@@ -98,7 +98,7 @@
 
     <!-- 主要内容区域 -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      <!-- 添加时段按钮卡片 -->
+      <!-- 添加投稿计划按钮卡片 -->
       <button :disabled="!(can('request-times:write'))"
         class="group relative h-full min-h-[220px] bg-bg-secondary-20 border-2 border-dashed border-border-secondary rounded-3xl flex flex-col items-center justify-center gap-4 hover:bg-primary-hover-5 hover:border-primary-40 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
         @click="showAddForm = true"
@@ -118,7 +118,7 @@
         </div>
       </button>
 
-      <!-- 时段列表 -->
+      <!-- 投稿计划列表 -->
       <TransitionGroup
         enter-active-class="transition duration-300 ease-out"
         enter-from-class="opacity-0 scale-95"
@@ -835,7 +835,7 @@ const formData = reactive({
 const stats = computed(() => {
   const activeSlots = requestTimes.value.filter((s) => s.enabled && !s.past)
 
-  // 检查是否有不限容量的活跃时段
+  // 检查是否有不限容量的活跃投稿计划
   const hasUnlimitedActiveSlot = activeSlots.some((s) => !s.expected || s.expected === 0)
 
   const totalExpectedActive = activeSlots.reduce((acc, s) => acc + (s.expected || 0), 0)

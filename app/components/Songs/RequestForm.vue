@@ -167,7 +167,7 @@
 
             <!-- 投稿状态内容 -->
             <div v-else class="status-content-horizontal">
-              <!-- 当前投稿时段信息 -->
+              <!-- 当前投稿计划信息 -->
               <button
                 v-if="requestTimeFeatureActive"
                 type="button"
@@ -1207,7 +1207,7 @@
       @cancel="handlePlaySlotCancel"
     />
 
-    <!-- 投稿时段选择弹窗 -->
+    <!-- 投稿计划选择弹窗 -->
     <RequestTimePickerModal
       v-model:show="showRequestTimeModal"
       :slots="requestTimeSlots"
@@ -1605,7 +1605,7 @@ const ensureCardCodeForSubmit = async () => {
 const submissionStatus = ref(null)
 const loadingSubmissionStatus = ref(false)
 
-// 投稿时段：按优先级与投稿方式计算当前候选
+// 投稿计划：按优先级与投稿方式计算当前候选
 const submissionKind = computed(() =>
   trimmedCardCode.value && cardCodeValidation.value.valid === true ? 'CARD_CODE' : 'NORMAL'
 )
@@ -4721,7 +4721,7 @@ const checkSubmissionLimit = () => {
     }
   }
 
-  // 检查投稿时段：按当前投稿方式匹配属性与优先级，全部满额时阻止提交
+  // 检查投稿计划：按当前投稿方式匹配属性与优先级，全部满额时阻止提交
   if (submissionStatus.value.timeLimitationEnabled) {
     const evaluation = requestTimeEvaluation.value
     if (evaluation.activeCount === 0) {

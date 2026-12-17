@@ -2279,7 +2279,7 @@ export default defineEventHandler(async (event) => {
                         }
 
                         if (mode === 'merge') {
-                          // 检查是否存在相同名称的请求时段
+                          // 检查是否存在相同名称的投稿计划
                           const existingRequestTime = await tx
                             .select()
                             .from(requestTimes)

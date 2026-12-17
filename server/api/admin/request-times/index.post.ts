@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   if (!body.name) {
     throw createError({
       statusCode: 400,
-      message: '时段名称不能为空'
+      message: '计划名称不能为空'
     })
   }
 
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
     if (existingRequestTime) {
       throw createError({
         statusCode: 400,
-        message: '投稿开放时段名称已存在，请使用其他名称'
+        message: '投稿计划名称已存在，请使用其他名称'
       })
     }
 
@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
 
     return newRequestTime
   } catch (error: any) {
-    console.error('创建投稿开放时段失败:', error)
+    console.error('创建投稿计划失败:', error)
 
     if (error.statusCode) {
       throw error
@@ -78,7 +78,7 @@ export default defineEventHandler(async (event) => {
 
     throw createError({
       statusCode: 500,
-      message: '创建投稿开放时段失败'
+      message: '创建投稿计划失败'
     })
   }
 })

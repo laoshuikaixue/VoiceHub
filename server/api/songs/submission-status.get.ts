@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
       requestTimeSlots: []
     }
 
-    // 检查投稿时段限制：返回当前有效时段全量候选，由前端按投稿方式计算生效层级
+    // 检查投稿计划限制：返回当前有效计划全量候选，由前端按投稿方式计算生效层级
     if (status.timeLimitationEnabled) {
       const currentTime = getBeijingTimeISOString()
 

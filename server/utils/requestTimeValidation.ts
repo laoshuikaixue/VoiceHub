@@ -40,7 +40,7 @@ export function resolveRequestTimeAcceptModeInput(
 }
 
 /**
- * 创建投稿时段时与站点开关交叉校验。
+ * 创建投稿计划时与站点开关交叉校验。
  * 仅创建接口调用；编辑、备份恢复与运行时构造的历史配置不受此限制。
  */
 export async function assertRequestTimeAcceptModeAllowed(mode: RequestTimeAcceptMode): Promise<void> {
@@ -51,14 +51,14 @@ export async function assertRequestTimeAcceptModeAllowed(mode: RequestTimeAccept
     throw createApiError(
       400,
       SERVER_ERROR_CODES.REQUEST_TIME_ACCEPT_MODE_DISABLED,
-      '未启用点歌券投稿功能，无法保存仅点歌券投稿的时段'
+      '未启用点歌券投稿功能，无法保存仅点歌券投稿的计划'
     )
   }
   if (mode === 'NORMAL' && cardCodeEnabled && settings?.requireCardCodeForRequests === true) {
     throw createApiError(
       400,
       SERVER_ERROR_CODES.REQUEST_TIME_NORMAL_NOT_ALLOWED,
-      '当前站点已要求全站使用点歌券，无法保存仅普通投稿的时段'
+      '当前站点已要求全站使用点歌券，无法保存仅普通投稿的计划'
     )
   }
 }

@@ -315,10 +315,10 @@ test('权限说明覆盖完整权限目录，中英文结构一致且说明非�
   assert.deepEqual(keys(zh).sort(), keys(en).sort())
 })
 
-test('投稿绕过说明明确数量、时段、重复冷却、关闭与点歌券限制', () => {
+test('投稿绕过说明明确数量、投稿计划、重复冷却、关闭与点歌券限制', () => {
   for (const [text, patterns] of [
-    [zh.admin.permissionMatrix.codeDescriptions['songs:bypass-limits'], [/数量/, /时段/, /重复/, /冷却/, /关闭/, /点歌券/]],
-    [en.admin.permissionMatrix.codeDescriptions['songs:bypass-limits'], [/quotas/, /times/, /duplicate/, /cooldown/, /closed/, /card/]]
+    [zh.admin.permissionMatrix.codeDescriptions['songs:bypass-limits'], [/数量/, /投稿计划/, /重复/, /冷却/, /关闭/, /点歌券/]],
+    [en.admin.permissionMatrix.codeDescriptions['songs:bypass-limits'], [/quotas/, /submission plans/, /duplicate/, /cooldown/, /closed/, /card/]]
   ] as const) {
     for (const pattern of patterns) assert.match(text, pattern)
   }

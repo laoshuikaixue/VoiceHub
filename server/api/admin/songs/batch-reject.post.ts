@@ -105,7 +105,7 @@ export default defineEventHandler(async (event) => {
             })
             .where(eq(requestTimes.id, hitRequestId))
         } catch (error) {
-          console.error(`减少投稿时段 ${hitRequestId} 接纳数量失败: ${error.message}`)
+          console.error(`减少投稿计划 ${hitRequestId} 接纳数量失败: ${error.message}`)
         }
       }
 

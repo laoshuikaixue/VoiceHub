@@ -1700,7 +1700,7 @@ const handleRequest = async (songData) => {
     // 直接传递整个songData对象，确保JSON格式正确
     const result = await songs.requestSong(songData)
     if (result) {
-      // 显示投稿成功通知：命中投稿时段时返回实际分配的时段
+      // 显示投稿成功通知：命中投稿计划时返回实际分配的计划
       const assignment = result.requestTimeAssignment
       let successMessage = getHomeText(
         'messages',
