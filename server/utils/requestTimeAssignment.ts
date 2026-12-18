@@ -4,7 +4,6 @@ import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import {
   evaluateRequestTimeSlots,
-  isRequestTimeSlotActive,
   isRequestTimeSlotCompatible,
   isRequestTimeSlotFull,
   normalizeRequestTimeAcceptMode,
@@ -161,20 +160,50 @@ export async function assignRequestTimeForSubmission(
 
     const updated = await tryIncrementSlotQuota(tx, selected.id, currentTime)
     if (!updated) {
-      // 并发下名额被抢满或时段被关闭/移出有效时间
+      // 并发下名额被抢满、时段/启用状态/属性/优先级被调整：按最新有效计划复查后返回准确错误
       const latestRows = await tx
         .select()
         .from(requestTimes)
-        .where(eq(requestTimes.id, selected.id))
-        .limit(1)
-      const latest = latestRows[0]
-      if (!latest || !isRequestTimeSlotActive(latest, currentTime)) {
+        .where(
+          and(
+            lte(requestTimes.startTime, currentTime),
+            gt(requestTimes.endTime, currentTime),
+            eq(requestTimes.enabled, true)
+          )
+        )
+      const latestSlots = normalizeSlots(latestRows || [])
+      const latestSelected = latestSlots.find((slot) => slot.id === selected.id)
+      if (!latestSelected) {
         throw createApiError(
           403,
           SERVER_ERROR_CODES.SONG_REQUEST_TIME_SELECTED_INVALID,
           '所选投稿计划当前不可选，请重新选择'
         )
       }
+      if (!isRequestTimeSlotCompatible(latestSelected.acceptMode, submissionKind)) {
+        throw createApiError(
+          403,
+          SERVER_ERROR_CODES.SONG_REQUEST_TIME_SELECTED_ACCEPT_MISMATCH,
+          '所选投稿计划不接受当前投稿方式，请重新选择'
+        )
+      }
+      const latestEvaluation = evaluateRequestTimeSlots(latestSlots, submissionKind)
+      const latestEvaluated = latestEvaluation.slots.find((item) => item.slot.id === selected.id)
+      if (!latestEvaluated || !latestEvaluated.selectable) {
+        if (isRequestTimeSlotFull(latestSelected)) {
+          throw createApiError(
+            403,
+            SERVER_ERROR_CODES.SONG_REQUEST_TIME_SELECTED_FULL,
+            '所选投稿计划名额已满，请重新选择'
+          )
+        }
+        throw createApiError(
+          403,
+          SERVER_ERROR_CODES.SONG_REQUEST_TIME_SELECTED_INVALID,
+          '所选投稿计划当前不可选，请重新选择'
+        )
+      }
+      // 条件更新未命中但复查仍显示可选，按名额竞争失败处理，提示重新选择
       throw createApiError(
         403,
         SERVER_ERROR_CODES.SONG_REQUEST_TIME_SELECTED_FULL,

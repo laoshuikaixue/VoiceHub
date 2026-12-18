@@ -4303,7 +4303,7 @@ export const admin = {
     priorityNoLimit:
       'If submission plan limits are off, requests are open all day as long as the global switch is on.',
     noticeTitle: 'Notes',
-    noticeOverlap: 'Submission plans may overlap; no need to remove or adjust existing plans.',
+    noticeOverlap: 'Submission plans may overlap.',
     noticePriority:
       'Overlapping submission plans use the higher-priority matching type; ties are random, and a full tier falls back to the next priority.',
     noticeUnlimited: 'When planned request count is 0, the quantity limit is ignored.',

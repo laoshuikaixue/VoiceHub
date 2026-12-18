@@ -4,6 +4,7 @@ import {
   REQUEST_TIME_ACCEPT_MODES,
   REQUEST_TIME_DEFAULT_ACCEPT_MODE,
   REQUEST_TIME_DEFAULT_PRIORITY,
+  normalizeRequestTimeComparable,
   parseRequestTimePriority,
   type RequestTimeAcceptMode
 } from '~~/app/utils/requestTime'
@@ -41,14 +42,23 @@ export function resolveRequestTimeAcceptModeInput(
 export function assertRequestTimeRange(startTime: unknown, endTime: unknown): void {
   const hasValue = (value: unknown) =>
     value !== null && value !== undefined && String(value).trim() !== ''
-  if (!hasValue(startTime) || !hasValue(endTime)) {
+  const start = normalizeRequestTimeComparable(startTime)
+  const end = normalizeRequestTimeComparable(endTime)
+  if (!start || !end) {
+    if (!hasValue(startTime) || !hasValue(endTime)) {
+      throw createApiError(
+        400,
+        SERVER_ERROR_CODES.REQUEST_TIME_REQUIRED,
+        '请选择开始时间和结束时间'
+      )
+    }
     throw createApiError(
       400,
-      SERVER_ERROR_CODES.REQUEST_TIME_REQUIRED,
-      '请选择开始时间和结束时间'
+      SERVER_ERROR_CODES.REQUEST_TIME_INVALID_RANGE,
+      '开始时间必须早于结束时间'
     )
   }
-  if (String(startTime) >= String(endTime)) {
+  if (start >= end) {
     throw createApiError(
       400,
       SERVER_ERROR_CODES.REQUEST_TIME_INVALID_RANGE,

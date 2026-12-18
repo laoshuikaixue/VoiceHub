@@ -6,6 +6,7 @@ import {
   evaluateRequestTimeSlots,
   isRequestTimeSlotActive,
   normalizeRequestTimeAcceptMode,
+  normalizeRequestTimeComparable,
   normalizeRequestTimePriority,
   orderRequestTimeSlotsForAssignment
 } from '../../app/utils/requestTime.ts'
@@ -96,6 +97,17 @@ function createAssignmentTx(initial: any[], hooks: { beforeUpdate?: (row: any) =
   const valueOf = (operand: any, row: any) =>
     operand && operand.table ? row[operand.key] : operand
 
+  // 模拟 PostgreSQL timestamp 语义：忽略 T/空格 分隔差异与秒精度差异
+  const normTime = (value: any) => {
+    if (typeof value !== 'string') return value
+    const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?$/.exec(
+      value.trim()
+    )
+    if (!m) return value
+    const frac = ((m[5] || '') + '000').slice(0, 3)
+    return `${m[1]} ${m[2] || '00'}:${m[3] || '00'}:${m[4] || '00'}.${frac}`
+  }
+
   const matches = (condition: any, row: any): boolean => {
     if (!condition) return true
     if (condition.__sql) {
@@ -105,8 +117,8 @@ function createAssignmentTx(initial: any[], hooks: { beforeUpdate?: (row: any) =
     const left = valueOf(condition.left, row)
     const right = valueOf(condition.right, row)
     if (condition.op === 'eq') return left === right
-    if (condition.op === 'gt') return left > right
-    if (condition.op === 'lte') return left <= right
+    if (condition.op === 'gt') return normTime(left) > normTime(right)
+    if (condition.op === 'lte') return normTime(left) <= normTime(right)
     throw new Error(`未支持的条件: ${condition.op}`)
   }
 
@@ -239,6 +251,27 @@ test('旧数据与非法字段回退默认值，计划有效区间为左闭右�
   assert.equal(isRequestTimeSlotActive(activeSlot, '2026-12-10 12:59:59'), true)
   assert.equal(isRequestTimeSlotActive(activeSlot, '2026-12-10 13:00:00'), false)
   assert.equal(isRequestTimeSlotActive({ ...activeSlot, enabled: false }, '2026-12-10 12:30:00'), false)
+
+  // 兼容数据库空格分隔与接口/选择器 T 分隔、不同秒精度及同日计划
+  const sameDaySpaceSlot = slot({
+    startTime: '2026-12-19 00:00:00',
+    endTime: '2026-12-19 23:59:59'
+  })
+  assert.equal(isRequestTimeSlotActive(sameDaySpaceSlot, '2026-12-19T12:00:00'), true)
+  assert.equal(isRequestTimeSlotActive(sameDaySpaceSlot, '2026-12-19T23:59:59'), false)
+  const sameDayTSlot = slot({
+    startTime: '2026-12-19T00:00',
+    endTime: '2026-12-19T23:59'
+  })
+  assert.equal(isRequestTimeSlotActive(sameDayTSlot, '2026-12-19 12:00:00'), true)
+  assert.equal(isRequestTimeSlotActive(sameDayTSlot, '2026-12-19T23:59:00'), false)
+  assert.equal(isRequestTimeSlotActive({ ...sameDaySpaceSlot, startTime: 'bad' }, '2026-12-19T12:00:00'), false)
+
+  assert.equal(normalizeRequestTimeComparable('2026-12-19T12:00'), '2026-12-19 12:00:00.000')
+  assert.equal(normalizeRequestTimeComparable('2026-12-19 12:00:00'), '2026-12-19 12:00:00.000')
+  assert.equal(normalizeRequestTimeComparable('2026-12-19 12:00:00.5'), '2026-12-19 12:00:00.500')
+  assert.equal(normalizeRequestTimeComparable('not-a-date'), null)
+  assert.equal(normalizeRequestTimeComparable(''), null)
 })
 
 test('orderRequestTimeSlotsForAssignment 只保留匹配且未满的计划并按优先级分层随机', () => {
@@ -440,7 +473,7 @@ test('手动选择仅允许当前生效层内的可投计划', async () => {
   )
 })
 
-test('手动选择的计划在扣减瞬间被抢满时返回已满错误', async () => {
+test('手动选择的计划在扣减瞬间被抢满时返回已满错误（含同日空格与 T 分隔混合）', async () => {
   const { tx } = createAssignmentTx(
     [slot({ id: 1, name: '高优', priority: 5, expected: 1, accepted: 0 })],
     {
@@ -459,6 +492,100 @@ test('手动选择的计划在扣减瞬间被抢满时返回已满错误', async
       }),
     'SONG_REQUEST_TIME_SELECTED_FULL'
   )
+
+  const sameDay = createAssignmentTx(
+    [
+      slot({
+        id: 1,
+        name: '同日计划',
+        priority: 5,
+        startTime: '2026-12-19 00:00:00',
+        endTime: '2026-12-19 23:59:59',
+        expected: 1,
+        accepted: 0
+      })
+    ],
+    {
+      beforeUpdate(row) {
+        if (row.id === 1 && row.accepted === 0) row.accepted = 1
+      }
+    }
+  )
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(sameDay.tx, {
+        currentTime: '2026-12-19T12:00:00',
+        submissionKind: 'NORMAL',
+        selectedId: 1
+      }),
+    'SONG_REQUEST_TIME_SELECTED_FULL'
+  )
+})
+
+test('手动选择扣减失败后按最新有效计划返回属性不匹配/已失效错误', async () => {
+  // 并发期间管理员把属性改为仅点歌券且名额已满 → 复查应返回属性不匹配
+  const mismatch = createAssignmentTx(
+    [slot({ id: 1, name: '高优', priority: 5, acceptMode: 'ANY', expected: 1, accepted: 0 })],
+    {
+      beforeUpdate(row) {
+        if (row.id === 1) {
+          row.acceptMode = 'CARD_CODE'
+          row.accepted = 1
+        }
+      }
+    }
+  )
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(mismatch.tx, {
+        currentTime,
+        submissionKind: 'NORMAL',
+        selectedId: 1
+      }),
+    'SONG_REQUEST_TIME_SELECTED_ACCEPT_MISMATCH'
+  )
+
+  // 并发期间计划被禁用 → 复查返回不可选
+  const disabled = createAssignmentTx(
+    [slot({ id: 1, name: '高优', priority: 5, expected: 1, accepted: 0 })],
+    {
+      beforeUpdate(row) {
+        if (row.id === 1) row.enabled = false
+      }
+    }
+  )
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(disabled.tx, {
+        currentTime,
+        submissionKind: 'NORMAL',
+        selectedId: 1
+      }),
+    'SONG_REQUEST_TIME_SELECTED_INVALID'
+  )
+
+  // 并发期间时段被移出有效时间 → 复查返回不可选
+  const expired = createAssignmentTx(
+    [slot({ id: 1, name: '高优', priority: 5, expected: 1, accepted: 0 })],
+    {
+      beforeUpdate(row) {
+        if (row.id === 1) {
+          row.startTime = '2026-12-11 00:00:00'
+          row.endTime = '2026-12-12 00:00:00'
+        }
+      }
+    }
+  )
+  await expectApiError(
+    () =>
+      assignRequestTimeForSubmission(expired.tx, {
+        currentTime,
+        submissionKind: 'NORMAL',
+        selectedId: 1
+      }),
+    'SONG_REQUEST_TIME_SELECTED_INVALID'
+  )
+
 })
 
 test('无匹配属性/全部满额/无有效计划分别返回对应错误码', async () => {
@@ -545,6 +672,37 @@ test('优先级与投稿属性字段校验拒绝非法输入', async () => {
       ),
     'REQUEST_TIME_INVALID_RANGE',
     400
+  )
+  // 混合分隔符/精度时按真实时间比较，不能靠字符串顺序绕过起止校验
+  await expectApiError(
+    () =>
+      Promise.resolve().then(() =>
+        assertRequestTimeRange('2026-12-19 10:00:00', '2026-12-19T09:00:00')
+      ),
+    'REQUEST_TIME_INVALID_RANGE',
+    400
+  )
+  await expectApiError(
+    () =>
+      Promise.resolve().then(() =>
+        assertRequestTimeRange('2026-12-19T10:00', '2026-12-19 10:00:00')
+      ),
+    'REQUEST_TIME_INVALID_RANGE',
+    400
+  )
+  await expectApiError(
+    () =>
+      Promise.resolve().then(() =>
+        assertRequestTimeRange('not-a-date', '2026-12-19 10:00:00')
+      ),
+    'REQUEST_TIME_INVALID_RANGE',
+    400
+  )
+  assert.doesNotThrow(() =>
+    assertRequestTimeRange('2026-12-19T10:00', '2026-12-19 11:00:00')
+  )
+  assert.doesNotThrow(() =>
+    assertRequestTimeRange('2026-12-19 10:00:00', '2026-12-19T11:00')
   )
   for (const [startTime, endTime] of [
     [null, '2026-12-10 00:00:00'],

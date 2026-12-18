@@ -4191,7 +4191,7 @@ export const admin = {
     priorityTimeLimitSuffix: '的投稿计划内。',
     priorityNoLimit: '若关闭投稿计划限制，则全天候均可投稿（只要全局开关开启）。',
     noticeTitle: '注意事项',
-    noticeOverlap: '投稿计划允许重叠，无需删除或调整已有计划。',
+    noticeOverlap: '投稿计划允许重叠。',
     noticePriority: '重叠时优先分配优先级更高且属性匹配的投稿计划，同优先级随机；该层全部满额后降级到下一层。',
     noticeUnlimited: '计划投稿数设置为 0 时，系统将忽略数量上限检查。',
     noticeExpired: '过期的计划将自动显示为“已过期”，不可编辑或重新启用。',

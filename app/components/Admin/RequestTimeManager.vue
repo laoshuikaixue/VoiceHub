@@ -724,6 +724,7 @@ import { useServerErrors } from '~/composables/useLocaleText'
 import { useSiteConfig } from '~/composables/useSiteConfig'
 import {
   normalizeRequestTimeAcceptMode,
+  normalizeRequestTimeComparable,
   normalizeRequestTimePriority,
   parseRequestTimePriority
 } from '~/utils/requestTime'
@@ -931,7 +932,11 @@ const fetchRequestTimes = async () => {
       const bHasTime = !!(b.startTime || b.endTime)
       if (aHasTime !== bHasTime) return aHasTime ? -1 : 1
       if (aHasTime && bHasTime) {
-        if (a.startTime && b.startTime) return a.startTime.localeCompare(b.startTime)
+        if (a.startTime && b.startTime) {
+          const startA = normalizeRequestTimeComparable(a.startTime) ?? String(a.startTime)
+          const startB = normalizeRequestTimeComparable(b.startTime) ?? String(b.startTime)
+          return startA.localeCompare(startB)
+        }
         else if (a.startTime) return -1
         else if (b.startTime) return 1
       }
@@ -1160,7 +1165,9 @@ const saveRequestTime = async () => {
     formError.value = locale.value.errors.timeRequired
     return
   }
-  if (formData.startTime >= formData.endTime) {
+  const startComparable = normalizeRequestTimeComparable(formData.startTime)
+  const endComparable = normalizeRequestTimeComparable(formData.endTime)
+  if (startComparable && endComparable && startComparable >= endComparable) {
     formError.value = locale.value.errors.startBeforeEnd
     return
   }

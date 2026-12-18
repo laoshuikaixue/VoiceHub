@@ -93,14 +93,36 @@ export function isRequestTimeSlotFull(slot: Pick<RequestTimeSlotLike, 'expected'
   return expected > 0 && accepted >= expected
 }
 
-/** 北京时间墙钟字符串比较，区间为 [startTime, endTime)。 */
+const WALL_CLOCK_TIME_PATTERN =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?)?$/
+
+/**
+ * 将北京墙钟时间字符串规范化为统一可比较形式（空格分隔、补齐秒与毫秒）。
+ * 兼容数据库返回的 `YYYY-MM-DD HH:mm:ss`、接口/选择器传入的 `YYYY-MM-DDTHH:mm` 等格式；
+ * 空值或无法解析返回 null。
+ */
+export function normalizeRequestTimeComparable(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  const text = String(value).trim()
+  if (!text) return null
+  const match = WALL_CLOCK_TIME_PATTERN.exec(text)
+  if (!match) return null
+  const [, year, month, day, hour = '00', minute = '00', second = '00', fraction = ''] = match
+  const millis = fraction.padEnd(3, '0').slice(0, 3)
+  return `${year}-${month}-${day} ${hour}:${minute}:${second}.${millis}`
+}
+
+/** 北京时间墙钟时间比较，区间为 [startTime, endTime)；不依赖分隔符或精度一致。 */
 export function isRequestTimeSlotActive(
   slot: Pick<RequestTimeSlotLike, 'startTime' | 'endTime' | 'enabled'>,
   now: string
 ): boolean {
   if (slot.enabled === false) return false
-  if (!slot.startTime || !slot.endTime) return false
-  return slot.startTime <= now && slot.endTime > now
+  const start = normalizeRequestTimeComparable(slot.startTime)
+  const end = normalizeRequestTimeComparable(slot.endTime)
+  const current = normalizeRequestTimeComparable(now)
+  if (!start || !end || !current) return false
+  return start <= current && end > current
 }
 
 /**
@@ -150,7 +172,11 @@ export function evaluateRequestTimeSlots<T extends RequestTimeSlotLike>(
         }
         return order[a.status] - order[b.status]
       }
-      const startCompare = String(a.slot.startTime).localeCompare(String(b.slot.startTime))
+      const startA =
+        normalizeRequestTimeComparable(a.slot.startTime) ?? String(a.slot.startTime)
+      const startB =
+        normalizeRequestTimeComparable(b.slot.startTime) ?? String(b.slot.startTime)
+      const startCompare = startA.localeCompare(startB)
       if (startCompare !== 0) return startCompare
       return a.slot.id - b.slot.id
     })
