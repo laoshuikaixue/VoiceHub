@@ -39,7 +39,16 @@ export function resolveRequestTimeAcceptModeInput(
 }
 
 export function assertRequestTimeRange(startTime: unknown, endTime: unknown): void {
-  if (startTime && endTime && String(startTime) >= String(endTime)) {
+  const hasValue = (value: unknown) =>
+    value !== null && value !== undefined && String(value).trim() !== ''
+  if (!hasValue(startTime) || !hasValue(endTime)) {
+    throw createApiError(
+      400,
+      SERVER_ERROR_CODES.REQUEST_TIME_REQUIRED,
+      '请选择开始时间和结束时间'
+    )
+  }
+  if (String(startTime) >= String(endTime)) {
     throw createApiError(
       400,
       SERVER_ERROR_CODES.REQUEST_TIME_INVALID_RANGE,

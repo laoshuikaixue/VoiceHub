@@ -1156,7 +1156,11 @@ const deleteRequestTime = async () => {
 const saveRequestTime = async () => {
   if (!canWrite.value) return
   formError.value = ''
-  if (formData.startTime && formData.endTime && formData.startTime >= formData.endTime) {
+  if (!formData.startTime || !formData.endTime) {
+    formError.value = locale.value.errors.timeRequired
+    return
+  }
+  if (formData.startTime >= formData.endTime) {
     formError.value = locale.value.errors.startBeforeEnd
     return
   }

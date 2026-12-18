@@ -546,4 +546,16 @@ test('优先级与投稿属性字段校验拒绝非法输入', async () => {
     'REQUEST_TIME_INVALID_RANGE',
     400
   )
+  for (const [startTime, endTime] of [
+    [null, '2026-12-10 00:00:00'],
+    ['2026-12-10 00:00:00', null],
+    ['', ''],
+    [undefined, undefined]
+  ] as const) {
+    await expectApiError(
+      () => Promise.resolve().then(() => assertRequestTimeRange(startTime, endTime)),
+      'REQUEST_TIME_REQUIRED',
+      400
+    )
+  }
 })

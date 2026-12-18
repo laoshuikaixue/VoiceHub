@@ -4346,6 +4346,7 @@ export const admin = {
         `Failed to update submission plan status: ${status}`,
       deleteFailed: 'Failed to delete submission plan',
       deleteFailedWithStatus: (status: number) => `Failed to delete submission plan: ${status}`,
+      timeRequired: 'Please select both start and end times',
       startBeforeEnd: 'Start time must be earlier than end time',
       priorityInvalid: 'Priority must be an integer from 1 to 999',
       nameRequired: 'Plan name is required',
@@ -6386,6 +6387,7 @@ export const serverErrors = {
     'The selected submission plan does not accept this submission type. Please choose again.',
   SONG_REQUEST_TIME_SELECTED_FULL:
     'The selected submission plan is full. Please choose again.',
+  REQUEST_TIME_REQUIRED: 'Please select both start and end times',
   REQUEST_TIME_INVALID_RANGE: 'Start time must be earlier than end time',
   REQUEST_TIME_INVALID_PRIORITY: 'Priority must be an integer from 1 to 999',
   REQUEST_TIME_INVALID_ACCEPT_MODE: 'Invalid submission type',
