@@ -5444,15 +5444,21 @@ defineExpose({
 .status-content-horizontal {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  gap: 0.65rem 1.25rem;
   justify-content: center;
   flex-wrap: wrap;
+  min-width: 0;
+  width: 100%;
 }
 
 .status-item-horizontal {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .status-item-horizontal .status-label {
@@ -5467,6 +5473,8 @@ defineExpose({
   font-weight: 600;
   font-size: 13px;
   color: var(--color-accent);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .status-item-horizontal .status-remaining {
@@ -5481,12 +5489,18 @@ defineExpose({
 }
 
 .request-time-status-btn {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem 0.4rem;
+  max-width: 100%;
   background: transparent;
   border: none;
   padding: 0;
   font: inherit;
   cursor: pointer;
-  text-align: left;
+  text-align: center;
   border-radius: 6px;
 }
 
@@ -7094,6 +7108,23 @@ defineExpose({
 
 /* 响应式调整 */
 @media (max-width: 768px) {
+  .submission-status-horizontal {
+    padding: 0.5rem 0.65rem;
+  }
+
+  .status-content-horizontal {
+    gap: 0.55rem 0.85rem;
+  }
+
+  .request-time-status-btn {
+    width: 100%;
+    padding: 0.15rem 0;
+  }
+
+  .request-time-status-link {
+    white-space: nowrap;
+  }
+
   /* Netease Options Mobile Optimization */
   .netease-options {
     padding: 0.75rem;

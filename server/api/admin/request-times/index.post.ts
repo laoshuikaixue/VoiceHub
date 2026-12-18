@@ -3,7 +3,6 @@ import { requestTimes } from '~/drizzle/schema'
 import { ilike } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import {
-  assertRequestTimeAcceptModeAllowed,
   assertRequestTimeRange,
   resolveRequestTimeAcceptModeInput,
   resolveRequestTimePriorityInput
@@ -22,7 +21,6 @@ export default defineEventHandler(async (event) => {
   assertRequestTimeRange(body.startTime, body.endTime)
   const priority = resolveRequestTimePriorityInput(body.priority)
   const acceptMode = resolveRequestTimeAcceptModeInput(body.acceptMode)
-  await assertRequestTimeAcceptModeAllowed(acceptMode)
 
   try {
     const existingRequestTimeResult = await db

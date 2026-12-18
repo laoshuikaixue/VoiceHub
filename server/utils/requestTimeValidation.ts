@@ -1,6 +1,5 @@
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
-import { getSystemSettingsCached } from '~~/server/utils/system-settings-helper'
 import {
   REQUEST_TIME_ACCEPT_MODES,
   REQUEST_TIME_DEFAULT_ACCEPT_MODE,
@@ -37,30 +36,6 @@ export function resolveRequestTimeAcceptModeInput(
     )
   }
   return value as RequestTimeAcceptMode
-}
-
-/**
- * 创建投稿计划时与站点开关交叉校验。
- * 仅创建接口调用；编辑、备份恢复与运行时构造的历史配置不受此限制。
- */
-export async function assertRequestTimeAcceptModeAllowed(mode: RequestTimeAcceptMode): Promise<void> {
-  if (mode === 'ANY') return
-  const settings = await getSystemSettingsCached()
-  const cardCodeEnabled = settings?.enableCardCodeRequests === true
-  if (mode === 'CARD_CODE' && !cardCodeEnabled) {
-    throw createApiError(
-      400,
-      SERVER_ERROR_CODES.REQUEST_TIME_ACCEPT_MODE_DISABLED,
-      '未启用点歌券投稿功能，无法保存仅点歌券投稿的计划'
-    )
-  }
-  if (mode === 'NORMAL' && cardCodeEnabled && settings?.requireCardCodeForRequests === true) {
-    throw createApiError(
-      400,
-      SERVER_ERROR_CODES.REQUEST_TIME_NORMAL_NOT_ALLOWED,
-      '当前站点已要求全站使用点歌券，无法保存仅普通投稿的计划'
-    )
-  }
 }
 
 export function assertRequestTimeRange(startTime: unknown, endTime: unknown): void {

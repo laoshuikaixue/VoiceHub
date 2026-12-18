@@ -17,9 +17,9 @@
         @click.self="handleClose"
       >
         <div
-          class="flex max-h-[88vh] w-full flex-col overflow-hidden rounded-t-3xl border border-border-secondary bg-bg-secondary shadow-2xl sm:max-h-[85vh] sm:max-w-2xl sm:rounded-3xl"
+          class="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-border-secondary bg-bg-secondary shadow-2xl sm:max-h-[85vh] sm:max-w-2xl sm:rounded-3xl"
         >
-          <div class="flex items-start justify-between gap-4 px-6 pb-4 pt-6 sm:px-7 sm:pt-7">
+          <div class="flex items-start justify-between gap-4 px-4 pb-4 pt-5 sm:px-7 sm:pt-7">
             <div class="min-w-0">
               <h3 id="request-time-picker-title" class="text-lg font-bold tracking-tight text-text-primary">
                 {{ text.title }}
@@ -37,7 +37,7 @@
           </div>
 
           <div
-            class="flex-1 space-y-3 overflow-y-auto px-6 pb-6 sm:px-7"
+            class="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-5 sm:px-7 sm:pb-6"
             role="radiogroup"
             :aria-label="text.title"
           >
@@ -72,7 +72,7 @@
             <ul v-if="evaluation.slots.length > 0" class="m-0 list-none space-y-2.5 p-0">
               <li v-for="item in evaluation.slots" :key="item.slot.id">
                 <div :class="slotCardClass(item)">
-                  <div class="flex items-start justify-between gap-3">
+                  <div class="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                     <button
                       v-if="item.selectable"
                       type="button"
@@ -97,14 +97,14 @@
                         />
                       </span>
                       <span class="min-w-0 flex-1 text-left">
-                        <span class="block truncate text-sm font-bold text-text-primary">{{
+                        <span class="block break-words text-sm font-bold leading-snug text-text-primary">{{
                           item.slot.name
                         }}</span>
                         <span
-                          class="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-text-tertiary"
+                          class="mt-1 flex items-start gap-1.5 text-[11px] font-medium leading-relaxed text-text-tertiary"
                         >
-                          <Icon name="clock" :size="12" class="shrink-0" />
-                          <span class="truncate">{{ formatRange(item.slot) }}</span>
+                          <Icon name="clock" :size="12" class="mt-0.5 shrink-0" />
+                          <span class="min-w-0 break-words">{{ formatRange(item.slot) }}</span>
                         </span>
                         <span
                           v-if="item.slot.description"
@@ -119,14 +119,14 @@
                         class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-border-secondary bg-bg-primary"
                       />
                       <span class="min-w-0 flex-1 text-left">
-                        <span class="block truncate text-sm font-bold text-text-primary">{{
+                        <span class="block break-words text-sm font-bold leading-snug text-text-primary">{{
                           item.slot.name
                         }}</span>
                         <span
-                          class="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-text-tertiary"
+                          class="mt-1 flex items-start gap-1.5 text-[11px] font-medium leading-relaxed text-text-tertiary"
                         >
-                          <Icon name="clock" :size="12" class="shrink-0" />
-                          <span class="truncate">{{ formatRange(item.slot) }}</span>
+                          <Icon name="clock" :size="12" class="mt-0.5 shrink-0" />
+                          <span class="min-w-0 break-words">{{ formatRange(item.slot) }}</span>
                         </span>
                         <span
                           v-if="item.slot.description"
@@ -137,11 +137,11 @@
                       </span>
                     </div>
 
-                    <div class="shrink-0 text-right">
+                    <div class="flex flex-wrap items-center gap-1.5 sm:flex-none sm:flex-col sm:items-end sm:gap-0 sm:text-right">
                       <div class="text-xs font-bold text-text-primary">
                         {{ formatQuota(item.slot) }}
                       </div>
-                      <div class="mt-1 flex flex-wrap justify-end gap-1">
+                      <div class="flex flex-wrap gap-1 sm:mt-1 sm:justify-end">
                         <span
                           class="rounded border border-border-secondary bg-bg-tertiary px-1.5 py-0.5 text-[9px] font-black text-text-tertiary"
                         >
@@ -207,7 +207,7 @@
           </div>
 
           <div
-            class="flex items-center justify-end border-t border-border-secondary-50 bg-bg-secondary-50 px-6 py-4 sm:px-7"
+            class="flex items-center justify-end border-t border-border-secondary-50 bg-bg-secondary-50 px-4 py-3.5 sm:px-7 sm:py-4"
           >
             <button
               type="button"
@@ -263,7 +263,7 @@ const autoAssignClass = computed(() => [
 ])
 
 const slotCardClass = (item) => [
-  'rounded-2xl border px-4 py-3 transition-all',
+  'rounded-2xl border px-3.5 py-3 transition-all sm:px-4',
   item.selectable
     ? props.selectedId === item.slot.id
       ? 'border-primary-40 bg-primary-10'

@@ -4348,10 +4348,6 @@ export const admin = {
       deleteFailedWithStatus: (status: number) => `Failed to delete submission plan: ${status}`,
       startBeforeEnd: 'Start time must be earlier than end time',
       priorityInvalid: 'Priority must be an integer from 1 to 999',
-      acceptModeDisabled:
-        'Request cards are not enabled, so a card-only submission plan cannot be created',
-      normalNotAllowed:
-        'The site requires a request card, so a normal-only submission plan cannot be created',
       nameRequired: 'Plan name is required',
       nameExists: 'A submission plan with this name already exists',
       saveFailed: 'Failed to save submission plan',
@@ -6393,10 +6389,6 @@ export const serverErrors = {
   REQUEST_TIME_INVALID_RANGE: 'Start time must be earlier than end time',
   REQUEST_TIME_INVALID_PRIORITY: 'Priority must be an integer from 1 to 999',
   REQUEST_TIME_INVALID_ACCEPT_MODE: 'Invalid submission type',
-  REQUEST_TIME_ACCEPT_MODE_DISABLED:
-    'Request cards are not enabled, so a card-only submission plan cannot be saved',
-  REQUEST_TIME_NORMAL_NOT_ALLOWED:
-    'This site requires a request card, so a normal-only submission plan cannot be saved',
   USER_API_KEY_NOT_FOUND: 'Personal integration token not found',
   USER_API_KEY_ID_REQUIRED: 'Token ID is required',
   USER_API_KEY_ID_INVALID: 'Invalid token ID',

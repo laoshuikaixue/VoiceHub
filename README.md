@@ -1573,7 +1573,7 @@ VoiceHub/
 │   │   ├── permission-admin.ts # 权限矩阵数据层
 │   │   ├── permission-policy.ts # 权限模板/显式授权校验与安全阀纯策略
 │   │   ├── requestTimeAssignment.ts # 事务内投稿计划分配：优先级、同层随机、满额降级与名额扣减
-│   │   ├── requestTimeValidation.ts # 投稿计划优先级/属性/时间范围校验与创建时站点开关交叉校验
+│   │   ├── requestTimeValidation.ts # 投稿计划优先级/投稿属性/时间范围字段格式校验
 │   │   ├── jwt-enhanced.ts # JWT工具
 │   │   ├── log-export.ts   # 日志导出（CSV 转义防公式注入 / JSONL）
 │   │   ├── log-manager.ts  # 日志管理工具

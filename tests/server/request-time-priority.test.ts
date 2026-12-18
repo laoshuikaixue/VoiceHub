@@ -14,7 +14,7 @@ import {
  * 投稿计划优先级/属性规则与事务内分配行为：
  * - 共享规则：生效层级、属性匹配、满额降级、同优先级随机顺序
  * - 分配服务：自动分配、属性过滤、抢满重试、降级、手动选择校验
- * - 校验工具：字段格式校验与创建时站点开关交叉校验
+ * - 校验工具：优先级、投稿属性与时间范围的字段格式校验
  */
 
 const sharedPath = fileURLToPath(new URL('../../app/utils/requestTime.ts', import.meta.url))
@@ -504,18 +504,14 @@ test('无匹配属性/全部满额/无有效计划分别返回对应错误码', 
   )
 })
 
-// ---------- 创建校验与交叉校验 ----------
+// ---------- 创建时的字段格式校验 ----------
 
 const validationModules: Record<string, string> = {
   '~~/server/utils/apiError': assignmentModules['~~/server/utils/apiError'],
   '~~/server/config/constants': assignmentModules['~~/server/config/constants'],
-  '~~/server/utils/system-settings-helper': `
-    export const getSystemSettingsCached=async()=>globalThis.__requestTimeSettings;
-  `
 }
 
 const {
-  assertRequestTimeAcceptModeAllowed,
   assertRequestTimeRange,
   resolveRequestTimeAcceptModeInput,
   resolveRequestTimePriorityInput
@@ -548,30 +544,6 @@ test('优先级与投稿属性字段校验拒绝非法输入', async () => {
         assertRequestTimeRange('2026-12-10 00:00:00', '2026-12-10 00:00:00')
       ),
     'REQUEST_TIME_INVALID_RANGE',
-    400
-  )
-})
-
-test('创建计划时按站点开关做投稿属性交叉校验', async () => {
-  Object.assign(globalThis, { __requestTimeSettings: { enableCardCodeRequests: false, requireCardCodeForRequests: false } })
-  await assertRequestTimeAcceptModeAllowed('ANY')
-  await assertRequestTimeAcceptModeAllowed('NORMAL')
-  await expectApiError(
-    () => assertRequestTimeAcceptModeAllowed('CARD_CODE'),
-    'REQUEST_TIME_ACCEPT_MODE_DISABLED',
-    400
-  )
-
-  Object.assign(globalThis, { __requestTimeSettings: { enableCardCodeRequests: true, requireCardCodeForRequests: false } })
-  await assertRequestTimeAcceptModeAllowed('CARD_CODE')
-  await assertRequestTimeAcceptModeAllowed('NORMAL')
-
-  Object.assign(globalThis, { __requestTimeSettings: { enableCardCodeRequests: true, requireCardCodeForRequests: true } })
-  await assertRequestTimeAcceptModeAllowed('CARD_CODE')
-  await assertRequestTimeAcceptModeAllowed('ANY')
-  await expectApiError(
-    () => assertRequestTimeAcceptModeAllowed('NORMAL'),
-    'REQUEST_TIME_NORMAL_NOT_ALLOWED',
     400
   )
 })
