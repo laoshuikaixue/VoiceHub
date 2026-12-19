@@ -104,6 +104,15 @@
             {{ locale.actions.duplicate }}
             <span v-if="duplicateGroups.length" class="text-primary">({{ duplicateGroups.length }})</span>
           </button>
+          <button
+            :disabled="!can('songs:write')"
+            class="flex items-center gap-2 px-5 py-2.5 bg-bg-secondary border border-border-secondary hover:border-border-tertiary text-text-secondary text-xs font-bold rounded-lg transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+            @click="showDurationBackfillModal = true"
+          >
+            <Timer :size="16" />
+            {{ locale.actions.backfillDuration }}
+            <span v-if="missingDurationCount" class="text-primary">({{ missingDurationCount }})</span>
+          </button>
           <button :disabled="!can('songs:write')"
             class="flex items-center gap-2 px-5 py-2.5 bg-bg-secondary border border-border-secondary hover:border-border-tertiary text-text-secondary text-xs font-bold rounded-lg transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             @click="openAddSongModal"
@@ -710,6 +719,16 @@
       @close="showDuplicateModal = false"
       @edit-song="editFromDuplicate"
       @delete-song="deleteSong"
+    />
+
+    <!-- 补全音频时长弹窗 -->
+    <SongDurationBackfillModal
+      :show="showDurationBackfillModal"
+      :songs="songs"
+      :filtered-songs="filteredSongs"
+      :selected-songs="selectedSongObjects"
+      @close="showDurationBackfillModal = false"
+      @updated="handleDurationUpdated"
     />
 
     <!-- 下载歌曲对话框 -->
@@ -1352,6 +1371,7 @@ import { computed, onMounted, ref, watch, onUnmounted } from 'vue'
 import ConfirmDialog from '~/components/UI/ConfirmDialog.vue'
 import VotersModal from '~/components/Admin/VotersModal.vue'
 import DuplicateSongsModal from '~/components/Admin/DuplicateSongsModal.vue'
+import SongDurationBackfillModal from '~/components/Admin/SongDurationBackfillModal.vue'
 import SongDownloadDialog from '~/components/Admin/SongDownloadDialog.vue'
 import SongSourceReplaceModal from '~/components/Admin/SongSourceReplaceModal.vue'
 import AdminSongAudioUpload from '~/components/Admin/SongAudioUpload.vue'
@@ -1364,6 +1384,7 @@ import {
   Search,
   Plus,
   Copy,
+  Timer,
   RotateCcw,
   ArrowLeftRight,
   Edit2,
@@ -1396,6 +1417,7 @@ import { usePlatformConfig } from '~/composables/usePlatformConfig'
 import { getPlatformLabel, getPlatformTagClass } from '~/utils/platforms'
 import { isBilibiliSong } from '~/utils/bilibiliSource'
 import { normalizeForMatch } from '~/utils/song-name-normalize'
+import { isMissingDuration } from '~/utils/duration-backfill'
 import { isStorageCoverUrl } from '~/utils/storage-cover'
 import { validateUrl, getCoverThumbUrl } from '~/utils/url'
 import { formatDuration, getBeijingDateString, getBeijingWeekday } from '~/utils/timeUtils'
@@ -1522,6 +1544,9 @@ const selectedSongId = ref(null)
 
 // 重复歌曲检测弹窗相关
 const showDuplicateModal = ref(false)
+
+// 补全音频时长弹窗相关
+const showDurationBackfillModal = ref(false)
 
 // 下载对话框相关
 const showDownloadDialog = ref(false)
@@ -1713,6 +1738,16 @@ let editCollaboratorSearchTimeout = null
 
 // 数据
 const songs = ref([])
+
+// 补全音频时长：缺少时长的歌曲计数与弹窗范围映射
+const missingDurationCount = computed(() => songs.value.filter(isMissingDuration).length)
+const selectedSongObjects = computed(() =>
+  songs.value.filter((song) => selectedSongs.value.includes(song.id))
+)
+const handleDurationUpdated = ({ songId, durationSeconds }) => {
+  const song = songs.value.find((item) => item.id === songId)
+  if (song) song.durationSeconds = durationSeconds
+}
 
 // 服务
 let songsService = null

@@ -807,6 +807,7 @@ VoiceHub/
 │   │   │   ├── StorageManager.vue     # 通用文件存储配置（S3 兼容对象存储）
 │   │   │   ├── SystemBoard.vue        # 系统看板（进程/数据库/表规模/生效配置/运行事件）
 │   │   │   ├── SongDownloadDialog.vue # 歌曲下载弹窗
+│   │   │   ├── SongDurationBackfillModal.vue # 补全歌曲时长弹窗
 │   │   │   ├── SongManagement.vue     # 歌曲管理
 │   │   │   ├── SongAudioUpload.vue    # 歌曲音频上传适配（时长校验与歌曲表单绑定）
 │   │   │   ├── SongSourceReplaceModal.vue # 歌曲换源弹窗（跨音源搜索与替换）
@@ -1041,6 +1042,7 @@ VoiceHub/
 │       ├── broadcast-session.ts # 播出租约期限与连接监测
 │       ├── cover-theme.ts    # 封面取色与歌词主题色（AMLL 调色板）
 │       ├── debounce.ts       # 防抖工具
+│       ├── duration-backfill.ts # 补全歌曲时长范围筛选与失败重试口径
 │       ├── esaCaptcha.ts     # 阿里云 ESA AI验证码区域与服务端节点共享常量
 │       ├── grade-class-input.ts # 年级班级批量输入解析
 │       ├── gradeClassWeights.js # 年级排序权重

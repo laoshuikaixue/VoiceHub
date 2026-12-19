@@ -35,7 +35,13 @@ export default defineEventHandler(async (event) => {
     }
     const durationSeconds = await fetchSongDuration(String(platform), String(musicId))
     if (durationSeconds == null) {
-      return { success: false, songId: null, durationSeconds: null, message: '未获取到有效时长' }
+      return {
+        success: false,
+        songId: null,
+        durationSeconds: null,
+        reason: 'no-duration',
+        message: '未获取到有效时长'
+      }
     }
     return { success: true, songId: null, durationSeconds, message: '时长获取成功' }
   }
@@ -102,6 +108,7 @@ export default defineEventHandler(async (event) => {
           success: false,
           songId,
           durationSeconds: null,
+          reason: 'no-duration',
           message: '网易云 API 未返回有效时长'
         }
       }
@@ -113,6 +120,7 @@ export default defineEventHandler(async (event) => {
           success: false,
           songId,
           durationSeconds: null,
+          reason: 'no-duration',
           message: '网易云 API 未返回有效时长'
         }
       }
@@ -141,6 +149,7 @@ export default defineEventHandler(async (event) => {
           success: false,
           songId,
           durationSeconds: null,
+          reason: 'no-duration',
           message: 'QQ 音乐详情接口未返回有效时长'
         }
       }
@@ -162,6 +171,7 @@ export default defineEventHandler(async (event) => {
           success: false,
           songId,
           durationSeconds: null,
+          reason: 'no-duration',
           message: '咪咕歌曲信息接口未返回有效时长'
         }
       }
@@ -175,6 +185,7 @@ export default defineEventHandler(async (event) => {
           success: false,
           songId,
           durationSeconds: null,
+          reason: 'invalid-id',
           message: `哔哩哔哩视频 ID 格式无效：${musicId}`
         }
       }
@@ -203,6 +214,7 @@ export default defineEventHandler(async (event) => {
           success: false,
           songId,
           durationSeconds: null,
+          reason: 'no-duration',
           message: '哔哩哔哩视频详情接口未返回有效时长'
         }
       }
@@ -211,6 +223,7 @@ export default defineEventHandler(async (event) => {
         success: false,
         songId,
         durationSeconds: null,
+        reason: 'unsupported-platform',
         message: `暂不支持的平台：${platform}`
       }
     }
@@ -221,6 +234,7 @@ export default defineEventHandler(async (event) => {
         success: false,
         songId,
         durationSeconds: null,
+        reason: 'preview-only',
         message: '网易云返回试听片段时长，未写入'
       }
     }
@@ -235,6 +249,7 @@ export default defineEventHandler(async (event) => {
         success: false,
         songId,
         durationSeconds: null,
+        reason: 'out-of-range',
         message: `获取到的时长 ${durationSeconds}s 超出合理范围（${MIN_PLAUSIBLE_SONG_SECONDS} 秒~${MAX_PLAUSIBLE_SONG_SECONDS / 3600} 小时），未写入`
       }
     }
@@ -274,6 +289,7 @@ export default defineEventHandler(async (event) => {
         success: false,
         songId,
         durationSeconds: null,
+        reason: 'timeout',
         message: `${platformName} 响应超时`
       }
     }
@@ -283,6 +299,7 @@ export default defineEventHandler(async (event) => {
         success: false,
         songId,
         durationSeconds: null,
+        reason: 'not-found',
         message: `${platformName} 未找到该歌曲`
       }
     }
@@ -291,6 +308,7 @@ export default defineEventHandler(async (event) => {
         success: false,
         songId,
         durationSeconds: null,
+        reason: 'rate-limited',
         message: `${platformName} 接口被限制，请稍后重试`
       }
     }
@@ -300,6 +318,7 @@ export default defineEventHandler(async (event) => {
       success: false,
       songId,
       durationSeconds: null,
+      reason: 'failed',
       message: `${platformName} 接口异常，请稍后重试`
     }
   }
