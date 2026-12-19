@@ -154,6 +154,14 @@
         </div>
       </div>
 
+      <ClientOnly>
+        <YearReviewPrompt
+          :user-id="isClientAuthenticated ? user?.id : null"
+          :ready="!showBootLoading"
+          :blocked="showRules || showConfirmDialog || !!user?.requirePasswordChange"
+        />
+      </ClientOnly>
+
       <!-- 中间主体内容区域 -->
       <div class="content-area">
         <!-- 选项卡区域-->
@@ -847,6 +855,7 @@ import Icon from '~/components/UI/Icon.vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import ConfirmDialog from '~/components/UI/ConfirmDialog.vue'
 import AppLoadingScreen from '~/components/UI/AppLoadingScreen.vue'
+import YearReviewPrompt from '~/components/year-review/YearReviewPrompt.vue'
 
 import { useNotifications } from '~/composables/useNotifications'
 import { useSiteConfig } from '~/composables/useSiteConfig'
@@ -4270,251 +4279,6 @@ if (
   margin-right: 0.5rem;
   color: var(--overlay-30);
   font-weight: 600;
-}
-
-/* 年度报告弹窗 */
-.year-review-overlay {
-  backdrop-filter: blur(8px);
-  background: var(--mask-40);
-}
-
-.year-review-card {
-  position: relative;
-  width: 90%;
-  max-width: 400px;
-  background: var(--panel-bg-darker);
-  border-radius: 32px;
-  overflow: hidden;
-  border: 1px solid var(--overlay-10);
-  box-shadow: 0 25px 50px -12px var(--mask-50);
-  animation: card-appear 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.card-glow {
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle, var(--index-card-glow) 0%, transparent 70%);
-  pointer-events: none;
-}
-
-.card-pattern {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(var(--overlay-5) 1px, transparent 1px);
-  background-size: 20px 20px;
-  opacity: 0.5;
-}
-
-.card-close {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  background: var(--overlay-5);
-  border: 1px solid var(--overlay-10);
-  color: var(--overlay-40);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  z-index: 10;
-  transition: all 0.2s ease;
-}
-
-.card-close:hover {
-  background: var(--overlay-10);
-  color: var(--text-primary);
-  transform: translateY(2px);
-}
-
-.card-content {
-  position: relative;
-  padding: 40px 32px;
-  text-align: center;
-  z-index: 5;
-}
-
-.brand-badge {
-  display: inline-block;
-  padding: 4px 12px;
-  background: var(--index-brand-badge-bg);
-  border: 1px solid var(--index-brand-badge-border);
-  border-radius: 99px;
-  color: var(--color-collab-light);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  margin-bottom: 32px;
-}
-
-.visual-container {
-  position: relative;
-  height: 120px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 24px;
-}
-
-.main-icon {
-  width: 80px;
-  height: 80px;
-  background: linear-gradient(135deg, var(--color-collab) 0%, var(--color-collab-hover) 100%);
-  border-radius: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-primary);
-  box-shadow: 0 10px 25px -5px var(--index-main-icon-shadow);
-  z-index: 2;
-  transform: rotate(-5deg);
-}
-
-.music-bars {
-  position: absolute;
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  height: 40px;
-  opacity: 0.3;
-}
-
-.bar {
-  width: 4px;
-  background: var(--color-collab);
-  border-radius: 2px;
-  animation: bar-dance 1.2s ease-in-out infinite;
-}
-
-.bar:nth-child(1) {
-  height: 20px;
-  animation-delay: 0.1s;
-}
-.bar:nth-child(2) {
-  height: 35px;
-  animation-delay: 0.3s;
-}
-.bar:nth-child(3) {
-  height: 25px;
-  animation-delay: 0.2s;
-}
-.bar:nth-child(4) {
-  height: 40px;
-  animation-delay: 0.4s;
-}
-.bar:nth-child(5) {
-  height: 30px;
-  animation-delay: 0.2s;
-}
-
-@keyframes bar-dance {
-  0%,
-  100% {
-    transform: scaleY(1);
-  }
-  50% {
-    transform: scaleY(0.6);
-  }
-}
-
-.card-title {
-  font-size: 24px;
-  font-weight: 800;
-  color: var(--text-primary);
-  margin-bottom: 12px;
-  letter-spacing: -0.01em;
-}
-
-.card-description {
-  font-size: 15px;
-  color: var(--overlay-50);
-  line-height: 1.6;
-  margin-bottom: 32px;
-}
-
-.card-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.btn-primary {
-  width: 100%;
-  padding: 16px;
-  background: var(--text-primary);
-  border: none;
-  border-radius: 16px;
-  color: var(--bg-primary);
-  font-size: 16px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 20px var(--overlay-10);
-  background: var(--panel-bg-deep);
-}
-
-.btn-primary:active {
-  transform: translateY(0);
-}
-
-.btn-secondary {
-  width: 100%;
-  padding: 14px;
-  background: transparent;
-  border: 1px solid var(--overlay-10);
-  border-radius: 16px;
-  color: var(--overlay-60);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.btn-secondary:hover {
-  background: var(--overlay-5);
-  color: var(--text-primary);
-  border-color: var(--overlay-20);
-}
-
-@keyframes card-appear {
-  from {
-    opacity: 0;
-    transform: translateY(30px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* 覆盖旧动画*/
-.modal-animation-enter-active,
-.modal-animation-leave-active {
-  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.modal-animation-enter-from,
-.modal-animation-leave-to {
-  opacity: 0;
-  backdrop-filter: blur(0);
-}
-
-.modal-animation-enter-from .year-review-card,
-.modal-animation-leave-to .year-review-card {
-  transform: translateY(40px) scale(0.9);
 }
 
 /* 波纹效果 */

@@ -906,6 +906,7 @@ VoiceHub/
 │   │   │   ├── SongComments.vue       # 网易云与QQ音乐评论组件
 │   │   │   └── WarpCanvas.vue         # 动态画布背景组件
 │   │   ├── year-review/       # 年度回顾组件
+│   │   │   ├── YearReviewPrompt.vue # 首页年度报告入口与提示弹窗
 │   │   │   ├── IntroSlide.vue     # 开场页
 │   │   │   ├── FirstSongSlide.vue # 第一首歌页
 │   │   │   ├── ArtistSlide.vue    # 艺术家页
