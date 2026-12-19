@@ -1,7 +1,7 @@
 <template>
   <div ref="shareCardRef" class="yr-share-card">
     <header>
-      <span>VoiceHub</span><span>{{ locale.hintLabel }}</span>
+      <span>{{ siteTitle }}</span><span>{{ locale.hintLabel }}</span>
     </header>
     <div class="yr-share-year">{{ data.year }}</div>
     <h3>{{ locale.shareTitle }}</h3>
@@ -26,7 +26,7 @@
       <span>{{ locale.popularSong }}</span><strong>{{ data.popularSongs[0].title }}</strong>
     </div>
     <footer>
-      <span>VoiceHub</span><span>{{ locale.asOf(data.asOf) }}</span>
+      <span>{{ siteTitle }}</span><span>{{ locale.asOf(data.asOf) }}</span>
     </footer>
   </div>
 </template>
@@ -34,9 +34,11 @@
 <script setup>
 import { ref } from 'vue'
 import { useLocale } from '~/utils/locale'
+import { useSiteConfig } from '~/composables/useSiteConfig'
 defineProps({ data: { type: Object, required: true } })
 const shareCardRef = ref(null)
 const { yearReview: locale } = useLocale()
+const { siteTitle } = useSiteConfig()
 defineExpose({ shareCardRef })
 </script>
 
@@ -60,6 +62,16 @@ header {
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.04em;
+  gap: 16px;
+}
+header span:first-child {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+header span:last-child {
+  flex-shrink: 0;
 }
 .yr-share-year {
   font-size: 102px;

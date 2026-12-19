@@ -1,3 +1,25 @@
+import { convertToHttps, getCoverLargeUrl } from './url.ts'
+
+/** 只预加载实际展示的封面，同一大图地址合并为一个请求。 */
+export function getYearReviewCoverSources(
+  data:
+    | {
+        firstSong?: { cover?: string | null } | null
+        popularSongs?: Array<{ cover?: string | null }>
+      }
+    | null
+    | undefined
+): Array<{ src: string; fallbackSrc: string }> {
+  const sources = new Map<string, { src: string; fallbackSrc: string }>()
+  for (const song of [data?.firstSong, data?.popularSongs?.[0]]) {
+    const original = typeof song?.cover === 'string' ? song.cover.trim() : ''
+    if (!original) continue
+    const src = getCoverLargeUrl(original)
+    if (!sources.has(src)) sources.set(src, { src, fallbackSrc: convertToHttps(original) })
+  }
+  return [...sources.values()]
+}
+
 export function getYearReviewChapters(
   data:
     | {

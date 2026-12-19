@@ -1,11 +1,13 @@
 <template>
   <div class="year-review-reader">
     <Head
-      ><Title>{{ locale.pageTitle }}</Title></Head
+      ><Title>{{ locale.reportTitle }} | {{ siteTitle }}</Title></Head
     >
     <header class="yr-reader-header">
       <NuxtLink to="/" class="yr-home" :aria-label="locale.backHome"
-        ><Icon name="arrow-left" :size="19" /><span>VoiceHub</span></NuxtLink
+        ><Icon name="arrow-left" :size="19" /><span :title="siteTitle">{{
+          siteTitle
+        }}</span></NuxtLink
       >
       <span class="yr-edition">{{ data ? locale.edition(data.year) : locale.hintLabel }}</span>
       <span v-if="data" class="yr-page-count" aria-live="polite"
@@ -30,6 +32,15 @@
       <NuxtLink class="yr-button" to="/?tab=request">{{ locale.goRequest }}</NuxtLink>
     </main>
     <template v-else>
+      <div class="yr-cover-preload" aria-hidden="true">
+        <PlayerCover
+          v-for="source in preloadCovers"
+          :key="source.src"
+          :src="source.src"
+          :fallback-src="source.fallbackSrc"
+          retry-once
+        />
+      </div>
       <div
         ref="viewportRef"
         class="yr-reader-viewport"
@@ -103,14 +114,22 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '~/components/UI/Icon.vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import YearReviewStory from '~/components/year-review/YearReviewStory.vue'
+import PlayerCover from '~/components/UI/AudioPlayer/PlayerCover.vue'
+import { useSiteConfig } from '~/composables/useSiteConfig'
 import { useLocale } from '~/utils/locale'
 import { useServerErrors } from '~/composables/useLocaleText'
-import { clampYearReviewIndex, getYearReviewChapters } from '~/utils/year-review'
+import {
+  clampYearReviewIndex,
+  getYearReviewChapters,
+  getYearReviewCoverSources
+} from '~/utils/year-review'
 import '~/assets/css/year-review.css'
 const { yearReview: locale } = useLocale()
+const { siteTitle, initSiteConfig } = useSiteConfig()
 const { localize } = useServerErrors()
 const { data: responseData, pending, error, refresh } = await useFetch('/api/user/year-review')
 const data = computed(() => responseData.value?.data || null)
+const preloadCovers = computed(() => getYearReviewCoverSources(data.value))
 const localizedError = computed(() =>
   error.value ? localize(error.value, locale.value.errorDesc) : ''
 )
@@ -218,6 +237,9 @@ const exportCard = async () => {
   exporting.value = true
   exportError.value = ''
   try {
+    await initSiteConfig()
+    await nextTick()
+    if (disposed) return
     const { toBlob } = await import('html-to-image')
     const blob = await toBlob(element, {
       pixelRatio: 2,
@@ -241,7 +263,10 @@ const exportCard = async () => {
     exporting.value = false
   }
 }
-onMounted(() => window.addEventListener('keydown', handleKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  void initSiteConfig()
+})
 onBeforeUnmount(() => {
   disposed = true
   window.removeEventListener('keydown', handleKeydown)

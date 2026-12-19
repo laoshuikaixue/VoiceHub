@@ -25,11 +25,28 @@
 .yr-home {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 12px;
   color: var(--text-primary);
   font-size: 18px;
   font-weight: 900;
   text-decoration: none;
+}
+.yr-home span {
+  max-width: 30vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yr-cover-preload {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
 }
 .yr-edition,
 .yr-page-count {
@@ -233,7 +250,15 @@
   border-bottom: 1px solid var(--border-secondary);
   background: var(--bg-secondary);
 }
-.yr-song-art img,
+.yr-cover-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.year-review-reader .yr-cover-frame > .yr-decoded-cover {
+  position: absolute;
+  inset: 0;
+}
 .yr-empty-cover {
   display: block;
   width: 100%;
@@ -456,7 +481,7 @@
   height: 100%;
   object-fit: cover;
 }
-.yr-popular-cover span {
+.yr-popular-cover > span {
   position: absolute;
   bottom: -12px;
   right: -10px;
@@ -905,7 +930,7 @@
   .yr-popular-feature .yr-song-title {
     font-size: 23px;
   }
-  .yr-popular-cover span {
+  .yr-popular-cover > span {
     font-size: 16px;
     padding: 6px 12px;
   }

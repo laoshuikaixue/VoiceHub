@@ -7,15 +7,21 @@ import { transform } from 'esbuild'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { getYearReviewChapters, clampYearReviewIndex } from '../../app/utils/year-review.ts'
-import { getCoverLargeUrl } from '../../app/utils/url.ts'
+import {
+  getYearReviewChapters,
+  clampYearReviewIndex,
+  getYearReviewCoverSources
+} from '../../app/utils/year-review.ts'
+import { convertToHttps, getCoverLargeUrl } from '../../app/utils/url.ts'
 import * as zh from '../../app/utils/locale/zh-CN.ts'
 import * as en from '../../app/utils/locale/en-US.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 const files = [
   'app/components/year-review/YearReviewStory.vue',
-  'app/components/year-review/ShareCard.vue'
+  'app/components/year-review/ShareCard.vue',
+  'app/components/UI/AudioPlayer/PlayerCover.vue',
+  'app/pages/year-review.vue'
 ]
 const codes = new Map<string, string>()
 for (const file of files) {
@@ -73,11 +79,23 @@ const sample = {
   username: 'PRIVATE_ACCOUNT',
   voters: ['PRIVATE_VOTER']
 }
-function component(file: string, dictionary: typeof zh.yearReview) {
+function component(
+  file: string,
+  dictionary: typeof zh.yearReview,
+  siteTitle = Vue.ref('校园之声'),
+  reportData = sample
+) {
   const module = { exports: {} as any }
   const context = vm.createContext({
     module,
     exports: module.exports,
+    clearTimeout,
+    useFetch: async () => ({
+      data: Vue.ref({ data: reportData }),
+      pending: Vue.ref(false),
+      error: Vue.ref(null),
+      refresh() {}
+    }),
     require(name: string) {
       if (name === 'vue') return Vue
       if (name.endsWith('useLocale') || name.endsWith('/locale'))
@@ -87,9 +105,20 @@ function component(file: string, dictionary: typeof zh.yearReview) {
             currentLocale: Vue.ref(dictionary === zh.yearReview ? 'zh-CN' : 'en-US')
           })
         }
-      if (name.endsWith('/url')) return { getCoverLargeUrl }
+      if (name.endsWith('/url')) return { convertToHttps, getCoverLargeUrl }
+      if (name.endsWith('useSiteConfig'))
+        return { useSiteConfig: () => ({ siteTitle, initSiteConfig: async () => {} }) }
+      if (name.endsWith('useLocaleText'))
+        return { useServerErrors: () => ({ localize: (_: unknown, fallback: string) => fallback }) }
+      if (name.endsWith('/year-review'))
+        return { getYearReviewChapters, clampYearReviewIndex, getYearReviewCoverSources }
+      if (name.endsWith('.css')) return {}
       if (name.endsWith('ShareCard.vue'))
-        return { __esModule: true, default: component(files[1], dictionary) }
+        return { __esModule: true, default: component(files[1], dictionary, siteTitle, reportData) }
+      if (name.endsWith('PlayerCover.vue'))
+        return { __esModule: true, default: component(files[2], dictionary, siteTitle, reportData) }
+      if (name.endsWith('YearReviewStory.vue'))
+        return { __esModule: true, default: component(files[0], dictionary, siteTitle, reportData) }
       if (name.endsWith('Icon.vue') || name.endsWith('AppSpinner.vue'))
         return { __esModule: true, default: { render: () => Vue.h('span') } }
       throw new Error(`未隔离依赖：${name}`)
@@ -125,6 +154,55 @@ test('内容完整时生成八个章节，空维度、仅投票与仅合作用�
   assert.equal(clampYearReviewIndex(7, 3), 2)
   assert.equal(clampYearReviewIndex(-1, 8), 0)
   assert.equal(clampYearReviewIndex(1.5, 8), 0)
+})
+
+test('封面预加载只包含会展示的两处图片，同址去重并保留原图回退', () => {
+  const cover = 'http://y.gtimg.cn/music/photo_new/T002R1000x1000M000album.jpg'
+  const sources = getYearReviewCoverSources({
+    firstSong: { cover },
+    popularSongs: [{ cover }, { cover: 'https://unused.example/image.jpg' }]
+  })
+  assert.deepEqual(sources, [{ src: getCoverLargeUrl(cover), fallbackSrc: convertToHttps(cover) }])
+  assert.equal(
+    getYearReviewCoverSources({
+      firstSong: { cover },
+      popularSongs: [{ cover: 'https://other.example/cover.jpg' }]
+    }).length,
+    2
+  )
+  assert.deepEqual(getYearReviewCoverSources({ firstSong: { cover: null }, popularSongs: [] }), [])
+})
+
+test('报告页和最后一页总结卡使用站点名称，数据到达时已渲染封面预加载器', async () => {
+  const siteTitle = Vue.ref('学校广播站')
+  const reportData = {
+    ...sample,
+    firstSong: { ...sample.firstSong, cover: 'https://image.example/first.jpg' },
+    popularSongs: [{ ...sample.popularSongs[0], cover: 'https://image.example/popular.jpg' }]
+  }
+  const reader = component(files[3], zh.yearReview, siteTitle, reportData)
+  const app = Vue.createSSRApp(reader)
+  for (const name of ['Head', 'Title'])
+    app.component(name, {
+      setup: (_: unknown, ctx: any) => () => Vue.h('div', ctx.slots.default?.())
+    })
+  app.component('NuxtLink', {
+    props: ['to'],
+    setup: (props: any, ctx: any) => () => Vue.h('a', { href: props.to }, ctx.slots.default?.())
+  })
+  const html = await renderToString(app)
+  assert.ok(html.includes('学校广播站'))
+  const preload = html.match(
+    /<div class="yr-cover-preload"[^>]*>([\s\S]*?)<\/div><div class="yr-reader-viewport"/
+  )
+  assert.equal((preload?.[1].match(/class="decoded-cover"/g) || []).length, 2)
+  const card = component(files[1], zh.yearReview, siteTitle)
+  let cardHtml = await renderToString(Vue.createSSRApp(card, { data: sample }))
+  assert.ok(cardHtml.includes('学校广播站'))
+  assert.ok(!cardHtml.includes('VoiceHub'))
+  siteTitle.value = '新的站点名称'
+  cardHtml = await renderToString(Vue.createSSRApp(card, { data: sample }))
+  assert.ok(cardHtml.includes('新的站点名称'))
 })
 
 test('八个章节执行真实模板渲染，双语统计文案一致且不包含账号、投票者或留言', async () => {
@@ -255,6 +333,7 @@ test('导出仅处理总结卡，去除旋转且禁用重复导出；迟到结�
     storyRef: Vue.ref({ getShareElement: () => ({}) }),
     data: Vue.ref(sample),
     locale: Vue.ref(zh.yearReview),
+    initSiteConfig: async () => {},
     localize: (_: unknown, fallback: string) => fallback,
     exportTimer: null,
     exportUrl: '',
@@ -274,8 +353,7 @@ test('导出仅处理总结卡，去除旋转且禁用重复导出；迟到结�
     })
   })
   const pending = vm.runInContext('exportCard()', context)
-  await Promise.resolve()
-  await Promise.resolve()
+  for (let i = 0; i < 8; i++) await Promise.resolve()
   await vm.runInContext('exportCard()', context)
   assert.equal(calls, 1)
   release({})
@@ -286,8 +364,7 @@ test('导出仅处理总结卡，去除旋转且禁用重复导出；迟到结�
   assert.equal(options[0].skipFonts, true)
   assert.equal(busy.value, false)
   const late = vm.runInContext('exportCard()', context)
-  await Promise.resolve()
-  await Promise.resolve()
+  for (let i = 0; i < 8; i++) await Promise.resolve()
   vm.runInContext('disposed = true', context)
   release({})
   await late

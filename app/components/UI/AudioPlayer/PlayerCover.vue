@@ -24,7 +24,8 @@ const props = defineProps({
   src: { type: String, default: '' },
   fallbackSrc: { type: String, default: '' },
   alt: { type: String, default: '' },
-  active: { type: Boolean, default: true }
+  active: { type: Boolean, default: true },
+  retryOnce: { type: Boolean, default: false }
 })
 
 const displayed = shallowRef(null)
@@ -43,14 +44,14 @@ const cancelPending = () => {
   incoming.value = null
 }
 
-const startCandidate = (index) => {
+const startCandidate = (index, retried = false) => {
   cancelPending()
   const src = candidates.value[index]
   if (!src) {
     displayed.value = null
     return
   }
-  const layer = { id: ++sequence, src, alt: props.alt, index }
+  const layer = { id: ++sequence, src, alt: props.alt, index, retried }
   incoming.value = layer
   timer = setTimeout(() => handleError(layer), LOAD_TIMEOUT_MS)
 }
@@ -58,8 +59,10 @@ const startCandidate = (index) => {
 const isCurrent = (layer) => !disposed && enabled.value && incoming.value?.id === layer.id
 
 const handleError = (layer) => {
-  if (isCurrent(layer)) startCandidate(layer.index + 1)
-  else if (displayed.value?.id === layer.id) displayed.value = null
+  if (isCurrent(layer)) {
+    if (props.retryOnce && !layer.retried) startCandidate(layer.index, true)
+    else startCandidate(layer.index + 1, layer.retried)
+  } else if (displayed.value?.id === layer.id) displayed.value = null
 }
 
 const handleLoad = async (event, layer) => {

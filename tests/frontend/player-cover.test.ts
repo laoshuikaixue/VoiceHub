@@ -7,6 +7,7 @@ import vm from 'node:vm'
 import { build, transform } from 'esbuild'
 import { createRenderer, createSSRApp, h, markRaw, nextTick, reactive, ref } from 'vue'
 import { compileScript, compileTemplate, parse } from 'vue/compiler-sfc'
+import { convertToHttps, getCoverLargeUrl } from '../../app/utils/url.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 const require = createRequire(import.meta.url)
@@ -186,6 +187,28 @@ test('大图失败先尝试同曲缩略图，全部失败后显示占位且下�
   assert.equal(f.visible()?.props.src, f.props.src)
 })
 
+test('启用一次重试后先重载原地址，再回退候选；全部失败有上限且不响应旧事件', async (t) => {
+  const f = coverHarness(t, { retryOnce: true, fallbackSrc: 'https://image.example/original.jpg' })
+  await flush()
+  const first = f.incoming()!
+  f.fail(first)
+  await flush()
+  const retried = f.incoming()!
+  assert.notEqual(retried, first)
+  assert.equal(retried.props.src, first.props.src)
+  f.fail(retried)
+  await flush()
+  const fallback = f.incoming()!
+  assert.equal(fallback.props.src, f.props.fallbackSrc)
+  f.fail(fallback)
+  await flush()
+  assert.equal(f.images().length, 0)
+  assert.equal(f.clock.pending.size, 0)
+  f.fail(first)
+  await flush()
+  assert.equal(f.images().length, 0)
+})
+
 test('decode 拒绝与零尺寸图片均回退，不显示破图', async (t) => {
   for (const rejectDecode of [true, false]) {
     const f = coverHarness(t, { fallbackSrc: 'https://image.example/thumb.jpg' })
@@ -284,6 +307,58 @@ test('封面请求保留 no-referrer 且不强制 CORS，同地址回退去重',
   f.fail()
   await flush()
   assert.equal(f.images().length, 0)
+})
+
+test('年度首歌实际封面先重试大图再回退原图，后续章节同曲仍正常加载', async (t) => {
+  const original = 'http://y.gtimg.cn/music/photo_new/T002R1000x1000M000album.jpg'
+  const props = reactive({ chapter: 'first', data: {
+    firstSong: { id: 7, title: '第一首歌', artist: '歌手', cover: original, requestedAt: '2026/1/1 0:00' },
+    popularSongs: [{ id: 7, title: '第一首歌', artist: '歌手', cover: original, voteCount: 1 }]
+  } })
+  const listeners = new Set<() => void>()
+  const document = { visibilityState: 'visible', addEventListener: (_type, callback) => listeners.add(callback), removeEventListener: (_type, callback) => listeners.delete(callback) }
+  const clock = timers()
+  const childModule = { exports: {} as any }
+  new vm.Script(coverCode).runInContext(vm.createContext({ module: childModule, exports: childModule.exports, require, document, ...clock }))
+  const { descriptor } = parse(readFileSync(resolve(root, 'app/components/year-review/YearReviewStory.vue'), 'utf8'))
+  const script = compileScript(descriptor, { id: 'story-cover', inlineTemplate: true })
+  const { code } = await transform(script.content, { format: 'cjs', loader: 'js' })
+  const module = { exports: {} as any }
+  const context = vm.createContext({ module, exports: module.exports, require(name) {
+    if (name === 'vue') return require('vue')
+    if (name.endsWith('PlayerCover.vue')) return { __esModule: true, default: childModule.exports.default }
+    if (name.endsWith('/url')) return { convertToHttps, getCoverLargeUrl }
+    if (name.endsWith('/locale')) return { useLocale: () => ({ yearReview: ref({ chapters: { first: '首歌', popular: '人气' }, receivedSummary: n => String(n) }), currentLocale: ref('zh-CN') }) }
+    return { __esModule: true, default: { render: () => h('span') } }
+  } })
+  new vm.Script(code).runInContext(context)
+  const rootNode = new HostNode('root')
+  const app = renderer.createApp({ setup: () => () => h(module.exports.default, { ...props, key: props.chapter }) })
+  app.mount(rootNode)
+  t.after(() => app.unmount())
+  const nodes = () => { const walk = (node: HostNode): HostNode[] => [node, ...node.children.flatMap(walk)]; return walk(rootNode) }
+  const pendingImage = () => nodes().find(node => node.type === 'img' && String(node.props.class).includes('cover-pending'))!
+  await flush()
+  assert.equal(pendingImage().props.src, getCoverLargeUrl(original))
+  assert.equal(pendingImage().props.referrerpolicy, 'no-referrer')
+  pendingImage().props.onError()
+  await flush()
+  assert.equal(pendingImage().props.src, getCoverLargeUrl(original))
+  pendingImage().props.onError()
+  await flush()
+  const fallback = pendingImage()
+  assert.equal(fallback.props.src, convertToHttps(original))
+  await fallback.props.onLoad({ currentTarget: fallback })
+  await flush()
+  assert.ok(!nodes().some(node => String(node.props.class).includes('yr-empty-cover')))
+  assert.equal(nodes().find(node => node.type === 'img'), fallback)
+  props.chapter = 'popular'
+  await flush()
+  const next = pendingImage()
+  assert.equal(next.props.src, getCoverLargeUrl(original))
+  await next.props.onLoad({ currentTarget: next })
+  await flush()
+  assert.ok(!nodes().some(node => String(node.props.class).includes('yr-empty-cover')))
 })
 
 test('服务端仅渲染占位，不创建图片或访问 document', async () => {

@@ -31,13 +31,17 @@
     <template v-else-if="chapter === 'first'">
       <div class="yr-song-art">
         <span class="yr-sticker">{{ locale.firstSongBadge }}</span>
-        <img
-          v-if="cover(data.firstSong)"
-          :src="cover(data.firstSong)"
-          :alt="data.firstSong.title"
-          @error="markCoverFailed(data.firstSong.id)"
-        />
-        <div v-else class="yr-empty-cover"><Icon name="music" :size="76" /></div>
+        <div class="yr-cover-frame">
+          <PlayerCover
+            class="yr-decoded-cover"
+            :src="getCoverLargeUrl(data.firstSong.cover)"
+            :fallback-src="convertToHttps(data.firstSong.cover)"
+            :alt="data.firstSong.title"
+            retry-once
+          >
+            <div class="yr-empty-cover"><Icon name="music" :size="76" /></div>
+          </PlayerCover>
+        </div>
         <span class="yr-art-caption">01 / {{ data.year }}</span>
       </div>
       <div class="yr-song-copy">
@@ -126,13 +130,17 @@
         <p class="yr-heading-caption">{{ locale.receivedSummary(data.receivedVotes) }}</p>
       </div>
       <div class="yr-popular-feature">
-        <div class="yr-popular-cover">
-          <img
-            v-if="cover(data.popularSongs[0])"
-            :src="cover(data.popularSongs[0])"
+        <div class="yr-popular-cover yr-cover-frame">
+          <PlayerCover
+            class="yr-decoded-cover"
+            :src="getCoverLargeUrl(data.popularSongs[0].cover)"
+            :fallback-src="convertToHttps(data.popularSongs[0].cover)"
             :alt="data.popularSongs[0].title"
-            @error="markCoverFailed(data.popularSongs[0].id)"
-          /><Icon v-else name="music" :size="64" /><span>#01</span>
+            retry-once
+          >
+            <div class="yr-empty-cover"><Icon name="music" :size="64" /></div>
+          </PlayerCover>
+          <span>#01</span>
         </div>
         <div>
           <p class="yr-artist yr-popular-artist">{{ data.popularSongs[0].artist }}</p>
@@ -232,8 +240,9 @@ import { computed, ref } from 'vue'
 import Icon from '~/components/UI/Icon.vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import ShareCard from '~/components/year-review/ShareCard.vue'
+import PlayerCover from '~/components/UI/AudioPlayer/PlayerCover.vue'
 import { useLocale } from '~/utils/locale'
-import { getCoverLargeUrl } from '~/utils/url'
+import { convertToHttps, getCoverLargeUrl } from '~/utils/url'
 const props = defineProps({
   data: { type: Object, required: true },
   chapter: { type: String, required: true },
@@ -257,12 +266,6 @@ const maximum = computed(() =>
 const barHeight = (value) => (value ? Math.max(4, (value / maximum.value) * 100) : 0)
 const number = (value) => Number(value || 0).toLocaleString(currentLocale.value)
 const platformName = (platform) => locale.value.platforms[platform] || locale.value.otherPlatform
-const failedCovers = ref(new Set())
-const markCoverFailed = (id) => {
-  failedCovers.value = new Set([...failedCovers.value, id])
-}
-const cover = (song) =>
-  song?.cover && !failedCovers.value.has(song.id) ? getCoverLargeUrl(song.cover) : ''
 const shareCardRef = ref(null)
 defineExpose({ getShareElement: () => shareCardRef.value?.shareCardRef })
 </script>
