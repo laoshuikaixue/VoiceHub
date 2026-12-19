@@ -55,6 +55,6 @@ export default defineEventHandler(async (event) => {
       summary: { endpoint, bucket, error: err.message || 'S3 连接测试失败' },
       result: ADMIN_AUDIT_RESULT.FAILURE
     })
-    return { success: false, message: err.message || 'S3 连接测试失败' }
+    return { success: false, message: 'S3 连接测试失败' }
   }
 })

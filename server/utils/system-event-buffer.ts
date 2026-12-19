@@ -1,4 +1,4 @@
-import { getServerTimestamp } from './serverTime'
+import { getServerTimestamp } from './serverTime.ts'
 import { SYSTEM_BOARD_CONSTANTS, type SystemBoardEventLevel } from '~~/server/config/constants'
 import { sanitizeAstrbotErrorDetail } from './astrbot-error-telemetry'
 

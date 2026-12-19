@@ -196,7 +196,7 @@ export default defineEventHandler(async (event) => {
     if (error.statusCode) throw error
     throw createError({
       statusCode: 500,
-      message: error.message || '迁移排期日期失败'
+      message: '迁移排期日期失败'
     })
   }
 })

@@ -146,7 +146,7 @@ export default defineEventHandler(async (event) => {
     console.error('[migu/playurl.get] 获取播放链接失败:', err)
     throw createError({
       statusCode: err.statusCode || 500,
-      message: err.message || 'Internal Server Error'
+      message: '获取播放链接失败'
     })
   }
 })

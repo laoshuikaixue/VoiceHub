@@ -1,5 +1,6 @@
 import type { RedisClientType } from 'redis'
 import { createClient } from 'redis'
+import { getServerDate } from './serverTime.ts'
 
 const DEFAULT_KEY_PREFIX = 'voicehub:v2:'
 const CONNECT_TIMEOUT_MS = 5000
@@ -40,7 +41,7 @@ const createRedisClient = () => {
 
   redisClient.on('ready', () => {
     lastError = null
-    lastConnectedAt = new Date()
+    lastConnectedAt = getServerDate()
     console.log('[Redis] 分布式短期状态服务已就绪')
   })
 

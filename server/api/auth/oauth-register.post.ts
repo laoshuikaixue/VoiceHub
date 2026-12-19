@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs'
 import { db, users, userIdentities } from '~/drizzle/db'
 import { verifyBindingToken } from '~~/server/utils/oauth-token'
-import { getServerDate, getServerTimestamp } from '~~/server/utils/serverTime'
+import { getServerDate } from '~~/server/utils/serverTime'
 import { validateOAuthRegisterCredentials } from '~/utils/oauth-register'
 import { isSecureRequest } from '~~/server/utils/request-utils'
 import { createApiError } from '~~/server/utils/apiError'

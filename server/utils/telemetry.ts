@@ -2,7 +2,7 @@ import { asc } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { systemSettings } from '~/drizzle/schema'
 import { SYSTEM_SETTINGS_DEFAULTS } from './system-settings-defaults'
-import { getServerTimestamp } from './serverTime'
+import { getServerTimestamp } from './serverTime.ts'
 
 let telemetryEnabledCache: boolean | null = null
 let telemetryEnabledCacheExpiresAt = 0

@@ -1,8 +1,9 @@
-import { createError, defineEventHandler } from 'h3'
+import { defineEventHandler } from 'h3'
 import { db } from '~/drizzle/db'
 import { songs, votes } from '~/drizzle/schema'
 import { and, asc, count, desc, eq, gte, lt, sql } from 'drizzle-orm'
 import { createApiError } from '~~/server/utils/apiError'
+import { createBeijingTime, getBeijingDateString } from '~/utils/timeUtils'
 
 export default defineEventHandler(async (event) => {
   // 检查用户是否登录
@@ -13,10 +14,10 @@ export default defineEventHandler(async (event) => {
 
   const userId = user.id
 
-  // 筛选当前年份
-  const currentYear = 2025
-  const startOfYear = new Date(currentYear, 0, 1)
-  const endOfYear = new Date(currentYear + 1, 0, 1)
+  // 按北京时间当前年份筛选
+  const currentYear = Number(getBeijingDateString().slice(0, 4))
+  const startOfYear = createBeijingTime(currentYear, 0, 1)
+  const endOfYear = createBeijingTime(currentYear + 1, 0, 1)
 
   try {
     // 1. 总投稿数
@@ -101,7 +102,7 @@ export default defineEventHandler(async (event) => {
     let activeMonth = null
     try {
       const activeMonthResult = await db.execute(sql`
-                SELECT EXTRACT(MONTH FROM "createdAt") as month, COUNT(*) as count
+                SELECT EXTRACT(MONTH FROM ("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai') as month, COUNT(*) as count
                 FROM "Song"
                 WHERE "requesterId" = ${userId}
                 AND "createdAt" >= ${startOfYear.toISOString()}

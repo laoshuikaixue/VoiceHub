@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { getServerTimestamp } from './serverTime.ts'
 
 export const txHeaders = {
   'User-Agent': 'QQMusic 14090508(android 12)'
@@ -173,7 +174,7 @@ const getCachedTxSongDetail = (key: string) => {
   const cached = txSongDetailCache.get(key)
   if (!cached) return null
 
-  if (cached.expiresAt <= Date.now()) {
+  if (cached.expiresAt <= getServerTimestamp()) {
     txSongDetailCache.delete(key)
     return null
   }
@@ -189,7 +190,7 @@ const setCachedTxSongDetail = (key: string, value: TxSongPlayableInfo) => {
     }
   }
   txSongDetailCache.set(key, {
-    expiresAt: Date.now() + TX_DETAIL_CACHE_TTL,
+    expiresAt: getServerTimestamp() + TX_DETAIL_CACHE_TTL,
     value
   })
 }

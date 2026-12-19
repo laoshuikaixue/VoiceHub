@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm'
 import { createCollaborationResponseNotification } from '~~/server/services/notificationService'
 import { createApiError } from '~~/server/utils/apiError'
 import { getClientIP } from '~~/server/utils/ip-utils'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -44,7 +45,7 @@ export default defineEventHandler(async (event) => {
       .update(songCollaborators)
       .set({
         status,
-        updatedAt: new Date()
+        updatedAt: getServerDate()
       })
       .where(eq(songCollaborators.id, collabRecord.id))
 

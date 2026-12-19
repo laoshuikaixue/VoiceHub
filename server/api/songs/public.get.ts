@@ -479,7 +479,7 @@ export default defineEventHandler(async (event) => {
     }
     throw createError({
       statusCode: 500,
-      message: error.message || '获取排期数据失败'
+      message: '获取排期数据失败'
     })
   }
 })

@@ -3,7 +3,7 @@ import { asc, eq, sql } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { systemSettings } from '~/drizzle/schema'
 import { SYSTEM_SETTINGS_DEFAULTS } from './system-settings-defaults'
-import { getServerTimestamp } from './serverTime'
+import { getServerTimestamp, getServerDate } from './serverTime.ts'
 
 export interface InstanceIdInfo {
   instanceId: string
@@ -39,7 +39,7 @@ const loadOrCreateInstanceId = async (): Promise<string> => {
       .values({ id: 1, ...SYSTEM_SETTINGS_DEFAULTS, instanceId })
       .onConflictDoUpdate({
         target: systemSettings.id,
-        set: { instanceId, updatedAt: new Date() }
+        set: { instanceId, updatedAt: getServerDate() }
       })
 
     // 手动指定 serial 主键后重置序列，避免后续自动插入时发生唯一约束冲突
@@ -49,7 +49,7 @@ const loadOrCreateInstanceId = async (): Promise<string> => {
   } else {
     await db
       .update(systemSettings)
-      .set({ instanceId, updatedAt: new Date() })
+      .set({ instanceId, updatedAt: getServerDate() })
       .where(eq(systemSettings.id, settings.id))
   }
 

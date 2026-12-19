@@ -4,6 +4,7 @@ import { enqueueAstrbotGroupEvent } from '~~/server/services/astrbotGroupService
 import { createApiError } from '~~/server/utils/apiError'
 import { SUBMISSION_NOTE_STATUS } from '~~/server/config/constants'
 import { z } from 'zod'
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 
 const replayRequestSchema = z.object({
   songId: z.number().int().gt(0, '歌曲ID无效'),
@@ -111,7 +112,7 @@ export default defineEventHandler(async (event) => {
     // REJECTED 或 FULFILLED 均需冷却 24 小时后才能再次申请
     const COOLDOWN_HOURS = 24
     const cooldownTime = COOLDOWN_HOURS * 60 * 60 * 1000
-    const timeSinceUpdate = Date.now() - new Date(latestRequest.updatedAt).getTime()
+    const timeSinceUpdate = getServerTimestamp() - new Date(latestRequest.updatedAt).getTime()
 
     if (timeSinceUpdate < cooldownTime) {
       const remainingHours = Math.ceil((cooldownTime - timeSinceUpdate) / (60 * 60 * 1000))

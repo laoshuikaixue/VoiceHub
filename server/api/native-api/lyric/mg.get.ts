@@ -212,7 +212,7 @@ export default defineEventHandler(async (event) => {
     if (err?.data?.code) throw err
     throw createError({
       statusCode: err.statusCode || 500,
-      message: err.message || '获取歌词失败'
+      message: '获取歌词失败'
     })
   }
 })

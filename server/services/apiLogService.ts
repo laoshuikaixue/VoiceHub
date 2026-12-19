@@ -4,6 +4,7 @@ import { and, count, desc, eq, gte, like, lte, or, sql } from 'drizzle-orm'
 import { getLogSettings } from '~~/server/utils/log-retention'
 import { createTtlCache } from '~~/server/utils/ttl-cache'
 import { shouldRecordApiLog, type ApiLogLevel } from '~~/server/utils/log-settings'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 const CACHE_TTL_MS = 60 * 1000
 
@@ -407,7 +408,7 @@ export class ApiLogService {
    * 清理过期日志
    */
   static async cleanupOldLogs(daysToKeep: number = 90) {
-    const cutoffDate = new Date()
+    const cutoffDate = getServerDate()
     cutoffDate.setDate(cutoffDate.getDate() - daysToKeep)
 
     try {

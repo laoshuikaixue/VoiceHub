@@ -8,9 +8,10 @@ export default defineEventHandler(async () => {
       data: await getQqWxLoginQr()
     }
   } catch (error: any) {
+    console.warn('[qq/login-qr-wx] 获取微信登录二维码失败:', error?.message || error)
     throw createError({
       statusCode: 502,
-      message: error?.message || '获取微信登录二维码失败'
+      message: '获取微信登录二维码失败'
     })
   }
 })

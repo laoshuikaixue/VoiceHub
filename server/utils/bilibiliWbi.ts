@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { getServerTimestamp } from './serverTime.ts'
 
 const MIXIN_KEY_ENC_TAB = [
   46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49,
@@ -40,7 +41,7 @@ export async function getBilibiliWbiKeys() {
  * 使用 WBI 密钥对请求参数进行签名
  */
 export function signBilibiliWbiRequest(params: Record<string, string | number>, wbiKey: string) {
-  const signedParams = { ...params, wts: Math.round(Date.now() / 1000) }
+  const signedParams = { ...params, wts: Math.round(getServerTimestamp() / 1000) }
   const query = Object.keys(signedParams)
     .sort()
     .map((key) => {

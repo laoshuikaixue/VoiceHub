@@ -17,6 +17,6 @@ export default defineEventHandler(async (event) => {
     return { success: true, musicId: playable.songmid, songId: playable.songId, idType: 'mid' }
   } catch (error: any) {
     console.warn('[qq/resolve-mid] QQ songId 解析 MID 失败:', error?.message || error)
-    throw createError({ statusCode: 502, message: error?.message || 'QQ 音乐 MID 解析失败' })
+    throw createError({ statusCode: 502, message: 'QQ 音乐 MID 解析失败' })
   }
 })

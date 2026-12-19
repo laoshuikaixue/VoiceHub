@@ -3,6 +3,7 @@ import { db } from '~/drizzle/db'
 import { passwordAuditLogs, passwordRateLimits } from '~/drizzle/schema'
 import { lte, sql } from 'drizzle-orm'
 import { getClientIP } from '~~/server/utils/ip-utils'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 export const PASSWORD_AUDIT_ACTIONS = {
   INITIAL_PASSWORD: 'INITIAL_PASSWORD',
@@ -22,7 +23,7 @@ export async function consumePasswordRateLimit(
   action: string,
   limit: number
 ): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
-  const now = new Date()
+  const now = getServerDate()
   const resetAt = new Date(now.getTime() + PASSWORD_RATE_WINDOW_SECONDS * 1000)
   const keys = [`user:${action}:${userId}`, `ip:${action}:${ipAddress}`]
   const comparisonNow = sql.param(now, passwordRateLimits.resetAt)

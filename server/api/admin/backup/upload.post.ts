@@ -4,6 +4,8 @@ import path from 'path'
 // @ts-ignore formidable 未随包提供类型声明
 import formidable from 'formidable'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { getServerDate } from '~~/server/utils/serverTime'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -66,7 +68,7 @@ export default defineEventHandler(async (event) => {
     }
 
     // 生成新的文件名
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const timestamp = getServerDate().toISOString().replace(/[:.]/g, '-')
     const originalName = uploadedFile.originalFilename || 'backup.json'
     const fileExtension = path.extname(originalName)
     const baseName = path.basename(originalName, fileExtension)
@@ -80,17 +82,17 @@ export default defineEventHandler(async (event) => {
     if (backupData.metadata) {
       // 新格式备份文件
       backupData.metadata.uploadedBy = user.username
-      backupData.metadata.uploadedAt = new Date().toISOString()
+      backupData.metadata.uploadedAt = getServerDate().toISOString()
       backupData.metadata.originalFilename = originalName
       backupData.metadata.creator = user.username // 确保创建者信息正确
     } else if (backupData.users) {
       // 旧格式备份文件，创建元数据
       backupData.metadata = {
         version: '0.1',
-        timestamp: backupData.timestamp || new Date().toISOString(),
+        timestamp: backupData.timestamp || getServerDate().toISOString(),
         creator: user.username,
         uploadedBy: user.username,
-        uploadedAt: new Date().toISOString(),
+        uploadedAt: getServerDate().toISOString(),
         originalFilename: originalName,
         description: '用户数据备份（上传）',
         tables: [{ name: 'users', recordCount: backupData.totalUsers || backupData.users.length }],
@@ -120,15 +122,11 @@ export default defineEventHandler(async (event) => {
         originalFilename: originalName,
         size: stats.size,
         uploadedBy: user.username,
-        uploadedAt: new Date().toISOString(),
+        uploadedAt: getServerDate().toISOString(),
         metadata: backupData.metadata || null
       }
     }
   } catch (error: any) {
-    console.error('上传备份文件失败:', error)
-    throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || '上传备份文件失败'
-    })
+    rethrowSanitizedError(error, '上传备份文件失败', '上传备份文件失败:')
   }
 })

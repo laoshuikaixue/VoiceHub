@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
     console.warn('[qq/check-cookie] 校验 QQ 登录态失败:', error?.message || error)
     throw createError({
       statusCode: 502,
-      message: error?.message || '校验 QQ 登录状态失败'
+      message: '校验 QQ 登录状态失败'
     })
   }
 })

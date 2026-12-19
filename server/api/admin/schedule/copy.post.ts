@@ -2,11 +2,11 @@ import { and, eq, gte, lte } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { schedules, songs } from '~/drizzle/schema'
 import { getClientIP } from '~~/server/utils/ip-utils'
-import { getServerDate } from '~~/server/utils/serverTime'
+import { getServerDate, getServerTimestamp } from '~~/server/utils/serverTime'
 
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 export default defineEventHandler(async (event) => {
-  const startTime = Date.now()
+  const startTime = getServerTimestamp()
   const clientIP = getClientIP(event)
 
   const body = await readBody(event)
@@ -136,7 +136,7 @@ export default defineEventHandler(async (event) => {
     return { copiedCount, createdScheduleIds, replacedDrafts }
   })
 
-  console.log(`[Performance] 复制排期耗时: ${Date.now() - startTime}ms`)
+  console.log(`[Performance] 复制排期耗时: ${getServerTimestamp() - startTime}ms`)
 
   await recordAdminAudit(event, 'schedule.copy', {
     targetType: 'schedule',

@@ -54,6 +54,6 @@ export default defineEventHandler(async (event) => {
       summary: { recipient, error: err.message || '邮件发送失败' },
       result: ADMIN_AUDIT_RESULT.FAILURE
     })
-    return { success: false, message: err.message || '邮件发送失败' }
+    return { success: false, message: '邮件发送失败' }
   }
 })

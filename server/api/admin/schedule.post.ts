@@ -219,7 +219,7 @@ export default defineEventHandler(async (event) => {
     if (error.statusCode) throw error
     throw createError({
       statusCode: 500,
-      message: error.message || '创建排期失败'
+      message: '创建排期失败'
     })
   }
 })

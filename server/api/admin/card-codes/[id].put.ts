@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import { cardCodes, cardCodeRedeemLogs } from '~/drizzle/schema'
 import { getServerDate } from '~~/server/utils/serverTime'
 import {
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
   syncAssignmentOnManualStatusChange, assertCardCodesUnbound
 } from '~~/server/services/cardCodeAssignmentService'
 import { CARD_CODE_STATUSES } from '../../../card-codes/statuses'
@@ -124,8 +125,6 @@ export default defineEventHandler(async (event) => {
 
     return { success: true, data: updated }
   } catch (err: any) {
-    console.error('更新点歌券失败:', err)
-    if (err.statusCode) throw err
-    throw createError({ statusCode: 500, message: err.message || '更新失败' })
+    rethrowSanitizedError(err, '更新失败', '更新点歌券失败:')
   }
 })

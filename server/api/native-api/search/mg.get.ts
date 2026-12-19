@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
     console.error('[mg.get] 咪咕搜索失败:', err)
     throw createError({
       statusCode: err.statusCode || 500,
-      message: err.message || 'Internal Server Error'
+      message: '咪咕搜索失败'
     })
   }
 })

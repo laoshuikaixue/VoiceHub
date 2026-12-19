@@ -2,11 +2,10 @@ import { createError, defineEventHandler, getRouterParam, setHeader } from 'h3'
 import { promises as fs } from 'fs'
 import path from 'path'
 import { isSafeBackupFilename } from '~~/server/utils/backup-filename'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 
 export default defineEventHandler(async (event) => {
   try {
-    const user = event.context.user
-
     const filename = getRouterParam(event, 'filename')
 
     if (!filename) {
@@ -49,14 +48,9 @@ export default defineEventHandler(async (event) => {
     // 读取并返回文件内容
     const fileContent = await fs.readFile(filepath)
 
-    console.log(`管理员 ${user.username} 下载了备份文件: ${filename}`)
 
     return fileContent
   } catch (error: any) {
-    console.error('下载备份文件失败:', error)
-    throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || '下载备份文件失败'
-    })
+    rethrowSanitizedError(error, '下载备份文件失败', '下载备份文件失败:')
   }
 })

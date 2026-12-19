@@ -31,3 +31,22 @@ export function createApiError(
     data: { code, ...(data || {}) }
   })
 }
+
+/**
+ * 端点 catch 兜底：4xx 业务错误原样抛出，其余错误记录日志后统一返回 500 通用文案，
+ * 避免把 error.message 中的内部细节透传给客户端。
+ */
+export function rethrowSanitizedError(
+  error: any,
+  message: string,
+  logLabel?: string
+): never {
+  if (typeof error?.statusCode === 'number' && error.statusCode < 500) throw error
+  if (logLabel) {
+    console.error(logLabel, error)
+  }
+  throw createError({
+    statusCode: 500,
+    message
+  })
+}
