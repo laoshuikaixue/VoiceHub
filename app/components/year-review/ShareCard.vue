@@ -1,219 +1,140 @@
 <template>
-  <div ref="shareCardRef" class="share-card">
-    <div class="card-background">
-      <div class="gradient-overlay" />
-      <div class="noise-overlay" />
+  <div ref="shareCardRef" class="yr-share-card">
+    <header>
+      <span>VoiceHub</span><span>{{ locale.hintLabel }}</span>
+    </header>
+    <div class="yr-share-year">{{ data.year }}</div>
+    <h3>{{ locale.shareTitle }}</h3>
+    <div class="yr-share-motif" aria-hidden="true">
+      <i v-for="i in 32" :key="i" :style="{ width: `${1 + ((i * 7) % 4)}px` }" />
     </div>
-
-    <div class="card-content">
-      <div class="header">
-        <div class="logo">VoiceHub</div>
-        <div class="year">{{ data.year }}</div>
-      </div>
-
-      <div class="title-section">
-        <h1 class="main-title">{{ yearReview.reportTitle }}</h1>
-        <p class="subtitle">Music Journey</p>
-      </div>
-
-      <div class="stats-grid">
-        <div class="stat-item">
-          <div class="stat-value">{{ data.totalRequests }}</div>
-          <div class="stat-label">{{ yearReview.requests }}</div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-value">{{ data.playedRequests }}</div>
-          <div class="stat-label">{{ yearReview.played }}</div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-value">{{ data.totalVotes }}</div>
-          <div class="stat-label">{{ yearReview.votes }}</div>
-        </div>
-      </div>
-
-      <div class="footer">
-        <div class="footer-text">{{ yearReview.footerSlogan }}</div>
-        <div class="footer-line" />
-      </div>
+    <div class="yr-share-stats">
+      <p>
+        <strong>{{ data.totalRequests }}</strong><span>{{ locale.requests }}</span>
+      </p>
+      <p>
+        <strong>{{ data.activeDays }}</strong><span>{{ locale.activeDays }}</span>
+      </p>
+      <p>
+        <strong>{{ data.receivedVotes }}</strong><span>{{ locale.receivedVotesLabel }}</span>
+      </p>
     </div>
+    <div v-if="data.topArtist" class="yr-share-artist">
+      <span>{{ locale.favoriteArtist }}</span><strong>{{ data.topArtist }}</strong>
+    </div>
+    <div v-if="data.popularSongs?.length" class="yr-share-song">
+      <span>{{ locale.popularSong }}</span><strong>{{ data.popularSongs[0].title }}</strong>
+    </div>
+    <footer>
+      <span>VoiceHub</span><span>{{ locale.asOf(data.asOf) }}</span>
+    </footer>
   </div>
 </template>
 
 <script setup>
 import { ref } from 'vue'
 import { useLocale } from '~/utils/locale'
-
-defineProps({
-  data: {
-    type: Object,
-    required: true
-  }
-})
-
+defineProps({ data: { type: Object, required: true } })
 const shareCardRef = ref(null)
-const { yearReview } = useLocale()
-
-defineExpose({
-  shareCardRef
-})
+const { yearReview: locale } = useLocale()
+defineExpose({ shareCardRef })
 </script>
 
 <style scoped>
-.share-card {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  min-height: 600px;
+.yr-share-card {
+  width: 340px;
+  min-height: 500px;
+  flex: 0 0 auto;
+  padding: 28px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-secondary);
+  border-radius: 0;
+  transform: rotate(2deg);
   overflow: hidden;
-  background: linear-gradient(135deg, var(--panel-bg-tertiary) 0%, var(--panel-bg-tertiary) 50%, var(--panel-bg-tertiary) 100%);
 }
-
-.card-background {
-  position: absolute;
-  inset: 0;
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
 }
-
-.gradient-overlay {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 20% 30%, var(--index-card-glow) 0%, transparent 50%),
-    radial-gradient(circle at 80% 70%, var(--year-review-gradient-overlay-end) 0%, transparent 50%),
-    radial-gradient(circle at 50% 50%, var(--primary-10) 0%, transparent 60%);
+.yr-share-year {
+  font-size: 102px;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: -0.07em;
+  color: var(--primary);
 }
-
-.noise-overlay {
-  position: absolute;
-  inset: 0;
-  opacity: 0.03;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+h3 {
+  font-size: 22px;
+  font-weight: 800;
+  white-space: pre-line;
+  margin: 4px 0 22px;
+  line-height: 1.3;
 }
-
-.card-content {
-  position: relative;
-  z-index: 10;
+.yr-share-motif {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 60px;
+  margin-bottom: 18px;
+}
+.yr-share-motif i {
+  display: block;
+  height: 40px;
+  flex-shrink: 0;
+  background: var(--primary);
+}
+.yr-share-motif i:nth-child(even) {
+  height: 32px;
+}
+.yr-share-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 18px 0;
+  border-top: 1px dashed var(--border-secondary);
+  border-bottom: 1px dashed var(--border-secondary);
+  gap: 12px;
+}
+p {
+  margin: 0;
+}
+.yr-share-stats strong {
+  display: block;
+  font-size: 28px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.yr-share-stats span,
+.yr-share-artist span,
+.yr-share-song span {
+  display: block;
+  font-size: 10px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.yr-share-artist,
+.yr-share-song {
+  margin-top: 16px;
+}
+.yr-share-artist strong,
+.yr-share-song strong {
+  display: block;
+  font-size: 16px;
+  margin-top: 4px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+footer {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  height: 100%;
-  padding: 3rem;
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.logo {
-  font-size: 1.5rem;
-  font-weight: 900;
-  background: linear-gradient(135deg, var(--color-collab), var(--color-pink));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.year {
-  font-size: 3rem;
-  font-weight: 900;
-  color: var(--overlay-10);
-  line-height: 1;
-}
-
-.title-section {
-  text-align: center;
-  margin: 2rem 0;
-}
-
-.main-title {
-  font-size: 3.5rem;
-  font-weight: 900;
-  background: linear-gradient(135deg, var(--text-primary) 0%, var(--panel-border-light) 50%, var(--text-muted) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  margin-bottom: 0.5rem;
-  letter-spacing: -0.02em;
-}
-
-.subtitle {
-  font-size: 1.25rem;
-  color: var(--overlay-50);
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2rem;
-  margin: 2rem 0;
-}
-
-.stat-item {
-  text-align: center;
-  padding: 1.5rem;
-  background: var(--overlay-3);
-  border-radius: 1rem;
-  border: 1px solid var(--overlay-8);
-  backdrop-filter: blur(10px);
-}
-
-.stat-value {
-  font-size: 2.5rem;
-  font-weight: 900;
-  background: linear-gradient(135deg, var(--color-accent-light), var(--color-accent-light));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  margin-bottom: 0.5rem;
-}
-
-.stat-label {
-  font-size: 0.875rem;
-  color: var(--overlay-50);
-  letter-spacing: 0.05em;
-}
-
-.footer {
-  text-align: center;
-  padding-top: 2rem;
-}
-
-.footer-text {
-  font-size: 0.875rem;
-  color: var(--overlay-40);
-  letter-spacing: 0.1em;
-  margin-bottom: 1rem;
-}
-
-.footer-line {
-  width: 100px;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--overlay-20), transparent);
-  margin: 0 auto;
-}
-
-@media (max-width: 768px) {
-  .card-content {
-    padding: 2rem;
-  }
-
-  .main-title {
-    font-size: 2.5rem;
-  }
-
-  .stats-grid {
-    gap: 1rem;
-  }
-
-  .stat-value {
-    font-size: 1.75rem;
-  }
-
-  .year {
-    font-size: 2rem;
-  }
+  gap: 6px;
+  margin-top: 24px;
+  font-size: 9px;
+  color: var(--text-tertiary);
 }
 </style>

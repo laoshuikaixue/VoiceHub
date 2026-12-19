@@ -28,7 +28,8 @@ const compiled = await build({
       setup(b) {
         b.onResolve({ filter: /^~\/drizzle\/db$/ }, () => ({ path: 'db', namespace: 'fixture' }))
         b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
-          contents: 'export const db = { select: (...args) => globalThis.__yrDb.select(...args) };',
+          contents:
+            'export const db = { select: (...args) => globalThis.__yrDb.select(...args), selectDistinct: (...args) => globalThis.__yrDb.select(...args) };',
           loader: 'js'
         }))
         b.onResolve({ filter: /^~~?\// }, ({ path }) => ({
@@ -54,17 +55,26 @@ function database(dates: Array<string | Date>) {
   return {
     select(fields?: Record<string, unknown>) {
       const rows =
-        fields && Object.keys(fields).length === 1 && 'createdAt' in fields
-          ? dates.map((createdAt) => ({ createdAt }))
-          : fields
-            ? [{ count: dates.length, artist: null, platform: null }]
-            : []
+        fields && 'title' in fields
+          ? dates.map((createdAt, index) => ({
+              id: index + 1,
+              title: '歌曲',
+              artist: '歌手',
+              cover: null,
+              played: false,
+              musicPlatform: 'netease',
+              durationSeconds: null,
+              semester: null,
+              createdAt
+            }))
+          : []
       const c: any = {
         from: () => c,
         where: (condition: any) => {
           captured.push(dialect.sqlToQuery(condition))
           return c
         },
+        innerJoin: () => c,
         groupBy: () => c,
         orderBy: () => c,
         limit: () => c,
@@ -100,7 +110,7 @@ test('北京时间已跨年时按北京时间年份筛选，窗口边界为北�
       '2025-12-31T16:00:00.000Z',
       '2026-12-31T16:00:00.000Z'
     ])
-    assert.equal(query.params[0], 7)
+    assert.ok(query.params.includes(7))
   }
 })
 
@@ -152,4 +162,27 @@ test('最活跃月份并列时返回较早月份', async (t) => {
   useDatabase(t, ['2026-04-01 00:00:00', '2026-01-01 00:00:00'])
   const result = await handler({ context: { user: { id: 7 } } })
   assert.equal(result.data.activeMonth, 1)
+})
+
+test('年度接口查询全部指标时仅读取本人记录，获票排除本人且不暴露投票者', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-19T00:00:00Z') })
+  useDatabase(t)
+  const result = await handler({ context: { user: { id: 7 } } })
+  assert.equal(captured.length, 5)
+  const incoming = captured.find((query) => query.sql.includes('"Vote"."userId" <>'))
+  assert.ok(incoming)
+  assert.ok(incoming.sql.includes('"Song"."requesterId" ='))
+  assert.equal(incoming.params.filter((value) => value === 7).length, 2)
+  const collaborators = captured.find((query) =>
+    query.sql.includes('"song_collaborators"."user_id"')
+  )
+  assert.ok(collaborators?.params.includes('ACCEPTED'))
+  assert.ok(!JSON.stringify(result).includes('userId'))
+})
+
+test('未登录用户不能读取年度统计', async () => {
+  await assert.rejects(
+    () => handler({ context: {} }),
+    (error: any) => error.statusCode === 401
+  )
 })

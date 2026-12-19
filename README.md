@@ -907,6 +907,7 @@ VoiceHub/
 │   │   │   └── WarpCanvas.vue         # 动态画布背景组件
 │   │   ├── year-review/       # 年度回顾组件
 │   │   │   ├── YearReviewPrompt.vue # 首页年度报告入口与提示弹窗
+│   │   │   ├── YearReviewStory.vue # 年度音乐手册章节与总结卡预览
 │   │   │   ├── IntroSlide.vue     # 开场页
 │   │   │   ├── FirstSongSlide.vue # 第一首歌页
 │   │   │   ├── ArtistSlide.vue    # 艺术家页
@@ -1082,6 +1083,7 @@ VoiceHub/
 │       ├── schedulePlaylist.ts # 排期队列身份匹配与续播位置
 │       ├── schedulePlaylistRefresh.ts # 排期队列按需串行刷新与旧结果丢弃
 │       ├── timeUtils.ts       # 时间工具
+│       ├── year-review.ts     # 年度报告章节与页码规则
 │       ├── user-archive.ts    # 账号归档判定与筛选参数解析
 │       ├── webauthn.js        # WebAuthn浏览器兼容工具
 │       ├── print-image-cache.ts # 打印导出图片下载缓存
@@ -1631,6 +1633,7 @@ VoiceHub/
 │   │   ├── scheduleReplayBinding.ts # 排期重播绑定工具
 │   │   ├── scheduleSongPool.ts # 排期备选池统计工具
 │   │   ├── serverTime.ts   # 服务器时间工具
+│   │   ├── yearReview.ts   # 年度音乐记录聚合与统计口径
 │   │   ├── sequence-sync.ts # 自增序列同步工具
 │   │   ├── siteUtils.ts    # 站点工具函数
 │   │   ├── step-up.ts        # 敏感操作二次验证窗口与场景白名单

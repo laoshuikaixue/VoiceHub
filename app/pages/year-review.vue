@@ -1,400 +1,251 @@
 <template>
-  <div class="review-page">
-    <Head>
-      <Title>{{ locale.pageTitle }}</Title>
-      <Meta
-        name="viewport"
-        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
-      />
-    </Head>
-
-    <!-- Loading State -->
-    <div v-if="pending" class="state-screen loading">
-      <div class="spinner" />
-      <p class="loading-text">{{ locale.loading }}</p>
-    </div>
-
-    <!-- Error State -->
-    <div v-else-if="error" class="state-screen error">
-      <div class="icon-warning">⚠️</div>
-      <div class="text-center">
-        <h2 class="error-title">{{ locale.errorTitle }}</h2>
-        <p class="error-desc">{{ locale.errorDesc }}</p>
-      </div>
-      <button class="retry-btn" @click="refresh"><span>🔄</span> {{ locale.retry }}</button>
-    </div>
-
-    <!-- Empty State -->
-    <div v-else-if="isEmpty" class="state-screen empty">
-      <div class="empty-icon-circle">
-        <span class="empty-icon">🎵</span>
-      </div>
-      <h2 class="empty-title">{{ locale.emptyTitle }}</h2>
-      <p class="empty-desc">{{ locale.emptyDesc }}</p>
-      <NuxtLink to="/" class="home-btn">{{ locale.goRequest }}</NuxtLink>
-    </div>
-
-    <!-- Main Content -->
-    <div
-      v-else
-      class="slides-container"
-      @wheel="handleWheel"
-      @touchstart="handleTouchStart"
-      @touchend="handleTouchEnd"
+  <div class="year-review-reader">
+    <Head
+      ><Title>{{ locale.pageTitle }}</Title></Head
     >
-      <!-- Progress Indicators -->
-      <div class="indicators">
-        <button
-          v-for="(slide, idx) in slides"
-          :key="slide.id"
-          class="indicator-dot"
-          :class="{ active: idx === currentIndex }"
-          @click="goToSlide(idx)"
-        />
+    <header class="yr-reader-header">
+      <NuxtLink to="/" class="yr-home" :aria-label="locale.backHome"
+        ><Icon name="arrow-left" :size="19" /><span>VoiceHub</span></NuxtLink
+      >
+      <span class="yr-edition">{{ data ? locale.edition(data.year) : locale.hintLabel }}</span>
+      <span v-if="data" class="yr-page-count" aria-live="polite"
+        >{{ String(currentIndex + 1).padStart(2, '0') }} /
+        {{ String(chapters.length).padStart(2, '0') }}</span
+      >
+    </header>
+    <main v-if="pending" class="yr-state">
+      <AppSpinner :size="36" />
+      <p>{{ locale.loading }}</p>
+    </main>
+    <main v-else-if="error" class="yr-state">
+      <Icon name="warning" :size="40" />
+      <h1>{{ locale.errorTitle }}</h1>
+      <p>{{ localizedError }}</p>
+      <button class="yr-button" type="button" @click="refresh">{{ locale.retry }}</button>
+    </main>
+    <main v-else-if="isEmpty" class="yr-state">
+      <div class="yr-empty-record" aria-hidden="true"><Icon name="music" :size="48" /></div>
+      <h1>{{ locale.emptyTitle }}</h1>
+      <p>{{ locale.emptyDesc }}</p>
+      <NuxtLink class="yr-button" to="/?tab=request">{{ locale.goRequest }}</NuxtLink>
+    </main>
+    <template v-else>
+      <div
+        ref="viewportRef"
+        class="yr-reader-viewport"
+        tabindex="-1"
+        @wheel="handleWheel"
+        @touchstart.passive="handleTouchStart"
+        @touchend.passive="handleTouchEnd"
+      >
+        <Transition name="yr-turn" mode="out-in">
+          <YearReviewStory
+            :key="currentChapter"
+            ref="storyRef"
+            :chapter="currentChapter"
+            :data="data"
+            :exporting="exporting"
+            :export-error="exportError"
+            @share="exportCard"
+          />
+        </Transition>
       </div>
-
-      <!-- Slide Transition -->
-      <Transition :name="transitionName">
-        <component
-          :is="currentSlideComponent"
-          :key="currentIndex"
-          :data="data"
-          :active="!isAnimating"
-          class="slide-wrapper"
-        />
-      </Transition>
-
-      <!-- Scroll Hint -->
-      <Transition name="fade">
-        <div v-if="currentIndex === 0" class="scroll-hint">
-          <span>{{ locale.scrollHint }}</span>
-          <svg
-            class="animate-bounce"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+      <footer class="yr-reader-footer">
+        <p class="yr-current-chapter">{{ locale.chapters[currentChapter] }}</p>
+        <nav class="yr-chapter-nav" :aria-label="locale.chapterNavigation">
+          <button
+            v-for="(chapter, index) in chapters"
+            :key="chapter"
+            type="button"
+            :class="{ active: index === currentIndex }"
+            :aria-label="locale.chapters[chapter]"
+            :aria-current="index === currentIndex ? 'step' : undefined"
+            @click="goToSlide(index)"
           >
-            <path d="M7 13l5 5 5-5M7 6l5 5 5-5" />
-          </svg>
+            <span />
+          </button>
+        </nav>
+        <div class="yr-nav-actions">
+          <button
+            type="button"
+            :disabled="currentIndex === 0 || isAnimating"
+            :aria-label="locale.previous"
+            @click="goToSlide(currentIndex - 1)"
+          >
+            <Icon name="arrow-left" :size="19" /></button
+          ><button
+            type="button"
+            :disabled="currentIndex === chapters.length - 1 || isAnimating"
+            :aria-label="locale.next"
+            @click="goToSlide(currentIndex + 1)"
+          >
+            <Icon name="arrow-right" :size="19" />
+          </button>
         </div>
-      </Transition>
-    </div>
+      </footer>
+      <details class="yr-methodology">
+        <summary>{{ locale.dataNotes }}</summary>
+        <p>{{ locale.recordNote }}</p>
+        <p>{{ locale.playedNote }}</p>
+        <p>{{ locale.receivedVotesNote }}</p>
+        <p>{{ locale.durationNote }}</p>
+        <p>{{ locale.artistNote }}</p>
+        <p>{{ locale.collaborationNote }} {{ locale.replayNote }}</p>
+        <p>{{ locale.sharePrivacy }}</p>
+        <p>{{ locale.asOf(data.asOf) }}</p>
+      </details>
+    </template>
   </div>
 </template>
 
 <script setup>
-import IntroSlide from '~/components/year-review/IntroSlide.vue'
-import FirstSongSlide from '~/components/year-review/FirstSongSlide.vue'
-import StatsSlide from '~/components/year-review/StatsSlide.vue'
-import ArtistSlide from '~/components/year-review/ArtistSlide.vue'
-import MiscSlide from '~/components/year-review/MiscSlide.vue'
-import OutroSlide from '~/components/year-review/OutroSlide.vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import Icon from '~/components/UI/Icon.vue'
+import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
+import YearReviewStory from '~/components/year-review/YearReviewStory.vue'
 import { useLocale } from '~/utils/locale'
-
-// 导入全局样式
+import { useServerErrors } from '~/composables/useLocaleText'
+import { clampYearReviewIndex, getYearReviewChapters } from '~/utils/year-review'
 import '~/assets/css/year-review.css'
-
-const { pages } = useLocale()
-const locale = computed(() => pages.value?.yearReview || {})
-
+const { yearReview: locale } = useLocale()
+const { localize } = useServerErrors()
 const { data: responseData, pending, error, refresh } = await useFetch('/api/user/year-review')
-
-const data = computed(() => {
-  if (!responseData.value) return null
-  return responseData.value.data || responseData.value
-})
-
-const isEmpty = computed(() => {
-  if (!data.value) return true
-  return data.value.totalRequests === 0 && data.value.totalVotes === 0
-})
-
-// --- 幻灯片配置 ---
-const slides = computed(() => {
-  if (!data.value) return []
-
-  const list = [
-    { id: 'intro', component: IntroSlide },
-    ...(data.value.firstSong ? [{ id: 'first', component: FirstSongSlide }] : []),
-    { id: 'stats', component: StatsSlide },
-    ...(data.value.topArtist ? [{ id: 'artist', component: ArtistSlide }] : []),
-    { id: 'misc', component: MiscSlide },
-    { id: 'outro', component: OutroSlide }
-  ]
-  return list
-})
-
+const data = computed(() => responseData.value?.data || null)
+const localizedError = computed(() =>
+  error.value ? localize(error.value, locale.value.errorDesc) : ''
+)
+const isEmpty = computed(
+  () =>
+    !data.value ||
+    ![
+      data.value.totalRequests,
+      data.value.totalVotes,
+      data.value.collaborationCount,
+      data.value.replayRequestCount
+    ].some((value) => value > 0)
+)
+const chapters = computed(() => getYearReviewChapters(data.value))
 const currentIndex = ref(0)
-const direction = ref(1) // 1 for down (next), -1 for up (prev)
+const currentChapter = computed(() => chapters.value[currentIndex.value] || 'intro')
 const isAnimating = ref(false)
-const transitionName = ref('slide-up')
-
-const currentSlideComponent = computed(() => {
-  return slides.value[currentIndex.value]?.component
-})
-
-// --- 导航逻辑 ---
-const goToSlide = (index) => {
-  if (isAnimating.value || index === currentIndex.value) return
-  if (index < 0 || index >= slides.value.length) return
-
-  const newDir = index > currentIndex.value ? 1 : -1
-  direction.value = newDir
-  transitionName.value = newDir > 0 ? 'slide-up' : 'slide-down'
-
+const viewportRef = ref(null)
+const storyRef = ref(null)
+let transitionTimer = null
+let touchStart = null
+const goToSlide = async (index) => {
+  if (
+    isAnimating.value ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= chapters.value.length ||
+    index === currentIndex.value
+  )
+    return
   isAnimating.value = true
   currentIndex.value = index
-
-  setTimeout(() => {
+  transitionTimer = setTimeout(() => {
     isAnimating.value = false
-  }, 600) // Match transition duration
+  }, 500)
+  await nextTick()
+  if (viewportRef.value) viewportRef.value.scrollTop = 0
 }
-
-const nextSlide = () => goToSlide(currentIndex.value + 1)
-const prevSlide = () => goToSlide(currentIndex.value - 1)
-
-// --- 事件监听 ---
-
-// 键盘
-onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown)
+watch(chapters, (value) => {
+  currentIndex.value = clampYearReviewIndex(currentIndex.value, value.length)
 })
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown)
+const canTurn = (delta) => {
+  const element = viewportRef.value
+  return (
+    element &&
+    (delta > 0
+      ? element.scrollTop + element.clientHeight >= element.scrollHeight - 2
+      : element.scrollTop <= 0)
+  )
+}
+const handleWheel = (event) => {
+  if (
+    Math.abs(event.deltaY) < 35 ||
+    !canTurn(event.deltaY) ||
+    event.target.closest('button, a, input, select, textarea')
+  )
+    return
+  goToSlide(currentIndex.value + (event.deltaY > 0 ? 1 : -1))
+}
+const handleTouchStart = (event) => {
+  if (event.target.closest('button, a, input, select, textarea')) {
+    touchStart = null
+    return
+  }
+  touchStart = {
+    x: event.touches[0].clientX,
+    y: event.touches[0].clientY,
+    down: canTurn(1),
+    up: canTurn(-1)
+  }
+}
+const handleTouchEnd = (event) => {
+  if (!touchStart) return
+  const dy = touchStart.y - event.changedTouches[0].clientY
+  const dx = touchStart.x - event.changedTouches[0].clientX
+  const allowed = dy > 0 ? touchStart.down : touchStart.up
+  touchStart = null
+  if (allowed && Math.abs(dy) > 65 && Math.abs(dy) > Math.abs(dx) && canTurn(dy))
+    goToSlide(currentIndex.value + (dy > 0 ? 1 : -1))
+}
+const handleKeydown = (event) => {
+  if (event.target.closest('button, a, input, select, textarea, [contenteditable="true"]')) return
+  if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(event.key)) {
+    event.preventDefault()
+    goToSlide(currentIndex.value + 1)
+  } else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)) {
+    event.preventDefault()
+    goToSlide(currentIndex.value - 1)
+  }
+}
+const exporting = ref(false)
+const exportError = ref('')
+let exportUrl = ''
+let exportTimer = null
+let disposed = false
+const clearExport = () => {
+  clearTimeout(exportTimer)
+  if (exportUrl) URL.revokeObjectURL(exportUrl)
+  exportUrl = ''
+}
+const exportCard = async () => {
+  if (exporting.value) return
+  const element = storyRef.value?.getShareElement()
+  if (!element) return
+  exporting.value = true
+  exportError.value = ''
+  try {
+    const { toBlob } = await import('html-to-image')
+    const blob = await toBlob(element, {
+      pixelRatio: 2,
+      skipFonts: true,
+      style: { transform: 'none', boxShadow: 'none' }
+    })
+    if (disposed) return
+    if (!blob) throw new Error('图片生成失败')
+    clearExport()
+    exportUrl = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = exportUrl
+    link.download = `VoiceHub-${data.value.year}.png`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    exportTimer = setTimeout(clearExport, 10_000)
+  } catch (failure) {
+    if (!disposed) exportError.value = localize(failure, locale.value.exportFailed)
+  } finally {
+    exporting.value = false
+  }
+}
+onMounted(() => window.addEventListener('keydown', handleKeydown))
+onBeforeUnmount(() => {
+  disposed = true
+  window.removeEventListener('keydown', handleKeydown)
+  clearTimeout(transitionTimer)
+  clearExport()
 })
-
-const handleKeyDown = (e) => {
-  if (e.key === 'ArrowDown' || e.key === ' ') {
-    e.preventDefault()
-    nextSlide()
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault()
-    prevSlide()
-  }
-}
-
-// 滚轮（防抖）
-let wheelTimeout = null
-const handleWheel = (e) => {
-  if (Math.abs(e.deltaY) > 20 && !isAnimating.value) {
-    if (wheelTimeout) clearTimeout(wheelTimeout)
-    wheelTimeout = setTimeout(() => {
-      if (e.deltaY > 0) nextSlide()
-      else prevSlide()
-    }, 50)
-  }
-}
-
-// 触摸
-let touchStartY = 0
-const handleTouchStart = (e) => {
-  touchStartY = e.touches[0].clientY
-}
-
-const handleTouchEnd = (e) => {
-  const touchEndY = e.changedTouches[0].clientY
-  const diff = touchStartY - touchEndY
-
-  if (Math.abs(diff) > 50) {
-    // Threshold
-    if (diff > 0)
-      nextSlide() // Swipe Up -> Next
-    else prevSlide() // Swipe Down -> Prev
-  }
-}
 </script>
-
-<style scoped>
-.review-page {
-  position: fixed;
-  inset: 0;
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
-  z-index: 9999;
-  font-family:
-    'MiSans',
-    system-ui,
-    -apple-system,
-    sans-serif;
-  overflow: hidden;
-}
-
-/* 状态屏幕 */
-.state-screen {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--bg-primary);
-  z-index: 50;
-}
-
-.loading .spinner {
-  width: 3rem;
-  height: 3rem;
-  border: 4px solid var(--overlay-20);
-  border-top-color: var(--color-collab); /* brand-purple */
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-.loading-text {
-  margin-top: 1rem;
-  color: var(--text-muted);
-  font-size: 0.875rem;
-  animation: pulse 2s infinite;
-}
-
-.error .icon-warning {
-  font-size: 3rem;
-  color: var(--color-error);
-  margin-bottom: 1rem;
-}
-
-.error-title {
-  font-size: 1.25rem;
-  font-weight: 700;
-  margin-bottom: 0.5rem;
-}
-
-.error-desc {
-  color: var(--year-review-text-tertiary);
-  font-size: 0.875rem;
-  margin-bottom: 1.5rem;
-}
-
-.retry-btn {
-  padding: 0.5rem 1.5rem;
-  background: var(--overlay-10);
-  border-radius: 9999px;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  transition: background 0.2s;
-}
-
-.retry-btn:hover {
-  background: var(--overlay-20);
-}
-
-.empty .empty-icon-circle {
-  width: 5rem;
-  height: 5rem;
-  background: var(--panel-bg-dark);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 1.5rem;
-}
-
-.empty-icon {
-  font-size: 2.25rem;
-}
-
-.empty-title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  margin-bottom: 0.5rem;
-}
-
-.empty-desc {
-  color: var(--year-review-text-tertiary);
-  margin-bottom: 2rem;
-}
-
-.home-btn {
-  padding: 0.75rem 2rem;
-  background: var(--color-collab);
-  border-radius: 9999px;
-  font-weight: 700;
-  box-shadow: 0 10px 15px -3px var(--year-review-home-btn-shadow);
-  transition: background 0.2s;
-}
-
-.home-btn:hover {
-  background: var(--color-collab-hover);
-}
-
-/* 幻灯片容器 */
-.slides-container {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  overflow: hidden;
-}
-
-.slide-wrapper {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  will-change: transform;
-}
-
-/* 指示器 */
-.indicators {
-  position: absolute;
-  right: 1rem;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.indicator-dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 9999px;
-  background: var(--overlay-30);
-  transition: all 0.3s;
-}
-
-.indicator-dot:hover {
-  background: var(--overlay-60);
-}
-
-.indicator-dot.active {
-  height: 1.5rem;
-  background: var(--text-primary);
-}
-
-/* 滚动提示 */
-.scroll-hint {
-  position: absolute;
-  bottom: 2rem;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 40;
-  color: var(--overlay-40);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  pointer-events: none;
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.5s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>
