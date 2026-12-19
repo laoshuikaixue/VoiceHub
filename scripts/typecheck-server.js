@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // server 目录不在任何 tsconfig include 中，引用不存在的字段/方法（db.$transaction、
 // users.lastLoginAt 之类）只有运行时才暴露。本脚本借 Nuxt 生成的服务端 tsconfig，
-// 只把"成员/模块/参数不匹配"这一族错误当作构建闸门，其余历史错误不纳入。
+// 语法错误与"成员/模块/参数不匹配"错误作为构建闸门，其余历史错误不纳入。
 // 用法：pnpm typecheck:server（需先有 .nuxt/tsconfig.server.json，由 nuxt prepare 生成）
 
 import { spawnSync } from 'child_process'
@@ -45,6 +45,7 @@ if (tsc.error || tsc.signal) {
 
 const output = `${tsc.stdout ?? ''}${tsc.stderr ?? ''}`
 const counts = new Map()
+const syntaxErrors = []
 let total = 0
 
 for (const line of output.split('\n')) {
@@ -52,9 +53,16 @@ for (const line of output.split('\n')) {
   if (!matched) continue
   total++
   const [, file, code] = matched
+  if (Number(code) >= 1000 && Number(code) < 2000) syntaxErrors.push(line.trim())
   if (!GATED_CODES.has(code)) continue
   const key = `${file}|TS${code}`
   counts.set(key, (counts.get(key) ?? 0) + 1)
+}
+
+if (syntaxErrors.length) {
+  console.error('❌ 服务端类型检查发现语法错误：')
+  for (const error of syntaxErrors) console.error(`  ${error}`)
+  process.exit(1)
 }
 
 // 退出码随 tsc 版本/配置含义不一（本项目当前有诊断为 2），一律以能否解析出错误为准；
@@ -83,9 +91,12 @@ if (failures.length) {
   console.error('\n完整错误原文：')
   for (const line of output.split('\n')) {
     const matched = /^(.+?)\(\d+,\d+\): error TS(\d+):/.exec(line)
-    if (matched && failingKeys.has(`${matched[1]}|TS${matched[2]}`)) console.error(`  ${line.trim()}`)
+    if (matched && failingKeys.has(`${matched[1]}|TS${matched[2]}`))
+      console.error(`  ${line.trim()}`)
   }
   process.exit(1)
 }
 
-console.log(`✅ 服务端类型检查通过（总错误 ${total} 条，闸门族 ${[...counts.values()].reduce((a, b) => a + b, 0)} 条均在白名单内）`)
+console.log(
+  `✅ 服务端类型检查通过（总错误 ${total} 条，闸门族 ${[...counts.values()].reduce((a, b) => a + b, 0)} 条均在白名单内）`
+)

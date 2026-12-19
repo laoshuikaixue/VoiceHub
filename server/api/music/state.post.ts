@@ -1,6 +1,7 @@
 import { defineEventHandler, readBody } from 'h3'
 import { broadcastMusicState, broadcastSongChange } from './websocket'
 import { isServerlessRuntime } from '~~/server/utils/serverless-runtime'
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async (event) => {
   // serverless 下客户端不会建立 SSE 连接（服务端已 410 拦截），广播只在内存内、必然无接收方，直接空操作
@@ -31,7 +32,7 @@ export default defineEventHandler(async (event) => {
             duration: Number(data.duration) || 0,
             volume: Number(data.volume) || 1,
             playlistIndex: data.playlistIndex,
-            timestamp: Date.now()
+            timestamp: getServerTimestamp()
           }
 
           // 广播状态更新
@@ -54,7 +55,7 @@ export default defineEventHandler(async (event) => {
             cover: data.cover || '',
             duration: Number(data.duration) || 0,
             playlistIndex: data.playlistIndex,
-            timestamp: Date.now()
+            timestamp: getServerTimestamp()
           }
 
           // 广播歌曲切换
@@ -76,7 +77,7 @@ export default defineEventHandler(async (event) => {
             position: Number(data.position) || 0,
             duration: Number(data.duration) || 0,
             volume: Number(data.volume) || 1,
-            timestamp: Date.now()
+            timestamp: getServerTimestamp()
           }
 
           // 广播位置更新

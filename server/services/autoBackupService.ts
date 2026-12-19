@@ -41,6 +41,16 @@ import { enqueueAstrbotGroupEvent } from '~~/server/services/astrbotGroupService
 
 /** 外部服务调用超时（毫秒） */
 const UPLOAD_TIMEOUT = 120_000
+const BACKUP_FAILURE_MESSAGE = '备份上传失败'
+
+/** 备份结果只公开方法、状态与固定失败文案。 */
+export function sanitizeBackupMethods(methods: Array<{ method: string; success: boolean; error?: string | null }>) {
+  return methods.map(({ method, success, error }) => ({
+    method,
+    success,
+    ...(error === undefined ? {} : { error: error === null ? null : BACKUP_FAILURE_MESSAGE })
+  }))
+}
 
 /** 并发互斥锁，防止同时触发多次备份 */
 let backupRunning = false
@@ -445,7 +455,7 @@ export async function executeUploads(prepared: {
       return { method: name, success: true }
     } catch (error: any) {
       console.error(`${name} 备份失败:`, error)
-      const errMsg = error.message || String(error) || 'Unknown error'
+      const errMsg = BACKUP_FAILURE_MESSAGE
       await updateMethodResult(index, { method: name, success: false, error: errMsg })
       return { method: name, success: false, error: errMsg }
     }
@@ -500,7 +510,7 @@ export async function getBackupHistory(limit: number = 50): Promise<Array<{
   filename: string
   totalRecords: number
   backupSize: number
-  methods: Array<{ method: string; success: boolean; error?: string }>
+  methods: Array<{ method: string; success: boolean; error?: string | null }>
   success: boolean
   triggeredBy: string | null
 }>> {
@@ -512,7 +522,7 @@ export async function getBackupHistory(limit: number = 50): Promise<Array<{
 
   return rows.map((row) => ({
     ...row,
-    methods: JSON.parse(row.methods)
+    methods: sanitizeBackupMethods(JSON.parse(row.methods))
   }))
 }
 

@@ -1,9 +1,9 @@
 import { defineEventHandler } from 'h3'
 import { db } from '~/drizzle/db'
 import { songs, votes } from '~/drizzle/schema'
-import { and, asc, count, desc, eq, gte, lt, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, lt } from 'drizzle-orm'
 import { createApiError } from '~~/server/utils/apiError'
-import { createBeijingTime, getBeijingDateString } from '~/utils/timeUtils'
+import { createBeijingTime, formatDateTime, getBeijingDateString, parseUtcTimestamp } from '~/utils/timeUtils'
 
 export default defineEventHandler(async (event) => {
   // 检查用户是否登录
@@ -101,19 +101,28 @@ export default defineEventHandler(async (event) => {
     // 6. 最活跃月份
     let activeMonth = null
     try {
-      const activeMonthResult = await db.execute(sql`
-                SELECT EXTRACT(MONTH FROM ("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai') as month, COUNT(*) as count
-                FROM "Song"
-                WHERE "requesterId" = ${userId}
-                AND "createdAt" >= ${startOfYear.toISOString()}
-                AND "createdAt" < ${endOfYear.toISOString()}
-                GROUP BY month
-                ORDER BY count DESC
-                LIMIT 1
-            `)
-
-      if (activeMonthResult.length > 0) {
-        activeMonth = Number(activeMonthResult[0].month)
+      const requestDates = await db
+        .select({ createdAt: songs.createdAt })
+        .from(songs)
+        .where(
+          and(
+            eq(songs.requesterId, userId),
+            gte(songs.createdAt, startOfYear),
+            lt(songs.createdAt, endOfYear)
+          )
+        )
+      const monthCounts = new Map<number, number>()
+      for (const { createdAt } of requestDates) {
+        const month = Number(formatDateTime(parseUtcTimestamp(createdAt), 'M'))
+        monthCounts.set(month, (monthCounts.get(month) || 0) + 1)
+      }
+      let highestCount = 0
+      for (let month = 1; month <= 12; month++) {
+        const monthCount = monthCounts.get(month) || 0
+        if (monthCount > highestCount) {
+          activeMonth = month
+          highestCount = monthCount
+        }
       }
     } catch (e) {
       console.error('[YearReview] Failed to get active month:', e)
