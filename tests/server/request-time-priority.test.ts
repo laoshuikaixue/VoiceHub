@@ -743,9 +743,13 @@ test('分块恢复的新建与更新保留计划分配规则，并归一化旧�
             }
           }
           ;(globalThis as any).__requestTimeRestoreDb = { transaction: (fn: any) => fn(tx) }
+          const record: Record<string, any> = slot()
+          delete record.priority
+          delete record.acceptMode
+          Object.assign(record, fixture.fields)
           const result = await restoreChunk({
             context: { user: { id: 1, role: 'SUPER_ADMIN' } },
-            body: { tableName: 'requestTimes', mode, records: [slot({ ...fixture.fields })] }
+            body: { tableName: 'requestTimes', mode, records: [record] }
           })
           assert.equal(result.stats.errors, 0)
           assert.equal(result.stats.created, exists ? 0 : 1)

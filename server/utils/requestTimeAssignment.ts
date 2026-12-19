@@ -37,8 +37,8 @@ interface ActiveRequestTimeSlot {
   acceptMode: RequestTimeAcceptMode
 }
 
-function normalizeSlots(rows: any[]): ActiveRequestTimeSlot[] {
-  return rows.map((row) => ({
+function normalizeSlot(row: any): ActiveRequestTimeSlot {
+  return {
     id: row.id,
     name: row.name,
     startTime: row.startTime,
@@ -48,7 +48,11 @@ function normalizeSlots(rows: any[]): ActiveRequestTimeSlot[] {
     accepted: Number(row.accepted) || 0,
     priority: normalizeRequestTimePriority(row.priority),
     acceptMode: normalizeRequestTimeAcceptMode(row.acceptMode)
-  }))
+  }
+}
+
+function normalizeSlots(rows: any[]): ActiveRequestTimeSlot[] {
+  return rows.map(normalizeSlot)
 }
 
 function buildAssignment(
@@ -216,7 +220,7 @@ export async function assignRequestTimeForSubmission(
       )
     }
 
-    return buildAssignment(normalizeSlots([updated])[0], slots, submissionKind, false)
+    return buildAssignment(normalizeSlot(updated), slots, submissionKind, false)
   }
 
   const evaluation = evaluateRequestTimeSlots(slots, submissionKind)
@@ -236,7 +240,7 @@ export async function assignRequestTimeForSubmission(
   for (const candidate of ordered) {
     const updated = await tryIncrementSlotQuota(tx, candidate.id, currentTime)
     if (updated) {
-      return buildAssignment(normalizeSlots([updated])[0], slots, submissionKind, true)
+      return buildAssignment(normalizeSlot(updated), slots, submissionKind, true)
     }
   }
 
