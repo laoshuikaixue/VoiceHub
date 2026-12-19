@@ -6,6 +6,7 @@ import { LOG_CONSTANTS } from '../config/constants'
 import { db } from '~/drizzle/db'
 import { apiLogs } from '~/drizzle/schema'
 import { lt, sql } from 'drizzle-orm'
+import { getServerDate } from './serverTime.ts'
 
 /**
  * 日志管理器
@@ -95,7 +96,7 @@ export class LogManager {
       const logDir = LOG_CONSTANTS.LOG_DIR
       const archiveDir = LOG_CONSTANTS.ARCHIVE_DIR
       const files = await fs.readdir(logDir)
-      const archiveDate = new Date()
+      const archiveDate = getServerDate()
       archiveDate.setDate(archiveDate.getDate() - LOG_CONSTANTS.ARCHIVE_AFTER_DAYS)
 
       for (const file of files) {
@@ -282,7 +283,7 @@ export class LogManager {
    * 创建当前日志文件
    */
   private async createCurrentLogFile(): Promise<void> {
-    const today = new Date().toISOString().split('T')[0]
+    const today = getServerDate().toISOString().split('T')[0]
     this.currentLogFile = path.join(LOG_CONSTANTS.LOG_DIR, `api-${today}.log`)
 
     // 关闭现有流
@@ -303,7 +304,7 @@ export class LogManager {
     try {
       const logDir = LOG_CONSTANTS.LOG_DIR
       const files = await fs.readdir(logDir)
-      const cutoffDate = new Date()
+      const cutoffDate = getServerDate()
       cutoffDate.setDate(cutoffDate.getDate() - LOG_CONSTANTS.RETENTION_DAYS)
 
       for (const file of files) {
@@ -327,7 +328,7 @@ export class LogManager {
    */
   private async cleanupDatabaseLogs(): Promise<void> {
     try {
-      const cutoffDate = new Date()
+      const cutoffDate = getServerDate()
       cutoffDate.setDate(cutoffDate.getDate() - LOG_CONSTANTS.DB_RETENTION_DAYS)
 
       const result = await db.delete(apiLogs).where(lt(apiLogs.createdAt, cutoffDate))
@@ -345,7 +346,7 @@ export class LogManager {
    */
   private scheduleLogRotation(): void {
     // 计算到下一个凌晨的毫秒数
-    const now = new Date()
+    const now = getServerDate()
     const tomorrow = new Date(now)
     tomorrow.setDate(tomorrow.getDate() + 1)
     tomorrow.setHours(0, 0, 0, 0)
@@ -373,7 +374,7 @@ export class LogManager {
   private scheduleLogArchive(): void {
     // 每周日凌晨2点执行归档
     const scheduleArchive = () => {
-      const now = new Date()
+      const now = getServerDate()
       const nextSunday = new Date(now)
       const daysUntilSunday = (7 - now.getDay()) % 7
       nextSunday.setDate(now.getDate() + (daysUntilSunday === 0 ? 7 : daysUntilSunday))

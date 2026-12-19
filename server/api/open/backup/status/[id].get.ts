@@ -4,6 +4,9 @@ import { db } from '~/drizzle/db'
 import { backupHistory } from '~/drizzle/schema'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
+import { getServerTimestamp } from '~~/server/utils/serverTime'
+import { sanitizeBackupMethods } from '~~/server/services/autoBackupService'
+import { parseUtcTimestamp } from '~/utils/timeUtils'
 
 /** 60 秒超时阈值 */
 const TIMEOUT_THRESHOLD_MS = 60_000
@@ -42,7 +45,7 @@ export default defineEventHandler(async (event) => {
 
   const methods: Array<{ method: string; success: boolean; error?: string | null }> = JSON.parse(record.methods)
   const allCompleted = methods.every(m => m.success || m.error != null)
-  const age = Date.now() - new Date(record.createdAt).getTime()
+  const age = getServerTimestamp() - parseUtcTimestamp(record.createdAt).getTime()
   const completedCount = methods.filter(m => m.success || m.error != null).length
   const succeededCount = methods.filter(m => m.success).length
   const failedCount = methods.filter(m => m.error != null).length
@@ -66,7 +69,7 @@ export default defineEventHandler(async (event) => {
         succeeded: succeededCount,
         failed: failedCount
       },
-      methods
+      methods: sanitizeBackupMethods(methods)
     }
   }
 })

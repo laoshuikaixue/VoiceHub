@@ -4,6 +4,7 @@ import { and, desc, eq, gte, lte } from 'drizzle-orm'
 import { getClientIP } from '~~/server/utils/ip-utils'
 import { createApiError } from '~~/server/utils/apiError'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 
 // 输入验证函数
 function validateInput(body: any) {
@@ -50,7 +51,7 @@ function validateInput(body: any) {
 }
 
 export default defineEventHandler(async (event) => {
-  const startTime = Date.now()
+  const startTime = getServerTimestamp()
   const clientIP = getClientIP(event)
 
   try {
@@ -188,7 +189,7 @@ export default defineEventHandler(async (event) => {
       message: '排期草稿保存成功'
     }
 
-    console.log(`[Performance] 保存排期草稿耗时: ${Date.now() - startTime}ms`)
+    console.log(`[Performance] 保存排期草稿耗时: ${getServerTimestamp() - startTime}ms`)
 
     return responseData
   } catch (error: any) {
@@ -197,7 +198,7 @@ export default defineEventHandler(async (event) => {
       stack: error.stack,
       userId: event.context.user?.id,
       ip: clientIP,
-      duration: Date.now() - startTime
+      duration: getServerTimestamp() - startTime
     })
 
     // 根据错误类型返回适当的错误信息
@@ -208,7 +209,7 @@ export default defineEventHandler(async (event) => {
     // 对于未知错误，返回具体的错误信息
     throw createError({
       statusCode: 500,
-      message: error.message || '服务器内部错误，请稍后重试'
+      message: '服务器内部错误，请稍后重试'
     })
   }
 })

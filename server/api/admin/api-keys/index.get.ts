@@ -1,6 +1,7 @@
 import { apiKeyPermissions, apiKeys, db, users } from '~/drizzle/db'
 import { and, count, desc, eq, inArray, sql } from 'drizzle-orm'
 import { resolvePagination } from '~~/server/utils/pagination'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 /**
  * 获取API Key列表
@@ -143,7 +144,7 @@ export default defineEventHandler(async (event) => {
             try {
               const keyId = String(key.id)
               const expiresAt = key.expiresAt ? new Date(key.expiresAt) : null
-              const now = new Date()
+              const now = getServerDate()
 
               return {
                 ...key,

@@ -1,6 +1,7 @@
 import { createError, defineEventHandler, getQuery } from 'h3'
 import { and, count, db, eq, gte, songs } from '~/drizzle/db'
 import { sql } from 'drizzle-orm'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -11,7 +12,7 @@ export default defineEventHandler(async (event) => {
     const where = semester && semester !== 'all' ? { semester: semester } : {}
 
     // 获取最近30天的歌曲点播趋势
-    const thirtyDaysAgo = new Date()
+    const thirtyDaysAgo = getServerDate()
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
 
     // 构建where条件

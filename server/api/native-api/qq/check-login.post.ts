@@ -71,7 +71,7 @@ export default defineEventHandler(async (event) => {
   } catch (error: any) {
     throw createError({
       statusCode: 502,
-      message: error?.message || '检查 QQ 登录状态失败'
+      message: '检查 QQ 登录状态失败'
     })
   }
 })

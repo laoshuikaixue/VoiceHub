@@ -14,6 +14,7 @@ import {
 } from '~~/server/utils/important-notification-policy'
 import { resolveNotificationBatchReference } from '~~/server/utils/notification-history-policy'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -75,7 +76,7 @@ export default defineEventHandler(async (event) => {
   if (important) {
     try {
       const batchId = randomUUID()
-      const createdAt = new Date()
+      const createdAt = getServerDate()
       const senderSnapshot = createNotificationSenderSnapshot({
         id: user.id,
         name: user.name,

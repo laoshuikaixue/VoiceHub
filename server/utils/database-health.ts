@@ -1,10 +1,11 @@
 import { db, testConnection } from '~/drizzle/db'
 import { sql } from 'drizzle-orm'
+import { getServerTimestamp, getServerDate } from './serverTime.ts'
 
 // 数据库健康检查
 export async function checkDatabaseHealth() {
   try {
-    const startTime = Date.now()
+    const startTime = getServerTimestamp()
 
     // 基本连接测试
     const isConnected = await testConnection()
@@ -12,14 +13,14 @@ export async function checkDatabaseHealth() {
       return {
         status: 'unhealthy',
         message: 'Database connection failed',
-        responseTime: Date.now() - startTime
+        responseTime: getServerTimestamp() - startTime
       }
     }
 
     // 查询测试
     await db.execute(sql`SELECT 1 as test`)
 
-    const responseTime = Date.now() - startTime
+    const responseTime = getServerTimestamp() - startTime
 
     return {
       status: responseTime < 1000 ? 'healthy' : 'slow',
@@ -103,11 +104,11 @@ export async function getConnectionPoolStatus() {
 // 数据库性能指标
 export async function getDatabaseMetrics() {
   try {
-    const startTime = Date.now()
+    const startTime = getServerTimestamp()
 
     // 测试查询响应时间
     await db.execute(sql`SELECT 1`)
-    const responseTime = Date.now() - startTime
+    const responseTime = getServerTimestamp() - startTime
 
     // 获取数据库统计信息
     const stats = await db.execute(sql`
@@ -144,7 +145,7 @@ export async function getDatabaseMetrics() {
 export async function checkBackupStatus() {
   // 这里可以集成实际的备份服务
   return {
-    lastBackup: new Date().toISOString(),
+    lastBackup: getServerDate().toISOString(),
     status: 'completed',
     size: '0 MB' // 模拟数据
   }

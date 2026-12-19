@@ -3,7 +3,7 @@ import { createError, defineEventHandler, readBody } from 'h3'
 import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { and, eq, ne } from 'drizzle-orm'
-import { getServerTimestamp } from '~~/server/utils/serverTime'
+import { getServerTimestamp, getServerDate } from '~~/server/utils/serverTime'
 import { sendMeowNotification } from '~~/server/services/meowNotificationService'
 import {
   delStore,
@@ -107,7 +107,7 @@ export default defineEventHandler(async (event) => {
         .update(users)
         .set({
           meowNickname: meowId,
-          meowBoundAt: new Date()
+          meowBoundAt: getServerDate()
         })
         .where(eq(users.id, userId))
 

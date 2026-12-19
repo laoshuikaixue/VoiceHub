@@ -24,9 +24,10 @@ export default defineEventHandler(async (event) => {
       })
     }
   } catch (error: any) {
+    console.warn('[qq/avatar] 获取 QQ 用户头像失败:', error?.message || error)
     throw createError({
       statusCode: 502,
-      message: error?.message || '获取 QQ 用户头像失败'
+      message: '获取 QQ 用户头像失败'
     })
   }
 })

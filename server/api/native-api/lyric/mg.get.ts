@@ -1,4 +1,5 @@
 import { requestNetwork } from '~~/server/utils/music-source-plugins/network'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 
 // 咪咕 mrc 逐字歌词解密（TEA 算法）
 const DELTA = BigInt('2654435769')
@@ -210,9 +211,6 @@ export default defineEventHandler(async (event) => {
     console.error('[mg.lyric] 通过contentId获取歌词失败:', err)
     // 已带错误码的出站拒绝原样抛出，由客户端按 code 本地化
     if (err?.data?.code) throw err
-    throw createError({
-      statusCode: err.statusCode || 500,
-      message: err.message || '获取歌词失败'
-    })
+    rethrowSanitizedError(err, '获取歌词失败')
   }
 })

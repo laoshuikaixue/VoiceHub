@@ -1,5 +1,6 @@
 import { databaseManager } from '~~/server/utils/database-manager'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -17,7 +18,7 @@ export default defineEventHandler(async (event) => {
       success: true,
       message: `Successfully cleaned up ${cleanedCount} expired sessions`,
       cleanedCount,
-      timestamp: new Date().toISOString()
+      timestamp: getServerDate().toISOString()
     }
   } catch (error: any) {
     if (error.statusCode === 401) {

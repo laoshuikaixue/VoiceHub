@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
     console.warn('[qq/playlist-songs] 获取歌单歌曲失败:', error?.message || error)
     throw createError({
       statusCode: 502,
-      message: error?.message || '获取歌单歌曲失败'
+      message: '获取歌单歌曲失败'
     })
   }
 })

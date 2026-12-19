@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import { createApiError } from './apiError'
 import { SERVER_ERROR_CODES } from '../config/constants'
 import { checkDistributedRateLimit } from './rateLimiter'
-import { getServerTimestamp } from './serverTime'
+import { getServerTimestamp } from './serverTime.ts'
 import { getClientIP } from './ip-utils'
 
 const ANONYMOUS_RESOLVE_LIMIT = 10

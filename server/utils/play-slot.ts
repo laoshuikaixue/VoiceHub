@@ -1,5 +1,5 @@
 import { getBeijingDateString, getBeijingWeekday } from '~/utils/timeUtils'
-import { getServerDate } from './serverTime'
+import { getServerDate } from './serverTime.ts'
 
 /** 还原播放策略。恢复时重新起算自动开播的启用时间。 */
 export function readBroadcastPolicyBackup(record: Record<string, unknown>) {

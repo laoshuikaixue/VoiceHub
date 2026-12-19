@@ -2,6 +2,7 @@ import { db } from '~/drizzle/db'
 import { cardCodes } from '~/drizzle/schema'
 import { and, desc, eq, ilike, or, inArray } from 'drizzle-orm'
 import { setHeader } from 'h3'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -74,7 +75,6 @@ export default defineEventHandler(async (event) => {
     setHeader(event, 'Content-Disposition', 'attachment; filename="card-codes.csv"')
     return csv
   } catch (err: any) {
-    console.error('导出点歌券失败', err)
-    throw createError({ statusCode: err.statusCode || 500, message: err.message || '导出点歌券失败' })
+    rethrowSanitizedError(err, '导出点歌券失败', '导出点歌券失败')
   }
 })

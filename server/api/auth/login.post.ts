@@ -24,9 +24,10 @@ import { getPasswordSetupState } from '~~/server/utils/initial-password-policy'
 import { verifyAndConsumeCaptcha } from '~~/server/utils/captcha'
 import { createApiError } from '~~/server/utils/apiError'
 import { createAuthSession } from '~~/server/utils/auth-session'
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async (event) => {
-  const startTime = Date.now()
+  const startTime = getServerTimestamp()
 
   try {
     const body = await readBody(event)
@@ -243,7 +244,7 @@ export default defineEventHandler(async (event) => {
       path: '/'
     })
 
-    const processingTime = Date.now() - startTime
+    const processingTime = getServerTimestamp() - startTime
     console.log(`Login for ${user.username} processed in ${processingTime}ms`)
 
     const requirePasswordChange = await resolveRequirePasswordChange(user)
@@ -271,7 +272,7 @@ export default defineEventHandler(async (event) => {
       }
     }
   } catch (error: any) {
-    const errorTime = Date.now() - startTime
+    const errorTime = getServerTimestamp() - startTime
     console.error(`Login error after ${errorTime}ms:`, error)
 
     if (error.statusCode) {

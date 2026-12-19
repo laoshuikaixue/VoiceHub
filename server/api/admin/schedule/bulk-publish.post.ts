@@ -18,7 +18,7 @@ import {
   restoreReplayRequestsToPending
 } from '~~/server/utils/scheduleReplayBinding'
 import { assertSchedulePlacement, loadSongTitleMap } from '~~/server/utils/schedulePlacementConstraint'
-import { getServerDate } from '~~/server/utils/serverTime'
+import { getServerDate, getServerTimestamp } from '~~/server/utils/serverTime'
 
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 export default defineEventHandler(async (event) => {
@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
     })
 
   const clientIP = getClientIP(event)
-  const startTime = Date.now()
+  const startTime = getServerTimestamp()
 
   try {
     // 解析日期
@@ -288,7 +288,7 @@ export default defineEventHandler(async (event) => {
       )
     }
 
-    console.log(`[Performance] 批量发布排期耗时: ${Date.now() - startTime}ms`)
+    console.log(`[Performance] 批量发布排期耗时: ${getServerTimestamp() - startTime}ms`)
 
     await recordAdminAudit(event, 'schedule.bulk-publish', {
       targetType: 'schedule',
@@ -310,8 +310,8 @@ export default defineEventHandler(async (event) => {
 
     if (error.statusCode) throw error
     throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || '发布排期失败'
+      statusCode: 500,
+      message: '发布排期失败'
     })
   }
 })

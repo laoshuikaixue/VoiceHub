@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { RedisClientType } from 'redis'
 import { buildRedisKey, getRedisClient, isRedisConfigured } from './redis'
-import { getServerTimestamp } from './serverTime'
+import { getServerTimestamp } from './serverTime.ts'
 
 interface MemoryRecord {
   value: string

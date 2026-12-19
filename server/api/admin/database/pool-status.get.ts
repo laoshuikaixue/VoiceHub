@@ -1,4 +1,5 @@
 import { databaseManager } from '~~/server/utils/database-manager'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async () => {
   try {
@@ -7,7 +8,7 @@ export default defineEventHandler(async () => {
 
     return {
       ...poolStatus,
-      timestamp: new Date().toISOString()
+      timestamp: getServerDate().toISOString()
     }
   } catch (error: any) {
     if (error.statusCode === 401) {

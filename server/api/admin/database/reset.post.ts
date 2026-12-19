@@ -27,6 +27,7 @@ import { ne, sql } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { quarantineStorageForRestore, storageClearOrder } from '~~/server/utils/storage/file-backup'
 import { lockStorage } from '~~/server/utils/storage/file-store'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 
 function getFirstRow<T>(result: any): T | undefined {
   return result?.rows?.[0] ?? result?.[0]
@@ -107,7 +108,7 @@ async function resetAutoIncrementSequences() {
       }
     } catch (error) {
       console.warn(`重置 ${table.name} 表序列失败: ${error.message}`)
-      results.push({ table: table.name, success: false, error: error.message })
+      results.push({ table: table.name, success: false, error: '重置序列失败' })
     }
   }
   return results
@@ -275,7 +276,7 @@ export default defineEventHandler(async (event) => {
       console.error('重置数据库失败:', error)
       throw createError({
         statusCode: 500,
-        message: `重置数据库失败：${error.message}`
+        message: '重置数据库失败'
       })
     }
 
@@ -290,9 +291,6 @@ export default defineEventHandler(async (event) => {
 
     return resetResults
   } catch (error) {
-    throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || '服务器内部错误'
-    })
+    rethrowSanitizedError(error, '服务器内部错误')
   }
 })

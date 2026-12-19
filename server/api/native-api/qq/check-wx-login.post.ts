@@ -58,9 +58,10 @@ export default defineEventHandler(async (event) => {
       }
     }
   } catch (error: any) {
+    console.warn('[qq/check-wx-login] 检查微信登录状态失败:', error?.message || error)
     throw createError({
       statusCode: 502,
-      message: error?.message || '检查微信登录状态失败'
+      message: '检查微信登录状态失败'
     })
   }
 })

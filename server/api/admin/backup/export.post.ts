@@ -3,6 +3,7 @@ import { db } from '~/drizzle/db'
 import { isServerlessRuntime } from '~~/server/utils/serverless-runtime'
 import { pluginBackupTables } from '~~/server/utils/music-source-plugins/backup'
 import { storageBackupTables } from '~~/server/utils/storage/file-backup'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 import {
   adminAuditLogs,
   apiKeys,
@@ -36,6 +37,7 @@ import { inArray } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { promises as fs } from 'fs'
 import path from 'path'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -68,7 +70,7 @@ export default defineEventHandler(async (event) => {
     } = {
       metadata: {
         version: '1.0',
-        timestamp: new Date().toISOString(),
+        timestamp: getServerDate().toISOString(),
         creator: user.username,
         description: '',
         backupType: 'custom',
@@ -502,18 +504,18 @@ export default defineEventHandler(async (event) => {
 
     if (isSystemConfigBackup) {
       backupData.metadata.backupType = 'system'
-      backupData.metadata.description = `系统配置备份 - ${new Date().toLocaleString('zh-CN')}`
+      backupData.metadata.description = `系统配置备份 - ${getServerDate().toLocaleString('zh-CN')}`
     } else if (tables === 'users') {
       backupData.metadata.backupType = 'users'
-      backupData.metadata.description = `用户数据备份 - ${new Date().toLocaleString('zh-CN')}`
+      backupData.metadata.description = `用户数据备份 - ${getServerDate().toLocaleString('zh-CN')}`
     } else if (tables === 'all') {
       backupData.metadata.backupType = 'full'
-      backupData.metadata.description = `完整数据库备份 - ${new Date().toLocaleString('zh-CN')}`
+      backupData.metadata.description = `完整数据库备份 - ${getServerDate().toLocaleString('zh-CN')}`
     } else if (tables === 'songs') {
       backupData.metadata.backupType = 'songs'
-      backupData.metadata.description = `歌曲数据备份 - ${new Date().toLocaleString('zh-CN')}`
+      backupData.metadata.description = `歌曲数据备份 - ${getServerDate().toLocaleString('zh-CN')}`
     } else {
-      backupData.metadata.description = `自定义数据库备份 - ${new Date().toLocaleString('zh-CN')}`
+      backupData.metadata.description = `自定义数据库备份 - ${getServerDate().toLocaleString('zh-CN')}`
     }
 
     let totalRecords = 0
@@ -567,7 +569,7 @@ export default defineEventHandler(async (event) => {
         console.error(`备份表 ${tableName} 失败:`, error)
         throw createError({
           statusCode: 500,
-          message: `备份表 ${tableName} 失败：${error.message}`
+          message: `备份表 ${tableName} 失败`
         })
       }
     }
@@ -575,7 +577,7 @@ export default defineEventHandler(async (event) => {
     backupData.metadata.totalRecords = totalRecords
 
     // 生成备份文件名（用于下载）
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const timestamp = getServerDate().toISOString().replace(/[:.]/g, '-')
     let filePrefix = 'database-backup'
 
     if (tables === 'users') {
@@ -666,10 +668,6 @@ export default defineEventHandler(async (event) => {
       }
     }
   } catch (error: any) {
-    console.error('创建数据库备份失败:', error)
-    throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || '创建数据库备份失败'
-    })
+    rethrowSanitizedError(error, '创建数据库备份失败', '创建数据库备份失败:')
   }
 })

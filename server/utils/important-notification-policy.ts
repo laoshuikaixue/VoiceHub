@@ -1,3 +1,4 @@
+import { getServerDate } from './serverTime.ts'
 export const NOTIFICATION_TITLE_MAX_LENGTH = 200
 export const NOTIFICATION_CONTENT_MAX_LENGTH = 20000
 export const NOTIFICATION_SOURCES = {
@@ -57,12 +58,12 @@ export const shouldDeliverSystemNotification = (
 export const shouldRetainNotificationHistory = (type: string, source: string): boolean =>
   type === 'SYSTEM_NOTICE' && source === NOTIFICATION_SOURCES.ADMIN_MANUAL
 
-export const createNotificationReadUpdate = (updatedAt = new Date()) => ({
+export const createNotificationReadUpdate = (updatedAt = getServerDate()) => ({
   read: true as const,
   updatedAt
 })
 
-export const createNotificationUserDeleteUpdate = (updatedAt = new Date()) => ({
+export const createNotificationUserDeleteUpdate = (updatedAt = getServerDate()) => ({
   userDeleted: true as const,
   read: true as const,
   updatedAt

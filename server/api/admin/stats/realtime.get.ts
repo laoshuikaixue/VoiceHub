@@ -4,11 +4,12 @@ import { songs, users, userIdentities, votes } from '~/drizzle/schema'
 import { count, eq, gte, inArray } from 'drizzle-orm'
 import { getBeijingHour, getBeijingStartOfDay } from '~/utils/timeUtils'
 import { resolveAvatarSource } from '~~/server/utils/user-avatar'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async () => {
   try {
     // 获取当前时间相关的日期
-    const now = new Date()
+    const now = getServerDate()
     const today = getBeijingStartOfDay() // 使用北京时间的一天开始
     const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000)
     const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000)

@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getQuery, setHeader } from 'h3'
 import { promises as fs } from 'fs'
 import path from 'path'
 import { isSafeBackupFilename } from '~~/server/utils/backup-filename'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -55,10 +56,6 @@ export default defineEventHandler(async (event) => {
       })
     }
   } catch (error: any) {
-    console.error('下载备份文件失败:', error)
-    throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || '下载备份文件失败'
-    })
+    rethrowSanitizedError(error, '下载备份文件失败', '下载备份文件失败:')
   }
 })

@@ -49,6 +49,6 @@ export default defineEventHandler(async (event) => {
       summary: { chatId, error: safeError || 'Telegram Bot 连接测试失败' },
       result: ADMIN_AUDIT_RESULT.FAILURE
     })
-    return { success: false, message: err.message || 'Telegram Bot 连接测试失败' }
+    return { success: false, message: 'Telegram Bot 连接测试失败' }
   }
 })

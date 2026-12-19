@@ -2,6 +2,7 @@ import { createError, defineEventHandler, readBody } from 'h3'
 import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { and, eq, ne } from 'drizzle-orm'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -65,7 +66,7 @@ export default defineEventHandler(async (event) => {
       .update(users)
       .set({
         meowNickname: nickname,
-        meowBoundAt: new Date()
+        meowBoundAt: getServerDate()
       })
       .where(eq(users.id, userId))
 

@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getQuery } from 'h3'
 import { db } from '~/drizzle/db'
 import { songs, users } from '~/drizzle/schema'
 import { and, count, eq, gte, sql } from 'drizzle-orm'
+import { getServerDate } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -31,7 +32,7 @@ export default defineEventHandler(async (event) => {
     const averageSongsPerUser = totalUsers > 0 ? totalSongRequests / totalUsers : 0
 
     // 4. 获取最近活跃用户
-    const oneWeekAgo = new Date()
+    const oneWeekAgo = getServerDate()
     oneWeekAgo.setDate(oneWeekAgo.getDate() - 7)
 
     const recentWhereCondition = songWhereCondition

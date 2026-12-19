@@ -2,6 +2,7 @@ import { db } from '~/drizzle/db'
 import { cardCodes } from '~/drizzle/schema'
 import { inArray } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event) ?? {}
@@ -116,7 +117,6 @@ export default defineEventHandler(async (event) => {
       skipped: uniqueCodes.length - insertCodes.length
     }
   } catch (err: any) {
-    console.error('创建点歌券失败', err)
-    throw createError({ statusCode: err.statusCode || 500, message: err.message || '创建点歌券失败' })
+    rethrowSanitizedError(err, '创建点歌券失败', '创建点歌券失败')
   }
 })

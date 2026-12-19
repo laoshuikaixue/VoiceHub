@@ -4,7 +4,7 @@ import { astrbotBindTickets, astrbotBindings, systemSettings } from '~/drizzle/s
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { createApiError } from './apiError'
 import { ASTRBOT_PLATFORMS, isAstrbotPlatformEnabled } from './astrbot-platforms'
-import { getServerDate } from './serverTime'
+import { getServerDate } from './serverTime.ts'
 
 type TicketReader = Pick<typeof db, 'select'>
 
