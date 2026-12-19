@@ -53,7 +53,6 @@ function normalizeSlots(rows: any[]): ActiveRequestTimeSlot[] {
 
 function buildAssignment(
   slot: ActiveRequestTimeSlot,
-  accepted: number,
   allSlots: ActiveRequestTimeSlot[],
   kind: RequestTimeSubmissionKind,
   autoAssigned: boolean
@@ -68,11 +67,16 @@ function buildAssignment(
     priority: slot.priority,
     acceptMode: slot.acceptMode,
     expected: slot.expected,
-    accepted,
-    remaining: slot.expected > 0 ? Math.max(0, slot.expected - accepted) : null,
+    accepted: slot.accepted,
+    remaining: slot.expected > 0 ? Math.max(0, slot.expected - slot.accepted) : null,
     degraded: slot.priority < highestCompatiblePriority,
     autoAssigned
   }
+}
+
+/** 在点歌券与用户锁之前锁定计划写入，锁随投稿事务结束释放。 */
+export async function lockRequestTimeForSubmission(tx: any): Promise<void> {
+  await tx.execute(sql`LOCK TABLE ${requestTimes} IN SHARE ROW EXCLUSIVE MODE`)
 }
 
 async function tryIncrementSlotQuota(tx: any, slotId: number, currentTime: string): Promise<any | null> {
@@ -105,6 +109,7 @@ export async function assignRequestTimeForSubmission(
   }
 ): Promise<RequestTimeAssignment> {
   const { currentTime, submissionKind, selectedId } = options
+  await lockRequestTimeForSubmission(tx)
   const rows = await tx
     .select()
     .from(requestTimes)
@@ -117,7 +122,7 @@ export async function assignRequestTimeForSubmission(
     )
   const slots = normalizeSlots(rows || [])
 
-  if (slots.length === 0) {
+  if (slots.length === 0 && selectedId === null) {
     throw createApiError(
       403,
       SERVER_ERROR_CODES.SONG_REQUEST_TIME_CLOSED,
@@ -211,7 +216,7 @@ export async function assignRequestTimeForSubmission(
       )
     }
 
-    return buildAssignment(selected, Number(updated.accepted) || 0, slots, submissionKind, false)
+    return buildAssignment(normalizeSlots([updated])[0], slots, submissionKind, false)
   }
 
   const evaluation = evaluateRequestTimeSlots(slots, submissionKind)
@@ -231,7 +236,7 @@ export async function assignRequestTimeForSubmission(
   for (const candidate of ordered) {
     const updated = await tryIncrementSlotQuota(tx, candidate.id, currentTime)
     if (updated) {
-      return buildAssignment(candidate, Number(updated.accepted) || 0, slots, submissionKind, true)
+      return buildAssignment(normalizeSlots([updated])[0], slots, submissionKind, true)
     }
   }
 

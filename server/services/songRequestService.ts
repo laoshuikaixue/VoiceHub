@@ -36,7 +36,7 @@ import {
 import { SERVER_ERROR_CODES, SONG_DURATION_MAX_SECONDS, SONG_DURATION_MIN_SECONDS, SUBMISSION_NOTE_MAX_LENGTH, SUBMISSION_NOTE_STATUS } from '~~/server/config/constants'
 import { normalizeForMatch } from '~~/server/utils/song-name-normalize'
 import { resolveSubmissionRestrictionPolicy } from '~~/server/utils/submission-restriction-policy'
-import { assignRequestTimeForSubmission, type RequestTimeAssignment } from '~~/server/utils/requestTimeAssignment'
+import { assignRequestTimeForSubmission, lockRequestTimeForSubmission, type RequestTimeAssignment } from '~~/server/utils/requestTimeAssignment'
 import { z } from 'zod'
 import { readSelection } from '~~/server/utils/music-source-plugins/resolver'
 
@@ -474,6 +474,9 @@ export async function requestSongForUser(
     let requestTimeAssignment: RequestTimeAssignment | null = null
 
     const song = await db.transaction(async (tx) => {
+      if (systemSettingsData?.enableRequestTimeLimitation && !isAdmin) {
+        await lockRequestTimeForSubmission(tx)
+      }
       let providedCardCodeId: number | null = null
       const providedCardCode = requestBody.cardCode ? requestBody.cardCode.trim().toUpperCase() : ''
 
@@ -585,7 +588,7 @@ export async function requestSongForUser(
       if (systemSettingsData?.enableRequestTimeLimitation && !isAdmin) {
         const submissionKind = providedCardCodeId ? 'CARD_CODE' : 'NORMAL'
         requestTimeAssignment = await assignRequestTimeForSubmission(tx, {
-          currentTime: requestTimeNow,
+          currentTime: getBeijingTimeISOString(),
           submissionKind,
           selectedId: requestBody.requestTimeId ?? null
         })

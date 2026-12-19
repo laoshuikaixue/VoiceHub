@@ -1052,7 +1052,7 @@ VoiceHub/
 │       ├── platforms.ts       # 平台元数据共享（白名单/显示名/图标）
 │       ├── playbackSource.ts  # 歌曲可播来源判定与自定义直链读取（唯一权威）
 │       ├── playerLayout.ts    # 播放器布局模式与自由拖拽坐标解析
-│       ├── requestTime.ts     # 投稿计划优先级、投稿属性匹配与生效层级规则（前后端共用）
+│       ├── requestTime.ts     # 投稿计划优先级、投稿属性匹配与生效层级规则
 │       ├── blacklist.ts       # 歌曲类型黑名单候选值共享（语种/曲风）
 │       ├── sentryUpstreamMusicErrors.ts # Sentry 上游音源错误过滤
 │       ├── preview-duration.ts # 播放地址时长与歌曲时长比对（试听片段检测）
@@ -1063,11 +1063,11 @@ VoiceHub/
 │       ├── storage-upload.ts # 通用文件直传流程（签发、PUT、完成校验）
 │       ├── storage-cover.ts # 站内封面地址生成与解析
 │       ├── audio-metadata.ts # 音频标签解析与文件名回退
-│       ├── storageProviders.ts # 存储厂商展示副本（与服务端预设契约一致）
+│       ├── storageProviders.ts # 存储厂商展示副本
 │       ├── neteaseApi.ts      # 网易云音乐API
 │       ├── neteaseCatalog.ts  # 网易云曲库播放响应的歌曲、音质与试听标记核验
 │       ├── qqCookie.ts        # QQ音乐登录Cookie存取与续期广播
-│       ├── qqUserLibrary.ts   # QQ音乐用户资料库（歌单/最近播放）
+│       ├── qqUserLibrary.ts   # QQ音乐用户资料库
 │       ├── oauth-register.ts  # OAuth注册工具
 │       ├── email-verification.ts # 注册邮箱验证码
 │       ├── embedded-browser.ts # 微信/QQ内置浏览器UA检测
@@ -1077,7 +1077,7 @@ VoiceHub/
 │       ├── oauth.ts           # OAuth工具
 │       ├── autoSchedule.ts    # 自动排期算法
 │       ├── schedule-duration.ts # 排期时长汇总与播出结束估算
-│       ├── schedulePlayTime.ts # 排期播出时段判定（带时段排期统计）
+│       ├── schedulePlayTime.ts # 排期播出时段判定
 │       ├── schedulePlaylist.ts # 排期队列身份匹配与续播位置
 │       ├── schedulePlaylistRefresh.ts # 排期队列按需串行刷新与旧结果丢弃
 │       ├── timeUtils.ts       # 时间工具
@@ -1184,7 +1184,7 @@ VoiceHub/
 │   │   │   │   └── send.post.ts     # 发送通知
 │   │   │   ├── permissions/         # 权限矩阵API
 │   │   │   │   ├── matrix.get.ts    # 读取角色权限模板与持有者统计
-│   │   │   │   └── matrix.put.ts    # 保存角色权限模板（安全阀校验）
+│   │   │   │   └── matrix.put.ts    # 保存角色权限模板
 │   │   │   ├── playback/            # 播放控制API
 │   │   │   │   ├── [id].put.ts      # 保存时段播出策略
 │   │   │   │   ├── control.post.ts  # 播出控制命令
@@ -1268,7 +1268,7 @@ VoiceHub/
 │   │   │   └── users/               # 用户管理API
 │   │   │       ├── [id]/            # 用户详情操作子目录
 │   │   │       │   ├── permissions.get.ts # 读取用户显式授权与有效权限
-│   │   │       │   ├── permissions.put.ts # 设置用户显式授权（越权与安全阀校验）
+│   │   │       │   ├── permissions.put.ts # 设置用户显式授权
 │   │   │       │   ├── reset-password.post.ts # 重置用户密码
 │   │   │       │   ├── songs.get.ts     # 获取用户点歌记录
 │   │   │       │   ├── status-logs.get.ts # 获取用户状态变更日志
@@ -1374,7 +1374,7 @@ VoiceHub/
 │   │   ├── notifications/  # 通知系统API
 │   │   │   ├── astrbot/             # AstrBot 绑定码、状态、解绑与测试推送
 │   │   │   │   ├── bind-code.post.ts # 发放指定平台的绑定码
-│   │   │   │   ├── bind-ticket.get.ts # 预览绑定链接（只读，不落库）
+│   │   │   │   ├── bind-ticket.get.ts # 预览绑定链接
 │   │   │   │   ├── bind-ticket.post.ts # 登录后确认绑定链接
 │   │   │   │   ├── status.get.ts     # 查询四平台绑定状态
 │   │   │   │   ├── test.post.ts      # 向当前绑定目标发送测试推送
@@ -1404,7 +1404,7 @@ VoiceHub/
 │   │   │   │   ├── song-resolve.post.ts # 机器人侧分享链接解析点歌
 │   │   │   │   ├── song-request.post.ts # 机器人侧点歌投稿
 │   │   │   │   ├── password-reset.post.ts # 私聊会话授权后的两步密码重置
-│   │   │   │   └── weekly-schedule.get.ts # 本周歌单（支持 format=text 纯文本）
+│   │   │   │   └── weekly-schedule.get.ts # 本周歌单
 │   │   ├── open/           # 开放API（无需认证）
 │   │   │   ├── card-codes/          # 点歌券开放API
 │   │   │   │   └── delete.post.ts   # 删除点歌券（兼容不支持 DELETE body 的代理）
@@ -1575,9 +1575,9 @@ VoiceHub/
 │   │   ├── requestTimeAssignment.ts # 事务内投稿计划分配：优先级、同层随机、满额降级与名额扣减
 │   │   ├── requestTimeValidation.ts # 投稿计划优先级/投稿属性/时间范围字段格式校验
 │   │   ├── jwt-enhanced.ts # JWT工具
-│   │   ├── log-export.ts   # 日志导出（CSV 转义防公式注入 / JSONL）
+│   │   ├── log-export.ts   # 日志导出
 │   │   ├── log-manager.ts  # 日志管理工具
-│   │   ├── log-query.ts    # 日志列表与导出的共用筛选条件（北京日界）
+│   │   ├── log-query.ts    # 日志列表与导出的共用筛选条件
 │   │   ├── log-retention.ts # 数据库日志保留策略与清理
 │   │   ├── log-settings.ts # 日志级别与保留天数规范化
 │   │   ├── music-source-plugins/ # LX Music 与 MusicFree 音源插件运行时、沙箱与凭证管理
@@ -1585,7 +1585,7 @@ VoiceHub/
 │   │   │   ├── backup.ts    # 插件表备份清单与恢复写入
 │   │   │   ├── errors.ts    # 插件错误码构造
 │   │   │   ├── guest.js     # 注入沙箱的宿主环境与 __inspect/__invoke
-│   │   │   ├── manifest.ts  # 部署快照模块转发（实际快照为构建产物）
+│   │   │   ├── manifest.ts  # 部署快照模块转发
 │   │   │   ├── network.ts   # 出站请求校验、重定向与体积限制
 │   │   │   ├── platform.ts  # plugin:/musicfree: 平台键解析
 │   │   │   ├── prepare.ts   # 沙箱预置环境打包与脚本下载
@@ -1644,8 +1644,8 @@ VoiceHub/
 │   │   │   ├── file-verify.ts # 对象校验、条件复制与流式转存
 │   │   │   ├── presets.ts   # 厂商预设与端点/公网地址模板
 │   │   │   ├── provider.ts  # 配置解析与校验
-│   │   │   ├── s3-presign.ts # SigV4 预签名引擎（path/virtual 寻址）
-│   │   │   ├── self-check.ts # 一键自检（上传/读取/复制/删除/公网/CORS）
+│   │   │   ├── s3-presign.ts # SigV4 预签名引擎
+│   │   │   ├── self-check.ts # 一键自检
 │   │   │   ├── settings.ts  # 从 SystemSettings 读取存储配置
 │   │   │   ├── song-access.ts # 播放地址按歌曲可见性续签
 │   │   │   ├── test-config.ts # 自检配置合并与复用凭据目标一致性校验

@@ -47,6 +47,7 @@ import { restoreCardCodeAssignmentRecord, syncRestoredCardCodeAssignment } from 
 import { syncAllSequences } from '~~/server/utils/sequence-sync'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { sanitizeRestoredStorageKey } from '~~/server/utils/storage/song-storage'
+import { normalizeRequestTimeAcceptMode, normalizeRequestTimePriority } from '~~/app/utils/requestTime'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -759,6 +760,8 @@ export default defineEventHandler(async (event) => {
               endTime: new Date(record.endTime),
               enabled: record.enabled !== undefined ? record.enabled : true,
               description: record.description || null,
+              priority: normalizeRequestTimePriority(record.priority),
+              acceptMode: normalizeRequestTimeAcceptMode(record.acceptMode),
               expected: record.expected || 0,
               accepted: record.accepted || 0,
               past: record.past !== undefined ? record.past : false,

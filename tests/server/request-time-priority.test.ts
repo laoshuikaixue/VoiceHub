@@ -33,7 +33,7 @@ async function loadWithFixture(entryUrl: URL, modules: Record<string, string>) {
         setup(builder) {
           builder.onResolve({ filter: /^~~\/app\/utils\/requestTime$/ }, () => ({ path: sharedPath }))
           builder.onResolve(
-            { filter: /^(drizzle-orm|~\/drizzle\/schema|~~\/server\/utils\/apiError|~~\/server\/config\/constants|~~\/server\/utils\/system-settings-helper)$/ },
+            { filter: /^(h3|drizzle-orm|~\/|~~\/)/ },
             (args) => ({ path: args.path, namespace: 'fixture' })
           )
           builder.onLoad({ filter: /.*/, namespace: 'fixture' }, (args) => ({
@@ -93,6 +93,7 @@ function slot(overrides: Record<string, any> = {}) {
 
 function createAssignmentTx(initial: any[], hooks: { beforeUpdate?: (row: any) => void } = {}) {
   const rows = initial.map((row) => ({ ...row }))
+  let locked = false
 
   const valueOf = (operand: any, row: any) =>
     operand && operand.table ? row[operand.key] : operand
@@ -123,6 +124,14 @@ function createAssignmentTx(initial: any[], hooks: { beforeUpdate?: (row: any) =
   }
 
   const tx: any = {
+    async execute(statement: any) {
+      assert.match(statement.strings.join(''), /LOCK TABLE.*SHARE ROW EXCLUSIVE MODE/s)
+      if (!locked) {
+        // 已持有写锁的事务先提交；表锁取得后，其他写入等待本事务结束。
+        for (const row of rows) hooks.beforeUpdate?.(row)
+        locked = true
+      }
+    },
     select() {
       let predicate: any
       let limit: number | null = null
@@ -166,7 +175,7 @@ function createAssignmentTx(initial: any[], hooks: { beforeUpdate?: (row: any) =
                   const updated: any[] = []
                   for (const row of rows) {
                     // 并发窗口：在条件更新真正执行前修改数据，用于模拟被其他请求抢满
-                    hooks.beforeUpdate?.(row)
+                    if (!locked) hooks.beforeUpdate?.(row)
                     if (!matches(predicate, row)) continue
                     if (changes.accepted?.__sql) {
                       row.accepted = row.accepted + 1
@@ -629,6 +638,126 @@ test('无匹配属性/全部满额/无有效计划分别返回对应错误码', 
       }),
     'SONG_REQUEST_TIME_CLOSED'
   )
+})
+
+test('接收方式并发改为仅点歌券且仍未满时，普通投稿不能扣额', async () => {
+  for (const selectedId of [null, 1]) {
+    const { tx, rows } = createAssignmentTx(
+      [slot({ id: 1, priority: 5, expected: 10 }), slot({ id: 2, priority: 1 })],
+      { beforeUpdate(row) { if (row.id === 1) row.acceptMode = 'CARD_CODE' } }
+    )
+    const action = () => assignRequestTimeForSubmission(tx, { currentTime, submissionKind: 'NORMAL', selectedId })
+    if (selectedId === null) assert.equal((await action()).id, 2)
+    else await expectApiError(action, 'SONG_REQUEST_TIME_SELECTED_ACCEPT_MISMATCH')
+    assert.equal(rows[0].accepted, 0)
+    assert.equal(rows[1].accepted, selectedId === null ? 1 : 0)
+  }
+})
+
+test('候选降级或其他计划升层后，自动重新选最高层，手动选择拒绝改派', async () => {
+  for (const changedId of [1, 2]) {
+    for (const selectedId of [null, 1]) {
+      const { tx, rows } = createAssignmentTx(
+        [slot({ id: 1, priority: 5 }), slot({ id: 2, priority: 2 })],
+        { beforeUpdate(row) { if (row.id === changedId) row.priority = changedId === 1 ? 1 : 9 } }
+      )
+      const action = () => assignRequestTimeForSubmission(tx, { currentTime, submissionKind: 'NORMAL', selectedId })
+      if (selectedId === null) assert.equal((await action()).id, 2)
+      else await expectApiError(action, 'SONG_REQUEST_TIME_SELECTED_INVALID')
+      assert.equal(rows[0].accepted, 0)
+      assert.equal(rows[1].accepted, selectedId === null ? 1 : 0)
+    }
+  }
+})
+
+test('容量并发缩减后，成功响应使用实际容量和剩余额', async () => {
+  for (const selectedId of [null, 1]) {
+    const { tx, rows } = createAssignmentTx(
+      [slot({ expected: 10, accepted: 1 })],
+      { beforeUpdate(row) { row.expected = 2 } }
+    )
+    const result = await assignRequestTimeForSubmission(tx, { currentTime, submissionKind: 'NORMAL', selectedId })
+    assert.equal(rows[0].accepted, 2)
+    assert.equal(result.expected, 2)
+    assert.equal(result.accepted, 2)
+    assert.equal(result.remaining, 0)
+  }
+})
+
+const restoreModules: Record<string, string> = {
+  ...assignmentModules,
+  'h3': `export const defineEventHandler = fn => fn; export const readBody = async event => event.body;`,
+  '~/drizzle/db': `export const db = { transaction: fn => globalThis.__requestTimeRestoreDb.transaction(fn) };`,
+  '~/drizzle/schema': assignmentModules['~/drizzle/schema'] + `
+    export const adminAuditLogs={}, apiKeyPermissions={}, apiKeys={}, apiLogs={}, cardCodeRedeemLogs={}, cardCodes={},
+      collaborationLogs={}, emailTemplates={}, gradeClass={}, notificationSettings={}, notifications={}, playTimes={},
+      schedules={}, semesters={}, songBlacklists={}, songCollaborators={}, songReplayRequests={}, songs={}, systemSettings={},
+      userIdentities={}, users={}, userStatusLogs={}, votes={};`,
+  '~~/server/utils/permission-admin': `export const normalizeSubmittedTemplates = value => value;`,
+  '~~/app/utils/admin-permissions': `export const hasAdminPermission = () => true;
+    export const normalizePermissionTokens = value => value; export const PRIV_ORGANIZATION_LABEL = 'organization-label';`,
+  '~/utils/organization-labels': `export const ORGANIZATION_LABEL_FIELDS = []; export const parseOrganizationLabel = value => value;`,
+  '~~/server/utils/music-source-plugins/backup': `export const restorePluginRecord = async () => {};`,
+  '~~/server/utils/storage/file-backup': `export const quarantineStorageForRestore = async () => {};
+    export const restoreStorageRecord = async () => {};`,
+  '~~/server/utils/restoreScheduleSongPool': `export const restoreScheduleSongPoolRecord = async () => {};`,
+  '~~/server/api/admin/system-settings/secretMask': `export const omitMaskedSystemSettingsSecrets = value => value;`,
+  '~~/server/utils/astrbot-backup': `export const restoreAstrbotBindings = async () => {};`,
+  '~~/server/utils/play-time-default': `export const clearDefaultPlayTime = async () => {};`,
+  '~~/server/utils/play-slot': `export const readBroadcastPolicyBackup = () => ({});`,
+  '~~/server/services/broadcastPlayback': `export const prepareBroadcastSafetyChange = async () => {};`,
+  '~~/server/utils/theme-config': `export const validateThemeConfig = () => {};`,
+  '~~/server/utils/system-settings-defaults': `export const normalizeScheduleVisibilitySettings = value => value;`,
+  '~~/server/utils/serverTime': `export const getServerDate = () => new Date('2026-12-10T04:00:00Z');`,
+  '~~/server/utils/card-code-backup': `export const restoreCardCodeAssignmentRecord = async () => {};
+    export const syncRestoredCardCodeAssignment = async () => {};`,
+  '~~/server/utils/sequence-sync': `export const syncAllSequences = async () => {};`,
+  '~~/server/utils/admin-audit': `export const recordAdminAudit = async () => {};`,
+  '~~/server/utils/storage/song-storage': `export const sanitizeRestoredStorageKey = value => value;`,
+  '~~/server/services/smtpService': `export const SmtpService = {};`
+}
+
+const { default: restoreChunk } = await loadWithFixture(
+  new URL('../../server/api/admin/backup/restore-chunk.post.ts', import.meta.url),
+  restoreModules
+)
+
+test('分块恢复的新建与更新保留计划分配规则，并归一化旧备份及非法字段', async () => {
+  const cases = [
+    { fields: { priority: '900', acceptMode: 'CARD_CODE' }, priority: 900, acceptMode: 'CARD_CODE' },
+    { fields: {}, priority: 1, acceptMode: 'ANY' },
+    { fields: { priority: 1000, acceptMode: 'UNKNOWN' }, priority: 1, acceptMode: 'ANY' }
+  ]
+  try {
+    for (const mode of ['merge', 'overwrite']) {
+      for (const exists of [false, true]) {
+        for (const fixture of cases) {
+          let saved: any = exists ? slot({ priority: 7, acceptMode: 'NORMAL' }) : null
+          const tx = {
+            query: { requestTimes: { findFirst: async () => saved } },
+            insert() {
+              return { values: async (values: any) => { saved = { priority: 1, acceptMode: 'ANY', ...values } } }
+            },
+            update() {
+              return { set: (values: any) => ({ where: async () => { saved = { ...saved, ...values } } }) }
+            }
+          }
+          ;(globalThis as any).__requestTimeRestoreDb = { transaction: (fn: any) => fn(tx) }
+          const result = await restoreChunk({
+            context: { user: { id: 1, role: 'SUPER_ADMIN' } },
+            body: { tableName: 'requestTimes', mode, records: [slot({ ...fixture.fields })] }
+          })
+          assert.equal(result.stats.errors, 0)
+          assert.equal(result.stats.created, exists ? 0 : 1)
+          assert.equal(result.stats.updated, exists ? 1 : 0)
+          assert.equal(saved.priority, fixture.priority)
+          assert.equal(saved.acceptMode, fixture.acceptMode)
+        }
+      }
+    }
+  } finally {
+    delete (globalThis as any).__requestTimeRestoreDb
+  }
 })
 
 // ---------- 创建时的字段格式校验 ----------
