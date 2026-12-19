@@ -447,7 +447,7 @@ export default defineEventHandler(async (event) => {
       },
       requestTimes: {
         query: () => db.select().from(requestTimes),
-        description: '请求时段'
+        description: '投稿计划'
       }
     }
 

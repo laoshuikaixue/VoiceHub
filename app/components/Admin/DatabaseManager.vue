@@ -550,7 +550,7 @@ const defaultTableOptions = [
   { label: '系统设置表', value: 'SystemSettings' },
   { label: '歌曲黑名单表', value: 'SongBlacklist' },
   { label: '歌曲重播申请表', value: 'SongReplayRequest' },
-  { label: '投稿时段表', value: 'RequestTime' },
+  { label: '投稿计划表', value: 'RequestTime' },
   { label: '邮件模板表', value: 'EmailTemplate' }
 ]
 const getMessage = (key) => locale.value?.messages?.[key] ?? `数据库操作：${key}`

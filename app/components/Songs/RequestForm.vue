@@ -167,21 +167,21 @@
 
             <!-- 投稿状态内容 -->
             <div v-else class="status-content-horizontal">
-              <!-- 当前时段信息 -->
-              <div
-                v-if="submissionStatus.timeLimitationEnabled && submissionStatus.currentTimePeriod"
-                class="status-item-horizontal"
+              <!-- 当前投稿计划信息 -->
+              <button
+                v-if="requestTimeFeatureActive"
+                type="button"
+                class="status-item-horizontal request-time-status-btn"
+                :title="locale.requestTimeViewAll"
+                @click="openRequestTimeModal"
               >
-                <span class="status-label">{{ locale.currentPeriod }}</span>
-                <span class="status-value">{{ submissionStatus.currentTimePeriod.name }}</span>
-                <span
-                  v-if="submissionStatus.currentTimePeriod.expected > 0"
-                  class="status-remaining"
-                >
-                  ({{ locale.accepted }} {{ submissionStatus.currentTimePeriod.accepted }} /
-                  {{ submissionStatus.currentTimePeriod.expected }})
+                <span class="status-label">{{ requestTimeStatusSummary.label }}</span>
+                <span class="status-value">{{ requestTimeStatusSummary.value }}</span>
+                <span v-if="requestTimeStatusSummary.quota" class="status-remaining">
+                  {{ requestTimeStatusSummary.quota }}
                 </span>
-              </div>
+                <span class="request-time-status-link">{{ locale.requestTimeViewAll }}</span>
+              </button>
 
               <div v-if="submissionStatus.dailyLimit" class="status-item-horizontal">
                 <span class="status-label">{{ locale.todayRequests }}</span>
@@ -1206,6 +1206,20 @@
       @confirm="handlePlaySlotConfirm"
       @cancel="handlePlaySlotCancel"
     />
+
+    <!-- 投稿计划选择弹窗 -->
+    <RequestTimePickerModal
+      v-model:show="showRequestTimeModal"
+      :slots="requestTimeSlots"
+      :submission-kind="submissionKind"
+      :selected-id="selectedRequestTimeId"
+      :card-code-enabled="cardCodeEnabled"
+      :require-card-code="requireCardCodeForRequests"
+      :text="requestTimePickerText"
+      @select="handleRequestTimeSelect"
+      @use-card-code="handleUseCardCodeFromPicker"
+      @clear-card-code="clearCardCode"
+    />
   </div>
 </template>
 
@@ -1226,7 +1240,9 @@ import { usePlatformConfig } from '~/composables/usePlatformConfig'
 import { useLocale } from '~/utils/locale'
 import { getBeijingDateString, getBeijingWeekday } from '~/utils/timeUtils'
 import SubmissionOptionsModal from '~/components/Songs/SubmissionOptionsModal.vue'
+import RequestTimePickerModal from '~/components/Songs/RequestTimePickerModal.vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
+import { evaluateRequestTimeSlots } from '~/utils/requestTime'
 import Icon from '../UI/Icon.vue'
 import { convertToHttps, getCoverThumbUrl, validateUrl } from '~/utils/url'
 import { isBilibiliSong } from '~/utils/bilibiliSource'
@@ -1517,12 +1533,14 @@ const saveCardCode = async () => {
 
   cardCode.value = draft
   cardCodeDraft.value = draft
+  handleCardCodeStateChanged()
 }
 
 const clearCardCode = () => {
   cardCode.value = ''
   cardCodeDraft.value = ''
   resetCardCodeValidation()
+  handleCardCodeStateChanged()
 }
 
 /** 拉取当前用户的派发券。 */
@@ -1554,6 +1572,7 @@ const selectMyCardCode = async (code) => {
   }
   cardCode.value = normalized
   cardCodeDraft.value = normalized
+  handleCardCodeStateChanged()
 }
 
 const ensureCardCodeForSubmit = async () => {
@@ -1585,6 +1604,205 @@ const ensureCardCodeForSubmit = async () => {
 // 投稿状态
 const submissionStatus = ref(null)
 const loadingSubmissionStatus = ref(false)
+
+// 投稿计划：按优先级与投稿方式计算当前候选
+const submissionKind = computed(() =>
+  trimmedCardCode.value && cardCodeValidation.value.valid === true ? 'CARD_CODE' : 'NORMAL'
+)
+const requestTimeSlots = computed(() => {
+  const status = submissionStatus.value
+  if (!status?.timeLimitationEnabled) return []
+  if (Array.isArray(status.requestTimeSlots)) return status.requestTimeSlots
+  return status.currentTimePeriod ? [status.currentTimePeriod] : []
+})
+const requestTimeFeatureActive = computed(
+  () =>
+    !!user.value &&
+    !canBypassLimits.value &&
+    submissionStatus.value?.timeLimitationEnabled === true
+)
+const requestTimeEvaluation = computed(() =>
+  evaluateRequestTimeSlots(requestTimeSlots.value, submissionKind.value)
+)
+const requestTimeSelectableSlots = computed(() => requestTimeEvaluation.value.selectableSlots)
+const selectedRequestTimeId = ref(null)
+const selectedRequestTimeEvaluated = computed(
+  () =>
+    requestTimeSelectableSlots.value.find((item) => item.slot.id === selectedRequestTimeId.value) ||
+    null
+)
+const showRequestTimeModal = ref(false)
+let lastSubmissionKind = 'NORMAL'
+
+const formatRequestTimeQuota = (slot) => {
+  const expected = Number(slot.expected) || 0
+  const accepted = Number(slot.accepted) || 0
+  if (expected <= 0) return callLocale('requestTimeUnlimited', '')
+  return callLocale('requestTimeQuota', '', accepted, expected)
+}
+
+const requestTimeStatusSummary = computed(() => {
+  const evaluation = requestTimeEvaluation.value
+  const selected = selectedRequestTimeEvaluated.value
+  if (selected) {
+    return {
+      label: callLocale('requestTimeSelected', ''),
+      value: selected.slot.name,
+      quota: formatRequestTimeQuota(selected.slot)
+    }
+  }
+  if (evaluation.activeCount === 0) {
+    return {
+      label: callLocale('requestTimeLabel', ''),
+      value: callLocale('outsideRequestTime', ''),
+      quota: ''
+    }
+  }
+  if (evaluation.compatibleCount === 0) {
+    const base =
+      submissionKind.value === 'CARD_CODE'
+        ? callLocale('requestTimeNoMatchingCardCode', '')
+        : callLocale('requestTimeNoMatchingNormal', '')
+    const hint =
+      submissionKind.value === 'NORMAL' && cardCodeEnabled.value
+        ? callLocale('requestTimeUseCardCodeHint', '')
+        : ''
+    return {
+      label: callLocale('requestTimeLabel', ''),
+      value: `${base}${hint}`,
+      quota: ''
+    }
+  }
+  if (evaluation.selectableSlots.length === 0) {
+    return {
+      label: callLocale('requestTimeLabel', ''),
+      value: callLocale('requestTimeAllFull', ''),
+      quota: ''
+    }
+  }
+  if (evaluation.selectableSlots.length === 1) {
+    const only = evaluation.selectableSlots[0]
+    return {
+      label: callLocale('requestTimeWillEnter', ''),
+      value: only.slot.name,
+      quota: formatRequestTimeQuota(only.slot)
+    }
+  }
+  return {
+    label: callLocale('requestTimeLabel', ''),
+    value: callLocale('requestTimeAutoAssign', '', evaluation.selectableSlots.length),
+    quota: ''
+  }
+})
+
+const requestTimePickerText = computed(() => ({
+  title: callLocale('requestTimePickerTitle', ''),
+  subtitle: callLocale('requestTimePickerSubtitle', ''),
+  close: callLocale('requestTimeClose', ''),
+  autoAssignTitle: callLocale('requestTimeAutoAssignTitle', ''),
+  autoAssignHint: (count) => callLocale('requestTimeAutoAssignHint', '', count),
+  autoAssignUnavailable: callLocale('requestTimeAutoAssignUnavailable', ''),
+  selected: callLocale('requestTimeSelectedBadge', ''),
+  statusSelectable: callLocale('requestTimeStatusSelectable', ''),
+  statusFull: callLocale('requestTimeStatusFull', ''),
+  statusLowerPriority: callLocale('requestTimeStatusLowerPriority', ''),
+  mismatchCardCodeOnly: callLocale('requestTimeMismatchCardCodeOnly', ''),
+  mismatchNormalOnly: callLocale('requestTimeMismatchNormalOnly', ''),
+  acceptAny: callLocale('requestTimeAcceptAny', ''),
+  acceptNormal: callLocale('requestTimeAcceptNormal', ''),
+  acceptCardCode: callLocale('requestTimeAcceptCardCode', ''),
+  quota: (accepted, expected) => callLocale('requestTimeQuota', '', accepted, expected),
+  unlimited: callLocale('requestTimeUnlimited', ''),
+  priorityLabel: (priority) => callLocale('requestTimePriorityBadge', '', priority),
+  useCardCode: callLocale('requestTimeUseCardCode', ''),
+  clearCardCode: callLocale('requestTimeClearCardCode', ''),
+  cardCodeUnavailable: callLocale('requestTimeCardCodeUnavailable', ''),
+  cardCodeRequiredCannotClear: callLocale('requestTimeCardCodeRequiredCannotClear', ''),
+  pickHint: callLocale('requestTimePickHint', ''),
+  noSlots: callLocale('requestTimeNoSlots', '')
+}))
+
+const submissionRequestTimeId = computed(() =>
+  requestTimeFeatureActive.value ? selectedRequestTimeId.value : null
+)
+
+const revalidateSelectedRequestTime = (notifyUser = true) => {
+  if (selectedRequestTimeId.value === null) return
+  if (requestTimeFeatureActive.value && selectedRequestTimeEvaluated.value) return
+  selectedRequestTimeId.value = null
+  if (notifyUser && requestTimeFeatureActive.value && window.$showNotification) {
+    window.$showNotification(callLocale('requestTimeSelectionCleared', ''), 'info')
+  }
+}
+
+const openRequestTimeModal = () => {
+  if (!requestTimeFeatureActive.value) return
+  showRequestTimeModal.value = true
+  fetchSubmissionStatus()
+}
+
+const handleRequestTimeSelect = (id) => {
+  if (id !== null && !requestTimeSelectableSlots.value.some((item) => item.slot.id === id)) {
+    return
+  }
+  selectedRequestTimeId.value = id
+}
+
+const handleUseCardCodeFromPicker = () => {
+  showRequestTimeModal.value = false
+  openSubmissionOptions()
+}
+
+/** 已保存点歌券状态变化后，刷新候选时段并处理原手动选择。 */
+const handleCardCodeStateChanged = async () => {
+  const kind = submissionKind.value
+  if (kind === lastSubmissionKind) return
+  lastSubmissionKind = kind
+  if (!requestTimeFeatureActive.value) return
+
+  const previousSelectedId = selectedRequestTimeId.value
+  await fetchSubmissionStatus({ keepSelection: true })
+  const stillSelectable =
+    previousSelectedId !== null &&
+    requestTimeSelectableSlots.value.some((item) => item.slot.id === previousSelectedId)
+  if (previousSelectedId !== null && !stillSelectable) {
+    selectedRequestTimeId.value = null
+  }
+
+  let messageKey
+  if (kind === 'CARD_CODE') {
+    messageKey =
+      previousSelectedId === null
+        ? 'requestTimeCardCodeSwitched'
+        : stillSelectable
+          ? 'requestTimeCardCodeKept'
+          : 'requestTimeCardCodeCleared'
+  } else {
+    messageKey =
+      previousSelectedId === null
+        ? 'requestTimeNormalSwitched'
+        : stillSelectable
+          ? 'requestTimeNormalKept'
+          : 'requestTimeNormalCleared'
+  }
+  const message = callLocale(messageKey, '')
+  if (window.$showNotification && message) {
+    window.$showNotification(
+      message,
+      previousSelectedId !== null && !stillSelectable ? 'warning' : 'info'
+    )
+  }
+}
+
+/** 投稿失败后刷新时段状态；点歌券提交失效时清除已保存券。 */
+const handleSubmissionFailure = async (errorCode) => {
+  const code = String(errorCode || '')
+  if (code.indexOf('CARD_CODE_') === 0 && trimmedCardCode.value) {
+    clearCardCode()
+    return
+  }
+  await fetchSubmissionStatus()
+}
 
 // 搜索相关
 const searching = ref(false)
@@ -3922,6 +4140,7 @@ const submitSong = async (result, options = {}) => {
     if (cardCode.value && cardCode.value.trim()) {
       songData.cardCode = cardCode.value.trim()
     }
+    songData.requestTimeId = submissionRequestTimeId.value
 
     // 只emit事件，让父组件处理实际的API调用
     emit('request', songData)
@@ -3988,6 +4207,7 @@ const handleSubmit = async (fromSlotModal = false) => {
     if (cardCode.value && cardCode.value.trim()) {
       songData.cardCode = cardCode.value.trim()
     }
+    songData.requestTimeId = submissionRequestTimeId.value
 
     // 只emit事件，让父组件处理实际的API调用
     emit('request', songData)
@@ -4391,6 +4611,7 @@ const handleManualSubmit = async (fromSlotModal = false) => {
     if (cardCode.value && cardCode.value.trim()) {
       songData.cardCode = cardCode.value.trim()
     }
+    songData.requestTimeId = submissionRequestTimeId.value
 
     // 只emit事件，让父组件处理实际的API调用
     emit('request', songData)
@@ -4428,6 +4649,9 @@ const resetForm = () => {
   cardCode.value = ''
   cardCodeDraft.value = ''
   resetCardCodeValidation()
+  lastSubmissionKind = 'NORMAL'
+  selectedRequestTimeId.value = null
+  showRequestTimeModal.value = false
   showSubmissionOptions.value = false
   pendingPlaySlotSubmit.value = null
   submissionOptionsMode.value = 'options'
@@ -4447,7 +4671,7 @@ const stopPlaying = () => {
 }
 
 // 获取投稿状态
-const fetchSubmissionStatus = async () => {
+const fetchSubmissionStatus = async (options = {}) => {
   if (!user.value) return
 
   loadingSubmissionStatus.value = true
@@ -4456,6 +4680,9 @@ const fetchSubmissionStatus = async () => {
     const authConfig = auth.getAuthConfig()
     const response = await $fetch('/api/songs/submission-status', authConfig)
     submissionStatus.value = response
+    if (!options?.keepSelection) {
+      revalidateSelectedRequestTime()
+    }
   } catch (err) {
     console.error('获取投稿状态失败:', err)
   } finally {
@@ -4476,9 +4703,9 @@ const checkSubmissionLimit = () => {
 
   // 检查投稿是否已关闭
   if (submissionStatus.value.submissionClosed) {
-    let message = locale.value.submissionClosed
+    let message = callLocale('submissionClosed', '')
     if (submissionStatus.value.timeLimitationEnabled && !submissionStatus.value.currentTimePeriod) {
-      message = locale.value.outsideRequestTime
+      message = callLocale('outsideRequestTime', '')
     }
     return {
       canSubmit: false,
@@ -4490,18 +4717,35 @@ const checkSubmissionLimit = () => {
   if (submissionStatus.value.globalLimitReached) {
     return {
       canSubmit: false,
-      message: locale.value.globalLimitReached
+      message: callLocale('globalLimitReached', '')
     }
   }
 
-  // 检查投稿时段名额限制
-  if (submissionStatus.value.timeLimitationEnabled && submissionStatus.value.currentTimePeriod) {
-    const { expected, accepted } = submissionStatus.value.currentTimePeriod
-    if (expected > 0 && accepted >= expected) {
-      return {
-        canSubmit: false,
-        message: callLocale('notifications.periodQuotaFull', '', accepted, expected)
-      }
+  // 检查投稿计划：按当前投稿方式匹配属性与优先级，全部满额时阻止提交
+  if (submissionStatus.value.timeLimitationEnabled) {
+    const evaluation = requestTimeEvaluation.value
+    if (evaluation.activeCount === 0) {
+      return { canSubmit: false, message: callLocale('outsideRequestTime', '') }
+    }
+    if (evaluation.compatibleCount === 0) {
+      const base =
+        submissionKind.value === 'CARD_CODE'
+          ? callLocale('requestTimeNoMatchingCardCode', '')
+          : callLocale('requestTimeNoMatchingNormal', '')
+      const hint =
+        submissionKind.value === 'NORMAL' && cardCodeEnabled.value
+          ? callLocale('requestTimeUseCardCodeHint', '')
+          : ''
+      return { canSubmit: false, message: `${base}${hint}` }
+    }
+    if (evaluation.selectableSlots.length === 0) {
+      return { canSubmit: false, message: callLocale('requestTimeAllFull', '') }
+    }
+    if (
+      selectedRequestTimeId.value !== null &&
+      !requestTimeSelectableSlots.value.some((item) => item.slot.id === selectedRequestTimeId.value)
+    ) {
+      return { canSubmit: false, message: callLocale('requestTimeSelectionCleared', '') }
     }
   }
 
@@ -4723,6 +4967,7 @@ const canSubmitManualForm = computed(() => {
 // 暴露方法给父组件
 defineExpose({
   refreshSubmissionStatus: fetchSubmissionStatus,
+  handleSubmissionFailure,
   resetForm,
   endSubmission
 })
@@ -5199,15 +5444,21 @@ defineExpose({
 .status-content-horizontal {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  gap: 0.65rem 1.25rem;
   justify-content: center;
   flex-wrap: wrap;
+  min-width: 0;
+  width: 100%;
 }
 
 .status-item-horizontal {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .status-item-horizontal .status-label {
@@ -5222,6 +5473,8 @@ defineExpose({
   font-weight: 600;
   font-size: 13px;
   color: var(--color-accent);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .status-item-horizontal .status-remaining {
@@ -5233,6 +5486,40 @@ defineExpose({
   border: 1px solid var(--color-accent-alpha-30);
   border-radius: 4px;
   padding: 0.15rem 0.4rem;
+}
+
+.request-time-status-btn {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem 0.4rem;
+  max-width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-align: center;
+  border-radius: 6px;
+}
+
+.request-time-status-btn:hover {
+  opacity: 0.85;
+}
+
+.request-time-status-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.request-time-status-link {
+  font-family: 'MiSans', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .form-row {
@@ -6821,6 +7108,23 @@ defineExpose({
 
 /* 响应式调整 */
 @media (max-width: 768px) {
+  .submission-status-horizontal {
+    padding: 0.5rem 0.65rem;
+  }
+
+  .status-content-horizontal {
+    gap: 0.55rem 0.85rem;
+  }
+
+  .request-time-status-btn {
+    width: 100%;
+    padding: 0.15rem 0;
+  }
+
+  .request-time-status-link {
+    white-space: nowrap;
+  }
+
   /* Netease Options Mobile Optimization */
   .netease-options {
     padding: 0.75rem;

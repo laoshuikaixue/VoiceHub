@@ -255,7 +255,7 @@ export default defineEventHandler(async (event) => {
         resetResults.details.recordsDeleted += deletedSemesters.length
         resetResults.details.tablesCleared++
 
-        // 17. 请求时段
+        // 17. 投稿计划
         const deletedRequestTimes = await tx.delete(requestTimes).returning({ id: requestTimes.id })
         resetResults.details.recordsDeleted += deletedRequestTimes.length
         resetResults.details.tablesCleared++

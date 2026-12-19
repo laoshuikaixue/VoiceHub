@@ -15,10 +15,10 @@ export default defineEventHandler(async () => {
 
     return requestTimesResult
   } catch (error) {
-    console.error('获取投稿开放时段失败:', error)
+    console.error('获取投稿计划失败:', error)
     throw createError({
       statusCode: 500,
-      message: '获取投稿开放时段失败'
+      message: '获取投稿计划失败'
     })
   }
 })

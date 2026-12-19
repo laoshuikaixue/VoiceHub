@@ -1,5 +1,5 @@
 import { db, eq, requestTimes } from '~/drizzle/db'
-import { and, gt, lte } from 'drizzle-orm'
+import { and, asc, desc, gt, lte } from 'drizzle-orm'
 import { getBeijingTimeISOString } from '~/utils/timeUtils'
 import { getSystemSettingsCached } from '~~/server/utils/system-settings-helper'
 
@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
             eq(requestTimes.enabled, true)
           )
         )
+        .orderBy(desc(requestTimes.priority), asc(requestTimes.startTime), asc(requestTimes.id))
         .limit(1)
       const hitRequestTime = hitRequestTimeResult[0]
 

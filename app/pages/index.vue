@@ -1700,9 +1700,29 @@ const handleRequest = async (songData) => {
     // 直接传递整个songData对象，确保JSON格式正确
     const result = await songs.requestSong(songData)
     if (result) {
-      // 显示投稿成功通知
+      // 显示投稿成功通知：命中投稿计划时返回实际分配的计划
+      const assignment = result.requestTimeAssignment
+      let successMessage = getHomeText(
+        'messages',
+        'requestSuccess',
+        songData.title,
+        songData.artist
+      )
+      if (assignment && assignment.name) {
+        const quota =
+          assignment.remaining === null
+            ? getMessage('requestTimeUnlimitedQuota')
+            : getMessage('requestTimeRemaining', assignment.remaining)
+        successMessage = getMessage(
+          assignment.degraded ? 'requestSuccessWithWindowDegraded' : 'requestSuccessWithWindow',
+          songData.title,
+          songData.artist,
+          assignment.name,
+          quota
+        )
+      }
       if (window.$showNotification) {
-        window.$showNotification(getHomeText('messages', 'requestSuccess', songData.title, songData.artist), 'success')
+        window.$showNotification(successMessage, 'success')
       }
 
       requestFormRef.value?.resetForm?.()
@@ -1724,6 +1744,8 @@ const handleRequest = async (songData) => {
 
       return true
     }
+    // 投稿失败（时段满额 / 所选时段失效 / 点歌券失效等）：刷新状态并按需清除失效券与选择
+    await requestFormRef.value?.handleSubmissionFailure?.(songs.lastErrorCode?.value || '')
     return false
   } catch (err) {
     if (window.$showNotification) {

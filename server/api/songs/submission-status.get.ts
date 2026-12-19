@@ -1,7 +1,7 @@
 import { hasAdminPermission } from '~~/app/utils/admin-permissions'
 import { db } from '~/drizzle/db'
 import { requestTimes } from '~/drizzle/schema'
-import { and, eq, gt, lte } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, lte } from 'drizzle-orm'
 import { getBeijingTimeISOString } from '~/utils/timeUtils'
 import {
   findReachedGlobalSubmissionLimit,
@@ -42,14 +42,15 @@ export default defineEventHandler(async (event) => {
       submissionClosed: !!(systemSettingsData?.forceBlockAllRequests && !isAdmin),
       globalLimitReached: false,
       timeLimitationEnabled: systemSettingsData?.enableRequestTimeLimitation || false,
-      currentTimePeriod: null
+      currentTimePeriod: null,
+      requestTimeSlots: []
     }
 
-    // 检查投稿时段限制
+    // 检查投稿计划限制：返回当前有效计划全量候选，由前端按投稿方式计算生效层级
     if (status.timeLimitationEnabled) {
       const currentTime = getBeijingTimeISOString()
 
-      const activeTimePeriod = await db
+      const activeTimePeriods = await db
         .select()
         .from(requestTimes)
         .where(
@@ -59,12 +60,24 @@ export default defineEventHandler(async (event) => {
             eq(requestTimes.enabled, true)
           )
         )
-        .limit(1)
+        .orderBy(desc(requestTimes.priority), asc(requestTimes.startTime), asc(requestTimes.id))
 
-      if (activeTimePeriod.length > 0) {
-        status.currentTimePeriod = activeTimePeriod[0]
-      } else if (!isAdmin) {
-        // 如果没有活跃时段且不是管理员，则视为投稿已关闭
+      status.requestTimeSlots = activeTimePeriods.map((slot) => ({
+        id: slot.id,
+        name: slot.name,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        description: slot.description || null,
+        enabled: slot.enabled,
+        priority: slot.priority,
+        acceptMode: slot.acceptMode,
+        expected: slot.expected,
+        accepted: slot.accepted
+      }))
+      status.currentTimePeriod = activeTimePeriods[0] || null
+
+      if (activeTimePeriods.length === 0 && !isAdmin) {
+        // 没有任何有效时段时视为投稿已关闭
         status.submissionClosed = true
       }
     }

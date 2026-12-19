@@ -189,6 +189,8 @@ export interface RequestTime {
   endTime: string
   enabled: boolean
   description?: string | null
+  priority: number
+  acceptMode: 'ANY' | 'NORMAL' | 'CARD_CODE'
   expected: number
   accepted: number
   past: boolean

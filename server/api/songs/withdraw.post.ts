@@ -154,7 +154,7 @@ export default defineEventHandler(async (event) => {
             accepted: sql`GREATEST(0, accepted - 1)`
           })
           .where(eq(requestTimes.id, song.hitRequestId))
-        console.log(`已减少投稿时段 ${song.hitRequestId} 的接纳数量`)
+        console.log(`已减少投稿计划 ${song.hitRequestId} 的接纳数量`)
       }
 
       if (song.cardCodeId) {

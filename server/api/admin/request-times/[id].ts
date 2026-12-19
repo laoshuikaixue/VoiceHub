@@ -2,6 +2,12 @@ import { db } from '~/drizzle/db'
 import { requestTimes } from '~/drizzle/schema'
 import { and, eq, ne } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import {
+  assertRequestTimeRange,
+  resolveRequestTimeAcceptModeInput,
+  resolveRequestTimePriorityInput
+} from '~~/server/utils/requestTimeValidation'
+import { normalizeRequestTimeAcceptMode, normalizeRequestTimePriority } from '~~/app/utils/requestTime'
 
 export default defineEventHandler(async (event) => {
   const id = parseInt(event.context.params?.id || '0')
@@ -9,7 +15,7 @@ export default defineEventHandler(async (event) => {
   if (!id) {
     throw createError({
       statusCode: 400,
-      message: '投稿开放时段ID不正确'
+      message: '投稿计划 ID 不正确'
     })
   }
 
@@ -27,16 +33,16 @@ export default defineEventHandler(async (event) => {
       if (!requestTime) {
         throw createError({
           statusCode: 404,
-          message: '找不到指定的投稿开放时段'
+          message: '找不到指定的投稿计划'
         })
       }
 
       return requestTime
     } catch (error) {
-      console.error('获取投稿开放时段失败:', error)
+      console.error('获取投稿计划失败:', error)
       throw createError({
         statusCode: 500,
-        message: '获取投稿开放时段失败'
+        message: '获取投稿计划失败'
       })
     }
   } else if (method === 'PUT') {
@@ -45,18 +51,26 @@ export default defineEventHandler(async (event) => {
     if (!body.name) {
       throw createError({
         statusCode: 400,
-        message: '时段名称不能为空'
+        message: '计划名称不能为空'
       })
     }
 
-    if (body.startTime && body.endTime && body.startTime >= body.endTime) {
-      throw createError({
-        statusCode: 400,
-        message: '开始时间必须早于结束时间'
-      })
-    }
+    assertRequestTimeRange(body.startTime, body.endTime)
 
     try {
+      const currentRows = await db.select().from(requestTimes).where(eq(requestTimes.id, id)).limit(1)
+      const currentRequestTime = currentRows[0]
+      const nextStartTime = body.startTime || null
+      const nextEndTime = body.endTime || null
+      assertRequestTimeRange(nextStartTime, nextEndTime)
+      const priority = resolveRequestTimePriorityInput(
+        body.priority,
+        currentRequestTime ? normalizeRequestTimePriority(currentRequestTime.priority) : 1
+      )
+      const acceptMode = resolveRequestTimeAcceptModeInput(
+        body.acceptMode,
+        currentRequestTime ? normalizeRequestTimeAcceptMode(currentRequestTime.acceptMode) : 'ANY'
+      )
       const existingRequestTimeResult = await db
         .select()
         .from(requestTimes)
@@ -67,7 +81,7 @@ export default defineEventHandler(async (event) => {
       if (existingRequestTime) {
         throw createError({
           statusCode: 400,
-          message: '投稿开放时段名称已存在，请使用其他名称'
+          message: '投稿计划名称已存在，请使用其他名称'
         })
       }
 
@@ -75,10 +89,12 @@ export default defineEventHandler(async (event) => {
         .update(requestTimes)
         .set({
           name: body.name,
-          startTime: body.startTime || null,
-          endTime: body.endTime || null,
+          startTime: nextStartTime,
+          endTime: nextEndTime,
           description: body.description ?? null,
           enabled: body.enabled !== undefined ? body.enabled : true,
+          priority,
+          acceptMode,
           expected: body.expected ?? 0
         })
         .where(eq(requestTimes.id, id))
@@ -90,13 +106,15 @@ export default defineEventHandler(async (event) => {
         targetId: id,
         summary: {
           name: updatedRequestTime?.name,
-          enabled: updatedRequestTime?.enabled
+          enabled: updatedRequestTime?.enabled,
+          priority: updatedRequestTime?.priority,
+          acceptMode: updatedRequestTime?.acceptMode
         }
       })
 
       return updatedRequestTime
     } catch (error: any) {
-      console.error('更新投稿开放时段失败:', error)
+      console.error('更新投稿计划失败:', error)
 
       if (error.statusCode) {
         throw error
@@ -104,7 +122,7 @@ export default defineEventHandler(async (event) => {
 
       throw createError({
         statusCode: 500,
-        message: '更新投稿开放时段失败'
+        message: '更新投稿计划失败'
       })
     }
   } else if (method === 'PATCH') {
@@ -122,10 +140,16 @@ export default defineEventHandler(async (event) => {
         if (existingRequestTime) {
           throw createError({
             statusCode: 400,
-            message: '投稿开放时段名称已存在，请使用其他名称'
+            message: '投稿计划名称已存在，请使用其他名称'
           })
         }
       }
+
+      const currentRows = await db.select().from(requestTimes).where(eq(requestTimes.id, id)).limit(1)
+      const currentRequestTime = currentRows[0]
+      const nextStartTime = body.startTime !== undefined ? body.startTime : currentRequestTime?.startTime
+      const nextEndTime = body.endTime !== undefined ? body.endTime : currentRequestTime?.endTime
+      assertRequestTimeRange(nextStartTime, nextEndTime)
 
       const updateData: any = {}
       if (body.name !== undefined) updateData.name = body.name
@@ -134,6 +158,12 @@ export default defineEventHandler(async (event) => {
       if (body.description !== undefined) updateData.description = body.description
       if (body.enabled !== undefined) updateData.enabled = body.enabled
       if (body.expected !== undefined) updateData.expected = body.expected || 0
+      if (body.priority !== undefined) {
+        updateData.priority = resolveRequestTimePriorityInput(body.priority)
+      }
+      if (body.acceptMode !== undefined) {
+        updateData.acceptMode = resolveRequestTimeAcceptModeInput(body.acceptMode)
+      }
 
       const updatedRequestTimeResult = await db
         .update(requestTimes)
@@ -147,13 +177,15 @@ export default defineEventHandler(async (event) => {
         targetId: id,
         summary: {
           name: updatedRequestTime?.name,
-          enabled: updatedRequestTime?.enabled
+          enabled: updatedRequestTime?.enabled,
+          priority: updatedRequestTime?.priority,
+          acceptMode: updatedRequestTime?.acceptMode
         }
       })
 
       return updatedRequestTime
     } catch (error: any) {
-      console.error('部分更新投稿开放时段失败:', error)
+      console.error('部分更新投稿计划失败:', error)
 
       if (error.statusCode) {
         throw error
@@ -161,7 +193,7 @@ export default defineEventHandler(async (event) => {
 
       throw createError({
         statusCode: 500,
-        message: '部分更新投稿开放时段失败'
+        message: '部分更新投稿计划失败'
       })
     }
   } else if (method === 'DELETE') {
@@ -179,13 +211,13 @@ export default defineEventHandler(async (event) => {
       })
 
       return {
-        message: '投稿开放时段已成功删除'
+        message: '投稿计划已成功删除'
       }
     } catch (error) {
-      console.error('删除投稿开放时段失败:', error)
+      console.error('删除投稿计划失败:', error)
       throw createError({
         statusCode: 500,
-        message: '删除投稿开放时段失败'
+        message: '删除投稿计划失败'
       })
     }
   } else {
