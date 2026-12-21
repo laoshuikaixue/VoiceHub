@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray, isNotNull, ne, notInArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, ne, notInArray, sql, type SQLWrapper } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { songs, storageFiles, storageFileReferences, storageCleanupJobs } from '~/drizzle/schema'
+import { songs, storageFiles, storageFileReferences, storageCleanupJobs, systemSettings } from '~/drizzle/schema'
 import { createApiError } from '../apiError'
 import { SERVER_ERROR_CODES as codes, STORAGE_UPLOAD_LIMITS as limits } from '../../config/constants'
 import { getServerDate } from '../serverTime'
 import { withPermissionTransaction, type PermissionTransaction } from '../permission-admin'
 import { loadSongStorageRuntimeConfig } from './settings'
 import { storageTargetHash, validateStorageUpload, getStoragePolicyLimits } from './file-policy'
-import { normalizeStoragePathPrefix, isStorageKeyInPrefix } from './song-storage'
+import { normalizeStoragePathPrefix, isStorageKeyInPrefix, mapSongStorageSettings, type SongStorageSettingsLike } from './song-storage'
 import { isStorageCoverUrl, parseStorageCoverUrl, storageCoverUrl, STORAGE_COVER_URL_PREFIX, STORAGE_COVER_URL_SUFFIX } from '../../../app/utils/storage-cover.ts'
 import { storageCoverReleasable } from './cleanup-policy'
 import { presignStorageUrl } from './s3-presign'
@@ -17,6 +17,63 @@ import type { StorageConfig } from './types'
 
 export type StorageTx = PermissionTransaction
 export const fileError = (code: keyof typeof codes = 'STORAGE_FILE_INVALID', status = 400) => createApiError(status, codes[code], '文件存储操作不可用')
+export const SITE_IMAGE_SETTING_FIELDS = ['siteLogoUrl', 'schoolLogoHomeUrl', 'schoolLogoPrintUrl'] as const
+type SiteImageSettings = Partial<Record<typeof SITE_IMAGE_SETTING_FIELDS[number], unknown>>
+
+export function siteImageFileIds(settings: SiteImageSettings | null | undefined): Set<string> {
+  const ids = new Set<string>()
+  for (const field of SITE_IMAGE_SETTING_FIELDS) {
+    const value = settings?.[field]
+    const urls = typeof value === 'string' ? field === 'schoolLogoHomeUrl' ? value.split('||', 2) : [value] : []
+    for (const url of urls) {
+      const id = parseStorageCoverUrl(url)
+      if (id) ids.add(id.toLowerCase())
+    }
+  }
+  return ids
+}
+
+// 校徽字段可保存深浅色两个地址，须分别精确匹配。
+export function siteImageReferenceExists(fileId: string | SQLWrapper) {
+  const url = sql`${STORAGE_COVER_URL_PREFIX} || lower(${fileId}::text) || ${STORAGE_COVER_URL_SUFFIX}`
+  return sql`EXISTS (SELECT 1 FROM ${systemSettings} s WHERE lower(btrim(s."siteLogoUrl")) = ${url}
+    OR lower(btrim(split_part(s."schoolLogoHomeUrl", '||', 1))) = ${url}
+    OR lower(btrim(split_part(s."schoolLogoHomeUrl", '||', 2))) = ${url}
+    OR lower(btrim(s."schoolLogoPrintUrl")) = ${url})`
+}
+
+// 调用方先取存储锁并锁配置行；已有引用可保留，新增引用仅允许绑定自己的有效上传。
+export async function assertSiteImageFiles(tx: StorageTx, before: SiteImageSettings | null,
+  next: SiteImageSettings & SongStorageSettingsLike, ownerId: number) {
+  const previous = siteImageFileIds(before)
+  for (const id of siteImageFileIds(next)) {
+    const [file] = await tx.select().from(storageFiles).where(eq(storageFiles.id, id)).limit(1).for('update')
+    if (!file || !['site-image', 'song-cover'].includes(file.purpose) ||
+      !['ready', 'retained'].includes(file.status) || !file.objectKey) throw fileError()
+    if (previous.has(id)) continue
+    if (file.purpose !== 'site-image' || file.legacy || file.status !== 'ready' ||
+      file.ownerId !== ownerId || file.expiresAt <= getServerDate()) throw fileError()
+    const runtime = mapSongStorageSettings(next)
+    if (!next.storageEnabled || collectStorageConfigErrors(runtime.config).length) throw fileError('SONG_STORAGE_NOT_CONFIGURED')
+    if (file.targetHash !== storageTargetHash(runtime.config) || !isStorageKeyInPrefix(runtime.config, file.objectKey)) throw fileError()
+  }
+}
+
+// 配置写入后释放旧图片；跨字段、歌曲或业务引用仍存在时保留。
+export async function releaseSiteImageFiles(tx: StorageTx, before: SiteImageSettings, after: SiteImageSettings) {
+  const current = siteImageFileIds(after)
+  for (const id of siteImageFileIds(before)) {
+    if (current.has(id)) continue
+    const [file] = await tx.select().from(storageFiles).where(eq(storageFiles.id, id)).limit(1).for('update')
+    if (!file || file.legacy || !['site-image', 'song-cover'].includes(file.purpose) || file.status !== 'ready') continue
+    const [site] = await tx.select({ id: systemSettings.id }).from(systemSettings).where(siteImageReferenceExists(id)).limit(1)
+    const [song] = await tx.select({ id: songs.id }).from(songs).where(eq(songs.cover, storageCoverUrl(id))).limit(1)
+    const [reference] = await tx.select().from(storageFileReferences).where(eq(storageFileReferences.fileId, id)).limit(1)
+    if (site || song || reference) continue
+    await tx.update(storageFiles).set({ status: 'delete-pending', verifyToken: null, verifyUntil: null, updatedAt: getServerDate() }).where(eq(storageFiles.id, id))
+    if (file.objectKey) await queueStorageCleanup(tx, id, file.targetHash, file.objectKey, 'final')
+  }
+}
 export async function lockStorage(tx: Pick<StorageTx, 'execute'>) {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(19831, 1)`)
 }
@@ -44,7 +101,8 @@ export async function createStorageUpload(event: H3Event, purpose: string, body:
     const active = await tx.select({ id: storageFiles.id }).from(storageFiles).where(and(
       eq(storageFiles.ownerId, event.context.user.id), inArray(storageFiles.status, ['uploading', 'verifying', 'ready']),
       sql`NOT EXISTS (SELECT 1 FROM ${storageFileReferences} r WHERE r."fileId" = ${storageFiles.id})`,
-      sql`NOT EXISTS (SELECT 1 FROM ${songs} s WHERE s.cover = ${STORAGE_COVER_URL_PREFIX} || ${storageFiles.id}::text || ${STORAGE_COVER_URL_SUFFIX})`
+      sql`NOT EXISTS (SELECT 1 FROM ${songs} s WHERE s.cover = ${STORAGE_COVER_URL_PREFIX} || ${storageFiles.id}::text || ${STORAGE_COVER_URL_SUFFIX})`,
+      sql`NOT ${siteImageReferenceExists(storageFiles.id)}`
     )).limit(limits.MAX_PENDING_PER_USER)
     if (active.length >= limits.MAX_PENDING_PER_USER) throw fileError('STORAGE_UPLOAD_LIMIT', 429)
     const file = validateStorageUpload(purpose, body.fileName, body.fileSize, getStoragePolicyLimits(purpose) || runtime)
@@ -84,7 +142,8 @@ export async function cancelStorageUpload(event: H3Event, id: string, purpose: s
     const file = await readOwnedStorageFile(tx, id, event.context.user.id, purpose)
     const [reference] = await tx.select().from(storageFileReferences).where(eq(storageFileReferences.fileId, file.id)).limit(1)
     const [cover] = await tx.select({ id: songs.id }).from(songs).where(eq(songs.cover, storageCoverUrl(file.id))).limit(1)
-    if (reference || cover) throw fileError('STORAGE_FILE_CONFLICT', 409)
+    const [siteImage] = await tx.select({ id: systemSettings.id }).from(systemSettings).where(siteImageReferenceExists(file.id)).limit(1)
+    if (reference || cover || siteImage) throw fileError('STORAGE_FILE_CONFLICT', 409)
     if (['deleted', 'deleting', 'delete-pending'].includes(file.status)) return { success: true }
     await tx.update(storageFiles).set({ status: 'delete-pending', verifyToken: null, verifyUntil: null, updatedAt: getServerDate() }).where(eq(storageFiles.id, file.id))
     if (file.objectKey) await queueStorageCleanup(tx, file.id, file.targetHash, file.objectKey, 'final')
@@ -115,6 +174,8 @@ export async function releaseStorageCover(tx: StorageTx, cover: unknown, exclude
   const [other] = await tx.select({ id: songs.id }).from(songs).where(and(eq(songs.cover, storageCoverUrl(id)),
     excludeSongIds.length ? notInArray(songs.id, excludeSongIds) : undefined)).limit(1)
   if (!file || !storageCoverReleasable(file, Boolean(other))) return
+  const [site] = await tx.select({ id: systemSettings.id }).from(systemSettings).where(siteImageReferenceExists(id)).limit(1)
+  if (site) return
   await tx.update(storageFiles).set({ status: 'delete-pending', verifyToken: null, verifyUntil: null, updatedAt: getServerDate() }).where(eq(storageFiles.id, id))
   if (file.objectKey) await queueStorageCleanup(tx, file.id, file.targetHash, file.objectKey, 'final')
 }

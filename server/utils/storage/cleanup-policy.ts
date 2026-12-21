@@ -6,6 +6,8 @@ export interface CleanupJobDecision {
   legacyReference: boolean
   /** 仍有歌曲封面指向该文件 */
   coverReference: boolean
+  /** 站点配置仍引用该图片 */
+  siteImageReference: boolean
   /** 存在业务引用行 */
   reference: boolean
   /** 任务对象是否为文件当前的成品 key（历史临时对象为 false） */
@@ -24,7 +26,7 @@ export function cleanupJobMustHold(job: CleanupJobDecision): boolean {
 
 export function cleanupHoldReason(job: CleanupJobDecision): CleanupErrorCode | null {
   if (!job.safe) return 'held_target'
-  if (job.legacyReference || job.coverReference) return 'held_reference'
+  if (job.legacyReference || job.coverReference || job.siteImageReference) return 'held_reference'
   if (!job.currentObject) return null
   return job.reference || !['delete-pending', 'deleting'].includes(job.fileStatus || '') ? 'held_reference' : null
 }

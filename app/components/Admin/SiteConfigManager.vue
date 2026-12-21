@@ -10,14 +10,14 @@
       </div>
       <div class="flex gap-3">
         <button
-          :disabled="loading || saving"
+          :disabled="loading || saving || uploadingImage"
           class="flex items-center gap-2 px-5 py-2 bg-bg-secondary border border-border-secondary hover:border-border-tertiary text-text-tertiary text-xs font-bold rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           @click="resetForm"
         >
           <RotateCcw :size="14" /> {{ locale.reset }}
         </button>
         <button
-          :disabled="loading || saving || !configLoaded || !can('system-settings:write')"
+          :disabled="loading || saving || uploadingImage || !configLoaded || !can('system-settings:write')"
           class="flex items-center gap-2 px-8 py-2 bg-primary-hover hover:bg-primary text-text-primary text-xs font-black rounded-xl shadow-lg shadow-[var(--primary-glow)] transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           @click="saveConfig"
         >
@@ -145,39 +145,46 @@
         <div class="space-y-4">
           <div>
             <label :class="labelClass">{{ locale.siteLogoUrl }}</label>
-            <input
+            <ImageUploadInput
               v-model="formData.siteLogoUrl"
-              type="text"
+              :upload-enabled="imageStorageEnabled"
+              :disabled="loading || saving || !configLoaded || !can('system-settings:write')"
               :placeholder="locale.siteLogoPlaceholder"
-              :class="inputClass"
+              :input-class="inputClass"
+              @busy-change="imageUploadStates.siteLogoUrl = $event"
             />
           </div>
           <div>
             <label :class="labelClass">{{ locale.schoolLogoHome }}</label>
-            <input
+            <ImageUploadInput
               v-model="formData.schoolLogoHomeDarkUrl"
-              type="text"
+              :upload-enabled="imageStorageEnabled"
+              :disabled="loading || saving || !configLoaded || !can('system-settings:write')"
               :placeholder="locale.schoolLogoHomePlaceholder"
-              :class="inputClass"
+              :input-class="inputClass"
+              @busy-change="imageUploadStates.schoolLogoHomeDarkUrl = $event"
             />
           </div>
           <div>
             <label :class="labelClass">{{ locale.schoolLogoHomeLight }}</label>
-            <input
+            <ImageUploadInput
               v-model="formData.schoolLogoHomeLightUrl"
-              type="text"
-              :disabled="!String(formData.schoolLogoHomeDarkUrl || '').trim()"
+              :upload-enabled="imageStorageEnabled"
               :placeholder="locale.schoolLogoHomeLightPlaceholder"
-              :class="[inputClass, 'disabled:cursor-not-allowed disabled:opacity-50']"
+              :input-class="[inputClass, 'disabled:cursor-not-allowed disabled:opacity-50']"
+              :disabled="loading || saving || !configLoaded || !can('system-settings:write') || !String(formData.schoolLogoHomeDarkUrl || '').trim()"
+              @busy-change="imageUploadStates.schoolLogoHomeLightUrl = $event"
             />
           </div>
           <div>
             <label :class="labelClass">{{ locale.schoolLogoPrint }}</label>
-            <input
+            <ImageUploadInput
               v-model="formData.schoolLogoPrintUrl"
-              type="text"
+              :upload-enabled="imageStorageEnabled"
+              :disabled="loading || saving || !configLoaded || !can('system-settings:write')"
               :placeholder="locale.schoolLogoPrintPlaceholder"
-              :class="inputClass"
+              :input-class="inputClass"
+              @busy-change="imageUploadStates.schoolLogoPrintUrl = $event"
             />
           </div>
         </div>
@@ -1138,6 +1145,7 @@ import {
 } from '@lucide/vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import CustomSelect from '~/components/UI/Common/CustomSelect.vue'
+import ImageUploadInput from '~/components/UI/Common/ImageUploadInput.vue'
 import ConfirmDialog from '~/components/UI/ConfirmDialog.vue'
 import AppDatePicker from '~/components/UI/Common/AppDatePicker.vue'
 import EsaCaptchaWidget from '~/components/Auth/EsaCaptchaWidget.vue'
@@ -1237,6 +1245,9 @@ const parseJsonArray = (value, fallback) => {
 
 const loading = ref(true)
 const saving = ref(false)
+const imageStorageEnabled = ref(false)
+const imageUploadStates = ref({})
+const uploadingImage = computed(() => Object.values(imageUploadStates.value).some(Boolean))
 const saveSuccess = ref(false)
 const editMode = ref('edit') // 投稿须知编辑/预览模式
 
@@ -1624,6 +1635,7 @@ const loadConfig = async () => {
     if (!response.ok) throw new Error(locale.value?.fetchFailed || 'Failed to load site config')
 
     const data = await response.json()
+    imageStorageEnabled.value = data.storageEnabled === true
 
     syncActiveLimitTab(data)
 
@@ -1737,7 +1749,7 @@ const loadConfig = async () => {
 
 // 保存配置
 const saveConfig = async () => {
-  if (!can('system-settings:write') || !configLoaded.value) return
+  if (!can('system-settings:write') || !configLoaded.value || loading.value || saving.value || uploadingImage.value) return
   try {
     if (canManageSensitiveSettings.value) {
       if (!formData.value.enabledThemes.includes(formData.value.defaultTheme)) {
@@ -1889,6 +1901,7 @@ const handleLimitTypeChange = (type) => {
 
 // 重置表单
 const resetForm = () => {
+  if (loading.value || saving.value || uploadingImage.value) return
   formData.value = JSON.parse(JSON.stringify(originalData.value))
   syncActiveLimitTab(formData.value)
 }

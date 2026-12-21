@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { and, desc, eq, gt, inArray, lte, or, sql } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
-import { storageFiles, storageFileReferences, storageCleanupJobs, songs } from '~/drizzle/schema'
+import { storageFiles, storageFileReferences, storageCleanupJobs, songs, systemSettings } from '~/drizzle/schema'
 import { STORAGE_UPLOAD_LIMITS as limits } from '../../config/constants'
 import { getServerDate, getServerTimestamp } from '../serverTime'
 import { loadSongStorageRuntimeConfig } from './settings'
 import { storageTargetHash } from './file-policy'
 import { isStorageKeyInPrefix } from './song-storage'
-import { lockStorage, queueStorageCleanup } from './file-store'
+import { lockStorage, queueStorageCleanup, siteImageReferenceExists } from './file-store'
 import { storageRequest } from './file-upload'
 import { classifyCleanupError, cleanupHoldReason, cleanupHttpError, cleanupRetryDelayMs, heldJobRequeueable,
   shouldCheckCoverReference, type CleanupErrorCode } from './cleanup-policy'
@@ -19,7 +19,8 @@ async function queueExpiredFiles() {
     const expired = await tx.select().from(storageFiles).where(and(eq(storageFiles.legacy, false),
       inArray(storageFiles.status, ['uploading', 'verifying', 'ready']), lte(storageFiles.expiresAt, getServerDate()),
       sql`NOT EXISTS (SELECT 1 FROM ${storageFileReferences} r WHERE r."fileId" = ${storageFiles.id})`,
-      sql`NOT EXISTS (SELECT 1 FROM ${songs} s WHERE s.cover = ${STORAGE_COVER_URL_PREFIX} || ${storageFiles.id}::text || ${STORAGE_COVER_URL_SUFFIX})`
+      sql`NOT EXISTS (SELECT 1 FROM ${songs} s WHERE s.cover = ${STORAGE_COVER_URL_PREFIX} || ${storageFiles.id}::text || ${STORAGE_COVER_URL_SUFFIX})`,
+      sql`NOT ${siteImageReferenceExists(storageFiles.id)}`
     )).limit(limits.CLEANUP_BATCH).for('update')
     for (const file of expired) {
       if (file.verifyUntil && file.verifyUntil > getServerDate()) continue
@@ -52,8 +53,11 @@ async function claimCleanup() {
     const [coverReference] = shouldCheckCoverReference(currentObject, job.fileId)
       ? await tx.select({ id: songs.id }).from(songs).where(eq(songs.cover, storageCoverUrl(job.fileId!))).limit(1)
       : []
+    const [siteImageReference] = currentObject && job.fileId
+      ? await tx.select({ id: systemSettings.id }).from(systemSettings).where(siteImageReferenceExists(job.fileId)).limit(1)
+      : []
     const holdReason = cleanupHoldReason({ safe, legacyReference: Boolean(legacyReference), coverReference: Boolean(coverReference),
-      reference: Boolean(reference), currentObject, fileStatus: file?.status ?? null })
+      siteImageReference: Boolean(siteImageReference), reference: Boolean(reference), currentObject, fileStatus: file?.status ?? null })
     if (holdReason) {
       await tx.update(storageCleanupJobs).set({ status: 'held', leaseToken: null, leaseUntil: null,
         lastError: holdReason }).where(eq(storageCleanupJobs.id, job.id))

@@ -46,7 +46,7 @@ import { invalidScopeFields, isAdminSettingsScope, pickScopeSettings } from '~~/
 import { assertSafeOutboundUrl } from '~~/server/utils/outbound-url'
 import { isStorageProviderKey } from '~~/server/utils/storage/presets'
 import { StorageConfigError, resolveStorageEndpointUrl, collectStorageConfigErrors } from '~~/server/utils/storage/provider'
-import { lockStorage, assertStorageTargetUnused, type StorageTx } from '~~/server/utils/storage/file-store'
+import { lockStorage, assertStorageTargetUnused, SITE_IMAGE_SETTING_FIELDS, assertSiteImageFiles, releaseSiteImageFiles, type StorageTx } from '~~/server/utils/storage/file-store'
 import { withPermissionTransaction } from '~~/server/utils/permission-admin'
 import {
   SONG_STORAGE_PUT_EXPIRES_MAX,
@@ -324,16 +324,12 @@ export default defineEventHandler(async (event) => {
       updateData.siteTitle = body.siteTitle
     }
 
-    if (body.siteLogoUrl !== undefined) {
-      updateData.siteLogoUrl = body.siteLogoUrl
-    }
-
-    if (body.schoolLogoHomeUrl !== undefined) {
-      updateData.schoolLogoHomeUrl = body.schoolLogoHomeUrl
-    }
-
-    if (body.schoolLogoPrintUrl !== undefined) {
-      updateData.schoolLogoPrintUrl = body.schoolLogoPrintUrl
+    for (const field of SITE_IMAGE_SETTING_FIELDS) {
+      if (body[field] === undefined) continue
+      if (body[field] !== null && typeof body[field] !== 'string') {
+        throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '图片地址必须是字符串或空值')
+      }
+      updateData[field] = typeof body[field] === 'string' ? body[field].trim() : null
     }
 
     if (body.siteDescription !== undefined) {
@@ -1638,27 +1634,42 @@ export default defineEventHandler(async (event) => {
       updateData = pickScopeSettings(scope, updateData)
     }
 
+    const updatesSiteImages = SITE_IMAGE_SETTING_FIELDS.some(field => Object.hasOwn(updateData, field))
+    const assertSensitiveWrite = () => {
+      if (!isAdminSettingsScope(scope) && !hasAdminPermission(event.context.user, 'system-settings:secrets') &&
+        findSuperAdminOnlySettingFields(updateData).length) {
+        throw createApiError(403, SERVER_ERROR_CODES.COMMON_INSUFFICIENT_PERMISSION, '没有修改敏感配置的权限')
+      }
+    }
     if (!settings) {
-      const newSettingsResult = await db
-        .insert(systemSettings)
-        .values({
+      const insert = async (tx: StorageTx) => {
+        if (updatesSiteImages) {
+          assertSensitiveWrite()
+          await lockStorage(tx)
+          await assertSiteImageFiles(tx, null, { ...SYSTEM_SETTINGS_DEFAULTS, ...updateData }, user.id)
+        }
+        const [created] = await tx.insert(systemSettings).values({
           ...SYSTEM_SETTINGS_DEFAULTS,
           scheduleDaysBeforeEnabled: SYSTEM_SETTINGS_DEFAULTS.scheduleDaysBeforeEnabled,
           scheduleDaysBefore: SYSTEM_SETTINGS_DEFAULTS.scheduleDaysBefore,
           scheduleDaysAfterEnabled: SYSTEM_SETTINGS_DEFAULTS.scheduleDaysAfterEnabled,
           scheduleDaysAfter: SYSTEM_SETTINGS_DEFAULTS.scheduleDaysAfter,
           ...updateData
-        })
-        .returning()
-      settings = newSettingsResult[0]
+        }).returning()
+        return created
+      }
+      settings = updatesSiteImages ? await withPermissionTransaction(event, insert) : await insert(db)
     } else {
       // 如果存在，更新设置
       const id = settings.id
       const updatesBroadcastSafety = Object.hasOwn(updateData, 'broadcastEnhancedSafety')
       const updatesStorage = Object.keys(updateData).some(field => field.startsWith('storage'))
-      if (updatesStorage || updatesBroadcastSafety || ['astrbotToken', 'astrbotEnabled', 'astrbotPlatforms'].some((field) => Object.hasOwn(updateData, field))) {
+      if (updatesStorage || updatesSiteImages || updatesBroadcastSafety || ['astrbotToken', 'astrbotEnabled', 'astrbotPlatforms'].some((field) => Object.hasOwn(updateData, field))) {
         const persist = async (tx: StorageTx) => {
-          if (updatesStorage) await lockStorage(tx)
+          if (updatesStorage || updatesSiteImages) {
+            assertSensitiveWrite()
+            await lockStorage(tx)
+          }
           if (updatesBroadcastSafety) await prepareBroadcastSafetyChange(tx, updateData.broadcastEnhancedSafety)
           const [before] = await tx.select().from(systemSettings).where(eq(systemSettings.id, id)).for('update')
           if (updatesStorage && before) {
@@ -1671,7 +1682,9 @@ export default defineEventHandler(async (event) => {
             }
             await assertStorageTargetUnused(tx, mapSongStorageSettings(before).config, runtime.config)
           }
+          if (updatesSiteImages && before) await assertSiteImageFiles(tx, before, { ...before, ...updateData }, user.id)
           const [after] = await tx.update(systemSettings).set(updateData).where(eq(systemSettings.id, id)).returning()
+          if (updatesSiteImages && before && after) await releaseSiteImageFiles(tx, before, after)
           if (before && after && isAstrbotBindingConfigChange(before, after)) {
             await tx.delete(astrbotBindTickets)
             await tx.update(astrbotBindings).set({ passwordResetGrantId: null })
@@ -1679,7 +1692,7 @@ export default defineEventHandler(async (event) => {
           }
           return after
         }
-        settings = updatesStorage ? await withPermissionTransaction(event, persist) : await db.transaction(persist)
+        settings = updatesStorage || updatesSiteImages ? await withPermissionTransaction(event, persist) : await db.transaction(persist)
       } else {
         ;[settings] = await db.update(systemSettings).set(updateData).where(eq(systemSettings.id, id)).returning()
       }
