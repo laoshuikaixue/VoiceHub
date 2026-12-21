@@ -4230,6 +4230,24 @@ export const admin = {
       createFailed: 'Failed to create semester'
     }
   },
+  imageUpload: {
+    preview: 'Image preview',
+    upload: 'Upload',
+    camera: 'Camera',
+    remove: 'Remove',
+    urlLabel: 'Image URL',
+    inputHint: 'Upload an image or enter a URL, then save the settings.',
+    storageUnavailable: 'Object storage is disabled. Enter an image URL to use it without uploading.',
+    selectImage: 'Select an image file',
+    tooLarge: 'The image must not exceed 10MB',
+    processing: 'Processing image…',
+    uploading: 'Uploading image…',
+    verifying: 'Verifying image…',
+    uploaded: 'Image uploaded. Save the settings to apply it.',
+    uploadFailed: 'Image upload failed',
+    processingFailed: 'Image processing failed',
+    readFailed: 'Image could not be read'
+  },
   storageManager: {
     title: 'Storage',
     desc: 'Configure shared object storage. Currently used for admin song uploads; other features require separate policies.',

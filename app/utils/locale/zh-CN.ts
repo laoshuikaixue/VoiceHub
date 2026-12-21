@@ -4121,6 +4121,24 @@ export const admin = {
       createFailed: '创建学期失败'
     }
   },
+  imageUpload: {
+    preview: '图片预览',
+    upload: '上传图片',
+    camera: '拍照',
+    remove: '移除',
+    urlLabel: '图片 URL 地址',
+    inputHint: '支持上传或手动填写 URL；修改后需保存配置。',
+    storageUnavailable: '对象存储未启用，暂不支持上传；可手动填写 URL 地址。',
+    selectImage: '请选择图片文件',
+    tooLarge: '图片不能超过 10MB',
+    processing: '处理图片…',
+    uploading: '上传图片…',
+    verifying: '校验图片…',
+    uploaded: '图片上传成功，请保存配置',
+    uploadFailed: '图片上传失败',
+    processingFailed: '图片处理失败',
+    readFailed: '图片读取失败'
+  },
   storageManager: {
     title: '存储配置',
     desc: '配置通用对象存储。当前用于后台歌曲上传，其他业务按独立策略接入。',

@@ -7,6 +7,7 @@ import { admin as enAdmin } from '../../app/utils/locale/en-US.ts'
 import { admin as zhAdmin, serverErrors as zhServerErrors } from '../../app/utils/locale/zh-CN.ts'
 import * as permissions from '../../app/utils/admin-permissions.ts'
 import * as storageProviders from '../../app/utils/storageProviders.ts'
+import { storageCoverUrl } from '../../app/utils/storage-cover.ts'
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 
@@ -184,6 +185,7 @@ test('侧边栏系统设置分组注册存储配置入口', () => {
 })
 
 test('存储配置文案键在 zh-CN 与 en-US 词典中一致存在', () => {
+  assert.deepEqual(Object.keys(zhAdmin.imageUpload).sort(), Object.keys(enAdmin.imageUpload).sort())
   for (const key of REQUIRED_LOCALE_KEYS) {
     assert.ok(Object.hasOwn(zhAdmin.storageManager, key), `zh-CN 缺少 ${key}`)
     assert.ok(Object.hasOwn(enAdmin.storageManager, key), `en-US 缺少 ${key}`)
@@ -195,6 +197,107 @@ test('存储配置文案键在 zh-CN 与 en-US 词典中一致存在', () => {
 })
 
 // ---- 组件替身渲染：验证加载、保存、自检与权限分支的实际行为 ----
+
+async function mountImageUpload(options: { enabled?: boolean; disabled?: boolean; english?: boolean; fail?: boolean; noCanvas?: boolean } = {}) {
+  const props = { modelValue: 'https://example.com/old.png', placeholder: '', inputClass: [], maxSize: 384,
+    disabled: options.disabled === true, uploadEnabled: options.enabled !== false }
+  const emitted: { name: string; value: any }[] = []
+  const errors: string[] = []
+  const uploads: any[] = []
+  const canvas = { width: 0, height: 0, getContext: () => options.noCanvas ? null : { drawImage: () => {} },
+    toBlob: (resolve: any) => resolve(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })) }
+  const deps: Record<string, any> = {
+    ...Vue, Upload: stub, Camera: stub, X: stub, ImageIcon: stub, ProgressBar: stub,
+    defineProps: () => props, defineEmits: () => (name: string, value: any) => emitted.push({ name, value }),
+    onBeforeUnmount: () => {},
+    useLocale: () => ({ admin: Vue.ref(options.english ? enAdmin : zhAdmin) }),
+    useLocaleText: useLocaleTextStub,
+    useToast: () => ({ error: (value: string) => errors.push(value), success: () => {} }),
+    useServerErrors: () => ({ localize: (_error: any, fallback: string) => fallback }),
+    console: { error: () => {} },
+    storageCoverUrl, AbortController, File, Blob,
+    FileReader: class {
+      result = 'data:image/png;base64,AA'
+      onload: any
+      readAsDataURL() { queueMicrotask(() => this.onload()) }
+    },
+    Image: class {
+      width = 800
+      height = 400
+      onload: any
+      set src(_value: string) { queueMicrotask(() => this.onload()) }
+    },
+    document: { createElement: () => canvas },
+    uploadStorageFile: async (path: string, file: any, settings: any) => {
+      uploads.push({ path, file })
+      settings.onProgress(50)
+      settings.onPhase('verifying')
+      if (options.fail) throw new Error('upstream failed')
+      return { fileId: '12345678-1234-4234-8234-123456789abc' }
+    }
+  }
+  const { descriptor } = parse(read('app/components/UI/Common/ImageUploadInput.vue'))
+  const script = descriptor.scriptSetup.content.replace(/^import[\s\S]*?from\s*['"][^'"]+['"]\s*;?\r?$/gm, '')
+  const values = new Function('deps', `with (deps) { ${script}; return { handleFile, busy, processing, progress, text } }`)(deps)
+  const render = new Function('Vue', compile(descriptor.template.content, {
+    mode: 'function', isCustomElement: (tag: string) => /^[A-Z]/.test(tag)
+  }).code)(Vue)
+  const context = Vue.proxyRefs({ ...props, ...values, emit: deps.defineEmits(),
+    fileInput: null, cameraInput: null, progressMessage: '' })
+  const vnode = render.call(context, context, [])
+  const nodes: any[] = []
+  const visit = (node: any) => {
+    if (!node || typeof node !== 'object') return
+    nodes.push(node)
+    for (const child of Array.isArray(node.children) ? node.children : []) visit(child)
+  }
+  visit(vnode)
+  return { props, values, nodes, emitted, errors, uploads, canvas }
+}
+
+test('对象存储未启用时禁用上传和拍照，手动 URL 输入与移除仍可用', async () => {
+  const view = await mountImageUpload({ enabled: false })
+  const fileInputs = view.nodes.filter(node => node.type === 'input' && node.props.type === 'file')
+  assert.equal(fileInputs.length, 2)
+  assert.ok(fileInputs.every(node => node.props.disabled === true))
+  const input = view.nodes.find(node => node.type === 'input' && node.props.type === 'text')
+  assert.equal(input.props.disabled, false)
+  assert.equal(input.props.value, view.props.modelValue)
+  input.props.onInput({ target: { value: 'https://example.com/new.png' } })
+  assert.deepEqual(view.emitted, [{ name: 'update:modelValue', value: 'https://example.com/new.png' }])
+  const remove = view.nodes.filter(node => node.type === 'button').at(-1)
+  assert.equal(remove.props.disabled, false)
+  remove.props.onClick()
+  assert.equal(view.emitted.at(-1)!.value, '')
+  await view.values.handleFile({ target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } })
+  assert.equal(view.uploads.length, 0)
+})
+
+test('站点图片执行压缩和上传后写回固定地址，并报告上传忙碌状态', async () => {
+  const view = await mountImageUpload()
+  await view.values.handleFile({ target: { value: 'file', files: [new File(['x'], 'logo.png', { type: 'image/png' })] } })
+  assert.equal(view.canvas.width, 384)
+  assert.equal(view.canvas.height, 192)
+  assert.equal(view.uploads[0].path, '/api/admin/storage/site-image/uploads')
+  assert.equal(view.uploads[0].file.type, 'image/png')
+  assert.deepEqual(view.emitted.filter(event => event.name === 'busy-change').map(event => event.value), [true, false])
+  assert.equal(view.emitted.find(event => event.name === 'update:modelValue')!.value,
+    '/api/storage/files/12345678-1234-4234-8234-123456789abc/content')
+  assert.equal(view.values.busy.value, false)
+})
+
+test('图片上传或画布处理失败不覆盖原图片，英文界面显示英文错误并恢复可编辑状态', async () => {
+  for (const options of [{ fail: true }, { noCanvas: true }]) {
+    const view = await mountImageUpload({ ...options, english: true })
+    await view.values.handleFile({ target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } })
+    assert.ok(!view.emitted.some(event => event.name === 'update:modelValue'))
+    assert.equal(view.props.modelValue, 'https://example.com/old.png')
+    assert.equal(view.errors[0], enAdmin.imageUpload.uploadFailed)
+    assert.equal(view.values.busy.value, false)
+    assert.equal(view.values.processing.value, false)
+  }
+})
+
 const require = createRequire(import.meta.url)
 const { parse, compileScript } = require('vue/compiler-sfc')
 const { compile, parse: parseDom } = createRequire(require.resolve('vue'))('@vue/compiler-dom')
