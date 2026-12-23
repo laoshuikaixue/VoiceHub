@@ -249,7 +249,7 @@ test('历史备份状态与列表脱敏旧错误，保留失败、成功和运�
     ])
   }
   expose(t, '__sanitizeDb', backupDatabase(record))
-  const out = await backupStatus({ context: { params: { id: '7' } }, node: {} })
+  const out = await backupStatus({ context: { apiKey: { id: 'test-key' }, params: { id: '7' } }, node: {} })
   assert.equal(out.data.status, 'running')
   assert.deepEqual(out.data.progress, { total: 3, completed: 2, succeeded: 1, failed: 1 })
   assert.deepEqual(out.data.methods, [

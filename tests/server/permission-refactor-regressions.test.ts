@@ -7,6 +7,7 @@ import * as permissions from '../../app/utils/admin-permissions.ts'
 import * as policy from '../../server/utils/permission-policy.ts'
 import { resolvePermissionRouteGuard } from '../../server/utils/admin-permission-routes.ts'
 import { SERVER_ERROR_CODES } from '../../server/config/constants.ts'
+import { getRequestPathname } from '../../server/utils/request-path.ts'
 
 const {
   hasPermission,
@@ -187,7 +188,7 @@ function runtime(rows: any[], templates: any = defaults, stepUp: 'allow' | 'deny
       and,
       count: () => ({ key: 'count' }),
       sql: () => ({}),
-      getRequestURL: (event: any) => new URL(event.path, 'http://localhost'),
+      getRequestPathname,
       createApiError: apiError,
       SERVER_ERROR_CODES,
       SYSTEM_SETTINGS_DEFAULTS: {},

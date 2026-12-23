@@ -12,6 +12,7 @@ import { parseUtcTimestamp } from '~/utils/timeUtils'
 const TIMEOUT_THRESHOLD_MS = 60_000
 
 export default defineEventHandler(async (event) => {
+  if (!event.context.apiKey) throw createApiError(401, SERVER_ERROR_CODES.AUTH_UNAUTHORIZED, '请先认证')
   const idParam = getRouterParam(event, 'id')
 
   if (!idParam) {

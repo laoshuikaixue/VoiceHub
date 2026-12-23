@@ -3,8 +3,10 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import { isSafeBackupFilename } from '~~/server/utils/backup-filename'
 import { rethrowSanitizedError } from '~~/server/utils/apiError'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
 export default defineEventHandler(async (event) => {
+  requireAdminRouteAccess(event)
   try {
 
     const query = getQuery(event)

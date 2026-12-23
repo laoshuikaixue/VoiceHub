@@ -1539,6 +1539,7 @@ VoiceHub/
 │   │   ├── admin-audit.ts # 管理员操作审计记录（脱敏摘要、静默失败）
 │   │   ├── admin-password-policy.ts # 管理员重置密码基础校验策略
 │   │   ├── admin-permission-routes.ts # 后台接口权限守卫表
+│   │   ├── admin-route-access.ts # 高危接口权限复核
 │   │   ├── admin-settings-scope.ts # 模块配置权限与字段白名单
 │   │   ├── apiError.ts     # 统一错误码抛出助手 createApiError
 │   │   ├── apiKeyUtils.ts  # API Key生成、哈希与校验
@@ -1579,6 +1580,7 @@ VoiceHub/
 │   │   ├── ip-utils.ts     # IP地址工具
 │   │   ├── permission-admin.ts # 权限矩阵数据层
 │   │   ├── permission-policy.ts # 权限模板/显式授权校验与安全阀纯策略
+│   │   ├── request-path.ts # 与路由器同源的请求路径读取
 │   │   ├── requestTimeAssignment.ts # 事务内投稿计划分配：优先级、同层随机、满额降级与名额扣减
 │   │   ├── requestTimeValidation.ts # 投稿计划优先级/投稿属性/时间范围字段格式校验
 │   │   ├── jwt-enhanced.ts # JWT工具

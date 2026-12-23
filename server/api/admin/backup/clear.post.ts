@@ -27,11 +27,12 @@ import {
 } from '~/drizzle/schema'
 import { and, eq, inArray, isNull, ne, notInArray, or } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 import { pluginClearOrder } from '~~/server/utils/music-source-plugins/backup'
 import { quarantineStorageForRestore, storageClearOrder } from '~~/server/utils/storage/file-backup'
 
 export default defineEventHandler(async (event) => {
-  const user = event.context.user
+  const user = requireAdminRouteAccess(event)
 
   try {
     const body = await readBody(event)

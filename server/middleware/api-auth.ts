@@ -5,13 +5,16 @@ import {
   API_ERROR_CODES,
   API_ERROR_MESSAGES,
   API_KEY_CONSTANTS,
-  HTTP_STATUS
+  HTTP_STATUS,
+  SERVER_ERROR_CODES
 } from '~~/server/config/constants'
 import { getBeijingTime } from '~/utils/timeUtils'
 import { getIPBlockRemainingTime, isIPBlocked } from '~~/server/services/securityService'
 import { getClientIP } from '~~/server/utils/ip-utils'
 import { verifyApiKey } from '~~/server/utils/apiKeyUtils'
 import { getServerTimestamp, getServerDate } from '~~/server/utils/serverTime'
+import { getRequestPathname } from '~~/server/utils/request-path'
+import { createApiError } from '~~/server/utils/apiError'
 
 const truncateResponseBody = (responseBody: any, maxLength = 10000) => {
   try {
@@ -61,8 +64,9 @@ async function logApiAccess(
  * 处理开放API的认证和权限验证
  */
 export default defineEventHandler(async (event) => {
-  const url = getRequestURL(event)
-  const pathname = url.pathname
+  delete event.context.apiKey
+  delete event.context.logApiAccess
+  const pathname = getRequestPathname(event)
 
   // 只处理开放API路由 (/api/open/*)
   if (!pathname.startsWith('/api/open/')) {
@@ -71,6 +75,14 @@ export default defineEventHandler(async (event) => {
 
   const startTime = getServerTimestamp()
   const method = getMethod(event)
+  const requiredPermission = getRequiredPermission(pathname, method)
+  if (!requiredPermission) {
+    return sendError(event, createApiError(
+      HTTP_STATUS.FORBIDDEN,
+      SERVER_ERROR_CODES.COMMON_INSUFFICIENT_PERMISSION,
+      API_ERROR_MESSAGES[API_ERROR_CODES.INSUFFICIENT_PERMISSIONS]
+    ))
+  }
   const userAgent = getHeader(event, 'user-agent') || ''
   console.log(`[API Auth Middleware] 开始处理开放API请求: ${method} ${pathname}`)
 
@@ -214,7 +226,6 @@ export default defineEventHandler(async (event) => {
     }
 
     // 检查权限
-    const requiredPermission = getRequiredPermission(pathname, method)
     console.log(`[API Auth Middleware] 所需权限: ${requiredPermission}`)
 
     if (requiredPermission) {
@@ -332,42 +343,20 @@ export default defineEventHandler(async (event) => {
  * 根据路径和方法获取所需权限
  */
 function getRequiredPermission(pathname: string, method: string): string | null {
-  const normalizedPathname = pathname.replace(/\/+$/, '') || '/'
-
-  if (
-    normalizedPathname === '/api/open/card-codes' ||
-    normalizedPathname.startsWith('/api/open/card-codes/')
-  ) {
-    if (
-      normalizedPathname === '/api/open/card-codes/delete' ||
-      normalizedPathname.startsWith('/api/open/card-codes/delete/')
-    )
-      return 'card-codes:delete'
-    if (method === 'GET') return 'card-codes:read'
+  const read = method === 'GET' || method === 'HEAD'
+  if (pathname === '/api/open/card-codes') {
+    if (read) return 'card-codes:read'
     if (method === 'DELETE') return 'card-codes:delete'
-    return 'card-codes:write'
+    if (method === 'POST' || method === 'PATCH') return 'card-codes:write'
   }
-
-  if (normalizedPathname.startsWith('/api/open/schedules')) {
-    return 'schedules:read'
-  }
-
-  if (normalizedPathname.startsWith('/api/open/songs/mark-played')) {
-    return 'songs:write'
-  }
-
-  if (normalizedPathname === '/api/open/songs/request' && method === 'POST') {
-    return 'songs:request'
-  }
-
-  if (normalizedPathname.startsWith('/api/open/songs')) {
-    return 'songs:read'
-  }
-
-  if (normalizedPathname.startsWith('/api/open/backup')) {
-    return 'backup:execute'
-  }
-
+  if (pathname === '/api/open/card-codes/delete' && method === 'POST') return 'card-codes:delete'
+  if (pathname === '/api/open/schedules' && read) return 'schedules:read'
+  if (pathname === '/api/open/songs' && read) return 'songs:read'
+  if (pathname === '/api/open/songs/mark-played' && method === 'POST') return 'songs:write'
+  if (pathname === '/api/open/songs/request' && method === 'POST') return 'songs:request'
+  if (/^\/api\/open\/songs\/[^/]+\/play-url$/.test(pathname) && read) return 'songs:read'
+  if (pathname === '/api/open/backup/auto' && method === 'POST') return 'backup:execute'
+  if (/^\/api\/open\/backup\/status\/[^/]+$/.test(pathname) && read) return 'backup:execute'
   return null
 }
 

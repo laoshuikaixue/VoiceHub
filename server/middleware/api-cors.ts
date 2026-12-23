@@ -1,8 +1,9 @@
 import { isTrustedOrigin, normalizeOrigin } from '~~/server/utils/request-utils'
+import { getRequestPathname } from '~~/server/utils/request-path'
 
 export default defineEventHandler((event) => {
   const requestUrl = getRequestURL(event)
-  const pathname = requestUrl.pathname
+  const pathname = getRequestPathname(event)
   const method = getMethod(event)
   
   // 只处理特定的内部API路由，防止站外调用

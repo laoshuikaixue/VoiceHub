@@ -13,6 +13,7 @@ import {
   shouldBypassPublicApiAuthentication
 } from '../utils/auth-route-policy'
 import { resolvePermissionRouteGuard } from '../utils/admin-permission-routes'
+import { getRequestPathname } from '../utils/request-path'
 import {
   hasAllPermissions,
   hasAnyPermission,
@@ -44,8 +45,7 @@ export default defineEventHandler(async (event) => {
     delete event.context.user
   }
 
-  const url = getRequestURL(event)
-  const pathname = url.pathname
+  const pathname = getRequestPathname(event)
   const method = event.method.toUpperCase()
 
   // 机器人回调只接受专用共享令牌，由接口自身校验；忽略浏览器残留 Cookie。

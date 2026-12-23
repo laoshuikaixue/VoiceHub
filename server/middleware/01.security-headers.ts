@@ -1,10 +1,11 @@
 import type { H3Event } from 'h3'
+import { getRequestPathname } from '~~/server/utils/request-path'
 
 // 全局安全响应头，覆盖 SSR 页面与 API 请求
 export default defineEventHandler((event: H3Event) => {
   setHeader(event, 'X-Content-Type-Options', 'nosniff')
   setHeader(event, 'X-Frame-Options', 'SAMEORIGIN')
-  const isBindPage = getRequestURL(event).pathname.startsWith('/bind/')
+  const isBindPage = getRequestPathname(event).startsWith('/bind/')
   setHeader(event, 'Referrer-Policy', isBindPage ? 'no-referrer' : 'strict-origin-when-cross-origin')
   setHeader(event, 'Cross-Origin-Opener-Policy', 'same-origin')
   // 听歌识曲需要本站申请麦克风权限，跨源页面仍禁止使用。
