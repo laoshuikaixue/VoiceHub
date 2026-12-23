@@ -1,8 +1,10 @@
 import { defineEventHandler } from 'h3'
 import { getServerDate } from '~~/server/utils/serverTime'
 import { databaseManager } from '~~/server/utils/database-manager'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+  requireAdminRouteAccess(event)
   try {
     console.log('[Reconnect API] 收到强制重连请求')
 

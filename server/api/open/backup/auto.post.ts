@@ -3,7 +3,8 @@ import { prepareBackup, executeUploads, acquireBackupLock, releaseBackupLock } f
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+  if (!event.context.apiKey) throw createApiError(401, SERVER_ERROR_CODES.AUTH_UNAUTHORIZED, '请先认证')
   acquireBackupLock()
   try {
     const prepared = await prepareBackup()

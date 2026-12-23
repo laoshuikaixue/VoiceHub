@@ -3,8 +3,10 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import { isServerlessRuntime } from '~~/server/utils/serverless-runtime'
 import { BACKUP_FILE_PREFIXES } from '~~/server/utils/backup-filename'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+  requireAdminRouteAccess(event)
   try {
 
     // 检测运行环境（与连接池等处共用一份判定）

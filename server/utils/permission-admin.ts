@@ -6,7 +6,8 @@
 import { db } from '~/drizzle/db'
 import { systemSettings, users } from '~/drizzle/schema'
 import { and, count, eq, sql } from 'drizzle-orm'
-import { getRequestURL, type H3Event } from 'h3'
+import type { H3Event } from 'h3'
+import { getRequestPathname } from './request-path'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { getClientIP } from '~~/server/utils/ip-utils'
@@ -67,6 +68,9 @@ export async function withPermissionTransaction<T>(
   event: H3Event,
   callback: (tx: PermissionTransaction, templates: Record<string, unknown>) => Promise<T>
 ): Promise<T> {
+  if (!event.context.user) {
+    throw createApiError(401, SERVER_ERROR_CODES.AUTH_UNAUTHORIZED, '请先登录')
+  }
   return db.transaction(async (tx) => {
     await lockPermissionChanges(tx)
     const templates = await getRolePermissionTemplatesCached(tx)
@@ -83,7 +87,7 @@ export async function withPermissionTransaction<T>(
       .where(eq(users.id, event.context.user.id))
       .limit(1)
     const perms = resolveEffectivePermissions(operator, templates)
-    const guard = resolvePermissionRouteGuard(getRequestURL(event).pathname, event.method)
+    const guard = resolvePermissionRouteGuard(getRequestPathname(event), event.method)
     if (
       !operator ||
       operator.status !== 'active' ||
