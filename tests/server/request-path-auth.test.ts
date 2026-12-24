@@ -720,3 +720,71 @@ test('真实 HTTP：开放 API 忽略浏览器残留 Cookie，不注入用户上
     assert.equal(res.headers['set-cookie'], undefined)
   })
 })
+
+test('音乐状态广播端点拦截跨站与限流，并清洗非法封面协议与超长文本', async () => {
+  const broadcasted: any[] = []
+  let allowed = true
+  const handler = load('server/api/music/state.post.ts', {
+    isServerlessRuntime: () => false,
+    isSameOriginCookieWriteRequest,
+    useRuntimeConfig: () => ({ public: { host: 'https://voicehub.school.invalid' } }),
+    checkDistributedRateLimit: async () => ({ isAllowed: allowed }),
+    getClientIP: () => '127.0.0.1',
+    getServerTimestamp: () => 1700000000000,
+    broadcastMusicState: (state: any) => broadcasted.push({ kind: 'state', state }),
+    broadcastSongChange: (song: any) => broadcasted.push({ kind: 'song', song })
+  })
+
+  const app = h3.createApp()
+  const router = h3.createRouter()
+  router.post('/api/music/state', handler)
+  app.use(router.handler)
+  const webHandler = h3.toWebHandler(app)
+
+  // 1. 跨站请求返回 403 且不广播
+  const crossSite = await webHandler(
+    new Request('https://voicehub.school.invalid/api/music/state', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'https://evil.invalid',
+        'sec-fetch-site': 'cross-site'
+      },
+      body: JSON.stringify({ type: 'song_change', data: { title: 'x' } })
+    })
+  )
+  assert.equal(crossSite.status, 403)
+  assert.equal(broadcasted.length, 0)
+
+  // 2. 合法同源请求清洗危险 cover 协议并截断超长标题
+  const ok = await webHandler(
+    new Request('https://voicehub.school.invalid/api/music/state', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'https://voicehub.school.invalid',
+        'sec-fetch-site': 'same-origin'
+      },
+      body: JSON.stringify({
+        type: 'song_change',
+        data: { title: 'A'.repeat(300), artist: 'B', cover: 'javascript:alert(1)' }
+      })
+    })
+  )
+  assert.equal(ok.status, 200)
+  assert.equal(broadcasted.length, 1)
+  assert.equal(broadcasted[0].song.title.length, 200)
+  assert.equal(broadcasted[0].song.cover, '')
+
+  // 3. 触发限流返回 429
+  allowed = false
+  const limited = await webHandler(
+    new Request('https://voicehub.school.invalid/api/music/state', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
+      body: JSON.stringify({ type: 'song_change', data: { title: 'ok' } })
+    })
+  )
+  assert.equal(limited.status, 429)
+  assert.equal(broadcasted.length, 1)
+})

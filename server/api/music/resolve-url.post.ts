@@ -1,5 +1,6 @@
 import { getTxSongPlayableInfo, upgradeTxAudioUrl } from '~~/server/utils/native_tx'
 import { enforceAnonymousMusicResolveRateLimit } from '~~/server/utils/music-resolve-rate-limit'
+import { requestNetwork } from '~~/server/utils/music-source-plugins/network'
 import {
   getQqCookieDiagnostic,
   normalizeQqCookie,
@@ -9,8 +10,12 @@ import {
 } from '~~/server/utils/qq_music_sdk'
 
 const YUAFENG_TX_URL = 'https://api-v2.yuafeng.cn/API/qqmusic.php'
-const YUAFENG_TX_APIKEY = '3ff23523e47465224a3f48579acf41f241540ce04b6cc0b94164f37a5b6299d5'
+const YUAFENG_TX_APIKEY =
+  process.env.YUAFENG_TX_APIKEY ||
+  '3ff23523e47465224a3f48579acf41f241540ce04b6cc0b94164f37a5b6299d5'
 const HELLOWORLD_TX_URL = 'https://a.aa.cab/qq.music'
+const AGGREGATOR_TIMEOUT_MS = 8000
+const AGGREGATOR_MAX_BYTES = 512 * 1024
 // QQ 已知无效占位音频，命中说明源返回的是错误录音
 const INVALID_QQ_AUDIO_URL_SUFFIX = '/2149972737147268278.mp3'
 
@@ -41,13 +46,17 @@ const resolveTxWithYuafeng = async (songmid: string, quality: unknown) => {
     '11': '无损',
     '14': '无损'
   }
-  const url = `${YUAFENG_TX_URL}?type=${encodeURIComponent(typeMap[String(quality)] || '标准')}&mid=${encodeURIComponent(songmid)}&apikey=${YUAFENG_TX_APIKEY}`
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(8000),
-    headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }
-  })
-  if (!response.ok) throw new Error(`玉宁熙返回 ${response.status}`)
-  const text = await response.text()
+  const url = `${YUAFENG_TX_URL}?type=${encodeURIComponent(typeMap[String(quality)] || '标准')}&mid=${encodeURIComponent(songmid)}&apikey=${encodeURIComponent(YUAFENG_TX_APIKEY)}`
+  const response = await requestNetwork(
+    url,
+    {
+      signal: AbortSignal.timeout(AGGREGATOR_TIMEOUT_MS),
+      headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }
+    },
+    AGGREGATOR_MAX_BYTES
+  )
+  if (response.status < 200 || response.status >= 300) throw new Error(`玉宁熙返回 ${response.status}`)
+  const text = response.bytes.toString('utf8')
   let payload: any = text
   try { payload = JSON.parse(text) } catch { /* 非 JSON 响应，按原始文本提取 */ }
   const playUrl = extractTxAudioUrl(payload)
@@ -58,12 +67,16 @@ const resolveTxWithYuafeng = async (songmid: string, quality: unknown) => {
 const resolveTxWithHelloWorld = async (name: string) => {
   if (!name) throw new Error('HelloWorld 缺少歌曲名')
   const url = `${HELLOWORLD_TX_URL}?msg=${encodeURIComponent(name)}&n=1&type=0`
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(8000),
-    headers: { 'User-Agent': 'Mozilla/5.0' }
-  })
-  if (!response.ok) throw new Error(`HelloWorld 返回 ${response.status}`)
-  const text = await response.text()
+  const response = await requestNetwork(
+    url,
+    {
+      signal: AbortSignal.timeout(AGGREGATOR_TIMEOUT_MS),
+      headers: { 'User-Agent': 'Mozilla/5.0' }
+    },
+    AGGREGATOR_MAX_BYTES
+  )
+  if (response.status < 200 || response.status >= 300) throw new Error(`HelloWorld 返回 ${response.status}`)
+  const text = response.bytes.toString('utf8')
   let payload: any = text
   try { payload = JSON.parse(text) } catch { /* 非 JSON 响应，按原始文本提取 */ }
   const playUrl = extractTxAudioUrl(payload)

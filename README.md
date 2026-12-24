@@ -1557,7 +1557,6 @@ VoiceHub/
 │   │   ├── astrbot-weekly-config.ts # 本周歌单显示配置与排版归一化
 │   │   ├── astrbot-error-telemetry.ts # 群聊异常通知的脱敏与限长
 │   │   ├── astrbot-backup.ts # 四平台绑定备份恢复
-│   │   ├── auth.ts         # 认证工具函数
 │   │   ├── auth-route-policy.ts # 强制改密期间的接口访问策略
 │   │   ├── backup-filename.ts # 备份文件名白名单与路径遍历校验
 │   │   ├── backup-restore-policy.ts # 备份恢复提权防护与上传文件名规范化

@@ -78,7 +78,6 @@ Object.assign(globalThis, {
 async function loadModule<T>(path: string): Promise<T> {
   const fixtureModules: Record<string, string> = {
     database: 'export const db = globalThis.__schedulePlaylistDb; export const client = db;',
-    auth: 'export const verifyUserAuth = async event => ({ success: !!event.context.user, user: event.context.user });',
     settings: 'export const getSystemSettingsCached = async () => null;'
   }
   const result = await build({
@@ -96,7 +95,6 @@ async function loadModule<T>(path: string): Promise<T> {
       setup(builder) {
         builder.onResolve({ filter: /.*/ }, (args) => {
           if (args.path === '~/drizzle/db') return { path: 'database', namespace: 'fixture' }
-          if (args.path === '../../utils/auth') return { path: 'auth', namespace: 'fixture' }
           if (args.path === './system-settings-helper') return { path: 'settings', namespace: 'fixture' }
           if (args.path.startsWith('~~/')) return { path: resolve(root, args.path.slice(3) + '.ts') }
           if (args.path.startsWith('~/')) return { path: resolve(root, 'app', args.path.slice(2) + '.ts') }

@@ -1,3 +1,10 @@
+import { requestNetwork } from '~~/server/utils/music-source-plugins/network'
+
+const STRATEGY_TIMEOUT_MS = 8000
+const STRATEGY_MAX_BYTES = 1024 * 1024
+const PROBE_TIMEOUT_MS = 5000
+const PROBE_MAX_BYTES = 64 * 1024
+
 // 将 PQ 基础链接的路径替换为高音质资源路径
 function upgradeUrl(url: string, quality: string) {
   let upgraded = url
@@ -33,13 +40,19 @@ const QUALITY_FALLBACK_CHAIN: Record<string, string[]> = {
 }
 
 /**
- * HEAD 探测链接可用性，探测失败时保守视为可用，避免误降级
+ * HEAD 探测链接可用性；走统一安全网络层，拦截私网/云元数据地址与无限重定向。
+ * 网络抖动时保守视为可用，但遇到明确安全拦截时拒绝探测。
  */
 async function isUrlAvailable(url: string): Promise<boolean> {
   try {
-    const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(5000) })
-    return res.ok
-  } catch {
+    const res = await requestNetwork(
+      url,
+      { method: 'HEAD', signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) },
+      PROBE_MAX_BYTES
+    )
+    return res.status >= 200 && res.status < 300
+  } catch (err: any) {
+    if (err?.data?.code === 'PLUGIN_NETWORK_BLOCKED') return false
     return true
   }
 }
@@ -116,13 +129,14 @@ export default defineEventHandler(async (event) => {
     // 匿名请求上游仅提供基础音质，固定以 PQ 取链后再本地升级路径
     encodedContentId = encodeURIComponent(contentId),
     params = `contentId=${encodedContentId}&copyrightId=&resourceType=2&netType=01&toneFlag=PQ&scene=&lowerQualityContentId=${encodedContentId}`;
-    const res = await fetch(
-      `${baseUrl}/strategy${strategyU}/v2.4?${params}`
-      ,{headers}
+    const res = await requestNetwork(
+      `${baseUrl}/strategy${strategyU}/v2.4?${params}`,
+      { headers, signal: AbortSignal.timeout(STRATEGY_TIMEOUT_MS) },
+      STRATEGY_MAX_BYTES
     )
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`)
 
-    const ab = await res.arrayBuffer(), data = await mr(ab);
+    const data = await mr(res.bytes.buffer.slice(res.bytes.byteOffset, res.bytes.byteOffset + res.bytes.byteLength));
     let url = decodeURIComponent(data?.data?.url ?? '');
     if (!url) {
       return {

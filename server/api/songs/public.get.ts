@@ -8,7 +8,6 @@ import { maskPublicScheduleData,
   applySubmissionAnonymityToSchedules,
   type PublicScheduleItem
 } from '../../utils/studentMask'
-import { verifyUserAuth } from '../../utils/auth'
 import { formatDisambiguatedName, NAME_DISAMBIGUATION_CTES } from '~~/server/utils/userDisplayName'
 import { parseScheduleDateQuery } from '~~/server/utils/schedule-date-query'
 import { getServerDate } from '~~/server/utils/serverTime'
@@ -137,10 +136,8 @@ export default defineEventHandler(async (event) => {
   try {
     const semester = String(query.semester || '').trim()
 
-    const authResult = event.context.authRejected
-      ? { success: false, user: null }
-      : await verifyUserAuth(event)
-    const user = authResult.success ? authResult.user : null
+    // 认证状态由全局 auth 中间件统一校验（含会话撤销、风控、账号状态与权限解析）
+    const user = event.context.authRejected ? null : (event.context.user || null)
     const isAdmin = Boolean(user && hasAdminPermission(user, 'schedule:read'))
     authenticatedUser = user
     authenticatedIsAdmin = isAdmin
