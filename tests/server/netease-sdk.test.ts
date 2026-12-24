@@ -40,6 +40,7 @@ type State = {
   delays: number[]
   hangConfig?: boolean
   hangAction?: boolean
+  cookies?: string[]
 }
 
 async function proxyHarness(options: Partial<State> = {}) {
@@ -50,7 +51,7 @@ async function proxyHarness(options: Partial<State> = {}) {
       return async params => {
         __state.calls.push({ action, params });
         if (__state.hangAction) return new Promise(() => {});
-        return { status: 200, cookie: ['test=1; Path=/'], body: { code: 200, action, params } };
+        return { status: 200, cookie: __state.cookies ?? ['test=1; Path=/'], body: { code: 200, action, params } };
       };
     } });`,
     '@mf-creations/neteasecloudmusicapi/generateConfig.js': `export default async () => {
@@ -118,15 +119,33 @@ test('未登记端点及错误方法返回 403，不调用 SDK', async () => {
   assert.equal(state.calls.length, 0)
 })
 
-test('查询与请求体按原规则合并，扫码请求不接受客户端伪造 IP', async () => {
+test('查询与请求体按原规则合并，全部端点均不接受客户端伪造 IP', async () => {
   const { handler, state } = await proxyHarness()
-  await handler({ path: 'audio/match', method: 'POST', query: { duration: '1', empty: '' },
-    body: { duration: '2', raw: 'fingerprint', empty: null } })
+  await handler({ path: 'audio/match', method: 'POST', query: { duration: '1', empty: '', realIP: '1.1.1.1' },
+    body: { duration: '2', raw: 'fingerprint', empty: null, realIp: '2.2.2.2' } })
   assert.deepEqual(JSON.parse(JSON.stringify(state.calls[0].params)), { duration: '2', raw: 'fingerprint' })
+  await handler({ path: 'cloudsearch', method: 'GET', clientIp: '8.8.8.8', query: { keywords: 'test', realIP: '3.3.3.3' } })
+  assert.equal(state.calls.at(-1)?.params.realIP, undefined)
   for (const clientIp of ['8.8.8.8', '127.0.0.1', 'unknown']) {
     await handler({ path: 'login/qr/key', method: 'GET', clientIp, query: { realIP: '1.1.1.1' } })
     assert.equal(state.calls.at(-1)?.params.realIP, clientIp === '8.8.8.8' ? clientIp : undefined)
   }
+})
+
+test('上游 Set-Cookie 过滤本站敏感认证 Cookie 并剥离 Domain 属性', async () => {
+  const { handler } = await proxyHarness({
+    cookies: [
+      'auth-token=hijack; Path=/; HttpOnly',
+      'binding-token=hijack; Path=/',
+      'oauth_csrf_abc=hijack; Path=/',
+      '__Host-session=hijack; Path=/; Secure',
+      'MUSIC_U=ok; Domain=.music.163.com; Path=/; HttpOnly',
+      'bad=1\r\nX-Injected: yes'
+    ]
+  })
+  const event: Request = { path: 'cloudsearch', method: 'GET', query: { keywords: 'test' } }
+  await handler(event)
+  assert.deepEqual([...(event.headers?.['set-cookie'] as string[])], ['MUSIC_U=ok; Path=/; HttpOnly'])
 })
 
 test('配置初始化挂起时按原截止时间继续处理请求', async () => {

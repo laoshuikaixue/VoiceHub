@@ -7,9 +7,10 @@ export default defineEventHandler((event) => {
   const method = getMethod(event)
   
   // 只处理特定的内部API路由，防止站外调用
-  const isProtectedApi = pathname.startsWith('/api/api-enhanced/netease') ||
-                         pathname.startsWith('/api/native-api') ||
-                         pathname.startsWith('/api/music-source-plugins/')
+  const isProtectedApi =
+    matchesApiPrefix(pathname, '/api/api-enhanced/netease') ||
+    matchesApiPrefix(pathname, '/api/native-api') ||
+    matchesApiPrefix(pathname, '/api/music-source-plugins')
 
   if (!isProtectedApi) {
     return
@@ -21,21 +22,33 @@ export default defineEventHandler((event) => {
     return
   }
 
+  const rawHostHeader = getHeader(event, 'host')
+  const rawForwardedHost = getHeader(event, 'x-forwarded-host')
+  const firstRawHost = (rawHostHeader?.split(',')[0] || '').trim()
+  const firstForwardedHost = (rawForwardedHost?.split(',')[0] || '').trim()
+  const rawHostIsLoopback = isLoopbackHostValue(firstRawHost, requestUrl.protocol)
+  const forwardedHostIsLoopback = isLoopbackHostValue(firstForwardedHost, requestUrl.protocol)
+
   // 显式配置 NUXT_PUBLIC_HOST 时使用配置来源校验。
-  // 未配置时仍使用 Host 头；云平台等公开 Host 继续校验，仅当反向代理把 Host 改写为回环地址时跳过。
+  // 未配置时仍使用 Host 头；仅当本机 Host 为回环地址且无公网转发 Host 时跳过，
+  // 防止公网部署下通过伪造 X-Forwarded-Host=localhost 绕过来源校验。
   const config = useRuntimeConfig(event)
   let configuredHost = typeof config.public?.host === 'string' ? config.public.host.trim() : ''
   if (!configuredHost) {
-    const hostHeader = getHeader(event, 'x-forwarded-host') || getHeader(event, 'host')
-    if (!hostHeader) {
+    // 禁止用回环 X-Forwarded-Host 覆盖公网 Host
+    const effectiveHost =
+      firstForwardedHost && (!forwardedHostIsLoopback || rawHostIsLoopback)
+        ? firstForwardedHost
+        : firstRawHost
+    if (!effectiveHost) {
       throw createError({ statusCode: 400, message: 'Bad Request: 缺少Host请求头' })
     }
 
-    configuredHost = (hostHeader.split(',')[0] || '').trim()
+    configuredHost = effectiveHost
 
     try {
       const hostOrigin = normalizeOrigin(configuredHost, requestUrl.protocol)
-      if (isLoopbackHostname(hostOrigin.hostname)) {
+      if (isLoopbackHostname(hostOrigin.hostname) && rawHostIsLoopback) {
         return
       }
     } catch {
@@ -114,8 +127,21 @@ export default defineEventHandler((event) => {
   }
 })
 
+function matchesApiPrefix(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`)
+}
+
 function isLoopbackHostname(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
+}
+
+function isLoopbackHostValue(hostValue: string, protocol: string): boolean {
+  if (!hostValue) return false
+  try {
+    return isLoopbackHostname(normalizeOrigin(hostValue, protocol).hostname)
+  } catch {
+    return false
+  }
 }
 
 function isTrustedFetchMetadata(

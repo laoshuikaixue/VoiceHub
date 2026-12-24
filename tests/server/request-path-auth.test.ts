@@ -464,6 +464,48 @@ test('真实 HTTP：编码内部接口不能绕过跨站来源检查，同源保
   })
 })
 
+test('真实 HTTP：未配置公开 Host 时不能通过伪造回环 X-Forwarded-Host 绕过 CORS', async () => {
+  const app = h3.createApp()
+  app.use(
+    load('server/middleware/api-cors.ts', {
+      isTrustedOrigin,
+      normalizeOrigin,
+      useRuntimeConfig: () => ({ public: { host: '' } })
+    })
+  )
+  const router = h3.createRouter()
+  let calls = 0
+  router.get(
+    '/api/native-api/search/wy',
+    h3.defineEventHandler(() => {
+      calls++
+      return 'ok'
+    })
+  )
+  app.use(router.handler)
+  await serve(app, async (call) => {
+    // 公网 Host 下伪造 X-Forwarded-Host 为 localhost/127.0.0.1 必须继续拦截跨站请求
+    for (const forged of ['localhost', '127.0.0.1', '[::1]']) {
+      const res = await call('/api/native-api/search/wy', 'GET', {
+        host: 'voicehub.school.invalid',
+        'x-forwarded-host': forged,
+        origin: 'https://evil.invalid',
+        'sec-fetch-site': 'cross-site'
+      })
+      assert.equal(res.status, 403, forged)
+    }
+    assert.equal(calls, 0)
+
+    // 真实本地回环 Host（无公网转发 Host）保留本地开发兼容
+    const localRes = await call('/api/native-api/search/wy', 'GET', {
+      origin: 'http://localhost:3000',
+      'sec-fetch-site': 'cross-site'
+    })
+    assert.equal(localRes.status, 200)
+    assert.equal(calls, 1)
+  })
+})
+
 test('Web Request 适配器：编码路径与被 URL 折叠的点段均受鉴权保护', async () => {
   const app = h3.createApp()
   app.use(authHandler())
