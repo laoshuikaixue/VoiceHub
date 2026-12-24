@@ -10,6 +10,7 @@ import { checkDistributedRateLimit } from '~~/server/utils/rateLimiter'
 import { getClientIP } from '~~/server/utils/ip-utils'
 import { isServerlessRuntime } from '~~/server/utils/serverless-runtime'
 import { MUSIC_PLUGIN_LIMITS as limits } from '~~/server/config/constants'
+import { normalizeSafeMediaMime, SANDBOX_CSP } from '~~/server/utils/safe-media-response'
 
 let streams = 0
 // 模块级常量：serverless 下函数实例不能陪跑长流
@@ -45,17 +46,20 @@ export default defineEventHandler(async (event) => {
     console.warn(`[plugin-media] 回源失败 ${response.statusCode || 0}: ${(() => { try { return new URL(ticket.url).hostname } catch { return 'unknown' } })()}`)
     response.destroy(); throw pluginError('PLUGIN_RESOLVE_FAILED')
   }
-  // 上游用 200 + HTML/JSON 错误页冒充音频时直接失败，交给播放器换源而不是解码报错
-  const upstreamType = String(response.headers['content-type'] || '')
-  if (/^(text\/html|application\/json)/i.test(upstreamType)) {
-    console.warn(`[plugin-media] 上游返回非音频内容: ${upstreamType}`)
+  // 仅放行音频/媒体容器/二进制流，拒绝 SVG、HTML、XML、JSON、脚本等文档类型。
+  const safeContentType = normalizeSafeMediaMime(response.headers['content-type'])
+  if (!safeContentType) {
+    console.warn(`[plugin-media] 上游返回非音频内容: ${String(response.headers['content-type'] || '')}`)
     response.destroy(); throw pluginError('PLUGIN_RESOLVE_FAILED')
   }
   setResponseStatus(event, response.statusCode!)
-  for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+  setHeader(event, 'content-type', safeContentType)
+  for (const name of ['content-length', 'content-range', 'accept-ranges']) {
     const value = response.headers[name]
     if (value) setHeader(event, name, value)
   }
+  setHeader(event, 'content-security-policy', SANDBOX_CSP)
+  setHeader(event, 'x-content-type-options', 'nosniff')
   setHeader(event, 'cache-control', 'private, no-store')
   setHeader(event, 'referrer-policy', 'no-referrer')
   return await sendStream(event, response)

@@ -5,12 +5,13 @@ import { runInNewContext } from 'node:vm'
 import { createApp, defineEventHandler, getHeader, getRequestURL, setHeader, toWebHandler } from 'h3'
 import ts from 'typescript'
 import { getRequestPathname } from '../../server/utils/request-path.ts'
+import { API_DEFAULT_CSP } from '../../server/utils/safe-media-response.ts'
 
 function createTestHandler() {
   const source = readFileSync(new URL('../../server/middleware/01.security-headers.ts', import.meta.url), 'utf8')
   const handler = runInNewContext(
     ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText.replace(/^import .*;\r?$/gm, '').replace('export default ', ''),
-    { defineEventHandler, getHeader, getRequestURL, setHeader, getRequestPathname }
+    { defineEventHandler, getHeader, getRequestURL, setHeader, getRequestPathname, API_DEFAULT_CSP }
   )
   const app = createApp()
   app.use(handler)
@@ -40,4 +41,15 @@ test('绑定确认页与编码路径均不发送来源地址', async () => {
     assert.equal(response.status, 200)
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer')
   }
+})
+
+test('API 路由默认下发严格 CSP，普通页面不受误伤', async () => {
+  const handler = createTestHandler()
+  for (const path of ['/api/site-config', '/api/proxy/image', '/a%70i/proxy/image']) {
+    const response = await handler(new Request(`https://localhost${path}`))
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-security-policy'), API_DEFAULT_CSP)
+  }
+  const pageResponse = await handler(new Request('https://localhost/'))
+  assert.equal(pageResponse.headers.get('content-security-policy'), null)
 })

@@ -1634,6 +1634,7 @@ VoiceHub/
 │   │   ├── songDurationFetcher.ts # 外部平台歌曲时长获取工具
 │   │   ├── restoreScheduleSongPool.ts # 排期备选池恢复工具
 │   │   ├── s3Client.ts     # S3 兼容存储客户端（AWS Signature V4）
+│   │   ├── safe-media-response.ts # 代理图片/媒体安全 MIME 白名单、魔数校验与 CSP 常量
 │   │   ├── schedule-date-query.ts # 排期日期查询校验与 UTC 边界
 │   │   ├── schedulePlacementConstraint.ts # 排期落位硬约束（期望时段）
 │   │   ├── scheduleReplayBinding.ts # 排期重播绑定工具
