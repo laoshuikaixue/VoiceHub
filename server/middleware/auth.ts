@@ -5,7 +5,7 @@ import { users } from '~/drizzle/schema'
 import { eq } from 'drizzle-orm'
 import { isUserBlocked, getUserBlockRemainingTime } from '../services/securityService'
 import { isSupportedOAuthProvider } from '../services/oauthConfigService'
-import { isSecureRequest } from '../utils/request-utils'
+import { isSameOriginCookieWriteRequest, isSecureRequest } from '../utils/request-utils'
 import { getRolePermissionTemplatesCached, resolveRequirePasswordChange } from '../utils/system-settings-helper'
 import {
   isPublicApiPath,
@@ -53,6 +53,11 @@ export default defineEventHandler(async (event) => {
     return
   }
 
+  // 开放 API 由 api-auth 中间件通过 X-API-Key 独立认证，忽略浏览器残留 Cookie。
+  if (pathname.startsWith('/api/open/')) {
+    return
+  }
+
   // 跳过非API路由
   if (!pathname.startsWith('/api/')) {
     return
@@ -76,13 +81,28 @@ export default defineEventHandler(async (event) => {
 
   // 从请求头或cookie获取token
   let token: string | null = null
+  let authSource: 'bearer' | 'cookie' | null = null
   const authHeader = getRequestHeader(event, 'authorization')
   if (authHeader && authHeader.startsWith('Bearer ')) {
     token = authHeader.substring(7)
+    authSource = 'bearer'
   }
 
   if (!token) {
     token = getCookie(event, 'auth-token') || null
+    if (token) authSource = 'cookie'
+  }
+
+  // 通过 Cookie 鉴权的写请求校验同源来源，防止同主域子站与外部跨站 CSRF。
+  if (authSource === 'cookie') {
+    const config = useRuntimeConfig(event)
+    const configuredHost = typeof config.public?.host === 'string' ? config.public.host : ''
+    if (!isSameOriginCookieWriteRequest(event, configuredHost)) {
+      return sendError(
+        event,
+        createApiError(403, SERVER_ERROR_CODES.COMMON_INSUFFICIENT_PERMISSION, '跨站请求被拒绝')
+      )
+    }
   }
 
   // 公共接口只有匿名访问时才绕过认证；携带登录态必须继续检查强制改密状态。
@@ -274,12 +294,12 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    let requirePasswordChange = false
+    let requirePasswordChange = Boolean(user.forcePasswordChange)
     try {
       requirePasswordChange = await resolveRequirePasswordChange(user)
     } catch (error) {
-      // 配置依赖故障时放行核心请求，避免缓存或数据库抖动造成全站重定向雪崩。
-      console.error('[Auth] 读取强制改密策略失败，按放行策略降级:', error)
+      // 配置依赖故障时保留账号显式强制改密标记，避免已标记账号绕过门控。
+      console.error('[Auth] 读取强制改密策略失败，保留用户级改密标记:', error)
     }
     if (isUserBlocked(user.id)) {
       // 风控期为临时限制，不清除 Cookie，公共接口降级匿名保持可访问。
