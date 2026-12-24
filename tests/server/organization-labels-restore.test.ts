@@ -7,6 +7,13 @@ import * as organizationLabels from '../../app/utils/organization-labels.ts'
 import { SERVER_ERROR_CODES } from '../../server/config/constants.ts'
 import { createApiError } from '../../server/utils/apiError.ts'
 import { omitMaskedSystemSettingsSecrets } from '../../server/api/admin/system-settings/secretMask.ts'
+import { requireAdminRouteAccess } from '../../server/utils/admin-route-access.ts'
+import { getRequestPathname } from '../../server/utils/request-path.ts'
+import { isSafeBackupFilename } from '../../server/utils/backup-filename.ts'
+import {
+  assertCanRestoreRoleTemplates,
+  assertCanRestoreUserRecord
+} from '../../server/utils/backup-restore-policy.ts'
 
 type RestoreKind = 'restore' | 'restore-chunk'
 
@@ -38,6 +45,8 @@ function restoreRuntime(kind: RestoreKind, codes: string[], record: Record<strin
     ? {}
     : { tableName: 'systemSettings', records: [record], mode }
   const event = {
+    path: `/api/admin/backup/${kind}`,
+    method: 'POST',
     body,
     node: { req: { headers: { 'content-type': 'multipart/form-data' } } },
     context: { user: { perms: permissions.resolveEffectivePermissions({ role: 'ADMIN', permissions: codes }) } }
@@ -51,6 +60,11 @@ function restoreRuntime(kind: RestoreKind, codes: string[], record: Record<strin
     eq: () => null,
     createApiError,
     SERVER_ERROR_CODES,
+    requireAdminRouteAccess,
+    getRequestPathname,
+    isSafeBackupFilename,
+    assertCanRestoreRoleTemplates,
+    assertCanRestoreUserRecord,
     normalizeScheduleVisibilitySettings: (value: Record<string, unknown>) => value,
     omitMaskedSystemSettingsSecrets,
     defineEventHandler: (fn: any) => fn,
