@@ -4,10 +4,11 @@ import path from 'path'
 import { isSafeBackupFilename } from '~~/server/utils/backup-filename'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { rethrowSanitizedError } from '~~/server/utils/apiError'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
 export default defineEventHandler(async (event) => {
+  const user = requireAdminRouteAccess(event)
   try {
-    const user = event.context.user
 
     const filename = getRouterParam(event, 'filename')
 

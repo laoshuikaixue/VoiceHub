@@ -714,7 +714,10 @@ const restoreModules: Record<string, string> = {
   '~~/server/utils/sequence-sync': `export const syncAllSequences = async () => {};`,
   '~~/server/utils/admin-audit': `export const recordAdminAudit = async () => {};`,
   '~~/server/utils/storage/song-storage': `export const sanitizeRestoredStorageKey = value => value;`,
-  '~~/server/services/smtpService': `export const SmtpService = {};`
+  '~~/server/services/smtpService': `export const SmtpService = {};`,
+  '~~/server/utils/admin-route-access': `export const requireAdminRouteAccess = event => event.context.user;`,
+  '~~/server/utils/backup-restore-policy': `export const assertCanRestoreUserRecord = () => {};
+    export const assertCanRestoreRoleTemplates = () => {};`
 }
 
 const { default: restoreChunk } = await loadWithFixture(

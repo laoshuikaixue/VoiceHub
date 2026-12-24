@@ -622,7 +622,8 @@ test('启用 Git 备份但缺 API 地址时保存被拒；令牌留空保留已�
       buildRepoFilePath: gitClient.buildRepoFilePath,
       parseGitRepo: gitClient.parseGitRepo,
       getServerDate: () => new Date('2026-11-03T00:00:00Z'),
-      recordAdminAudit: async () => {}
+      recordAdminAudit: async () => {},
+      requireAdminRouteAccess: () => ({ id: 1 })
     })
     return { handler, writes }
   }

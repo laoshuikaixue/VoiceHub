@@ -10,6 +10,7 @@ import { assertSafeOutboundUrl } from '~~/server/utils/outbound-url'
 import { buildRepoFilePath, parseGitRepo } from '~~/server/utils/githubGitClient'
 import { getServerDate } from '~~/server/utils/serverTime'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
 /** 备份配置结构校验 */
 const backupConfigSchema = z.object({
@@ -74,6 +75,7 @@ function mergeSecrets(incoming: any, existing: any): any {
 }
 
 export default defineEventHandler(async (event) => {
+  requireAdminRouteAccess(event)
   const body = await readBody(event)
   const { enabled, config } = body
 

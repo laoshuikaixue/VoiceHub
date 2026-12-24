@@ -4,6 +4,7 @@ import { getBeijingTime } from '~/utils/timeUtils'
 import { apiPermissionSchema } from './permissions'
 import { generateApiKey, hashApiKey } from '~~/server/utils/apiKeyUtils'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
 /**
  * 创建API Key
@@ -22,7 +23,7 @@ const createApiKeySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const user = event.context.user
+  const user = requireAdminRouteAccess(event)
 
   try {
     // 验证请求体

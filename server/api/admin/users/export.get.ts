@@ -4,10 +4,12 @@ import { users } from '~/drizzle/schema'
 import { asc } from 'drizzle-orm'
 import { formatDateTime } from '~/utils/timeUtils'
 import { buildUserFilterConditions } from '~~/server/utils/user-filter'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
 // 用户导出：按当前筛选条件返回全量用户（不分页），时间字段统一格式化为北京时间字符串，
 // role/status 保留原始枚举值交由前端按界面语言本地化，实际生成 .xlsx 由前端完成。
 export default defineEventHandler(async (event) => {
+  requireAdminRouteAccess(event)
   try {
     const query = getQuery(event)
     const whereClause = buildUserFilterConditions(query)

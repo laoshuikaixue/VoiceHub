@@ -56,11 +56,16 @@ import { normalizeScheduleVisibilitySettings } from '~~/server/utils/system-sett
 import { syncAllSequences } from '~~/server/utils/sequence-sync'
 import { getServerDate } from '~~/server/utils/serverTime'
 import { restoreCardCodeAssignmentRecord, syncRestoredCardCodeAssignment } from '~~/server/utils/card-code-backup'
+import { isSafeBackupFilename } from '~~/server/utils/backup-filename'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
+import {
+  assertCanRestoreRoleTemplates,
+  assertCanRestoreUserRecord
+} from '~~/server/utils/backup-restore-policy'
 
 export default defineEventHandler(async (event) => {
+  const user = requireAdminRouteAccess(event)
   try {
-    const user = event.context.user
-    if (!user) throw createApiError(401, SERVER_ERROR_CODES.AUTH_UNAUTHORIZED, '需要登录')
 
     let backupData: any
     let mode = 'merge'
@@ -116,10 +121,10 @@ export default defineEventHandler(async (event) => {
         throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '请指定备份文件名或上传备份文件')
       }
 
-      const safeFilename = path.basename(filename)
-      if (safeFilename !== filename) {
+      if (!isSafeBackupFilename(filename)) {
         throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '备份文件名不合法')
       }
+      const safeFilename = filename
 
       mode = bodyMode
       clearExisting = bodyClearExisting
@@ -468,6 +473,20 @@ export default defineEventHandler(async (event) => {
                             .limit(1)
 
                           if (existingUser.length > 0) {
+                            const targetUser = existingUser[0]!
+                            const isProtectedTarget =
+                              targetUser.role === 'SUPER_ADMIN' ||
+                              preservedSuperAdminIds.has(Number(targetUser.id))
+                            if (!shouldOverwriteSuperAdmin && isProtectedTarget) {
+                              if (record.id) userIdMapping.set(record.id, targetUser.id)
+                              restoreResults.details.warnings.push(
+                                `已保留超级管理员账户 ${targetUser.username || `#${targetUser.id}`}`
+                              )
+                              break
+                            }
+                            assertCanRestoreUserRecord(user, record, {
+                              existingTargetRole: targetUser.role
+                            })
                             // 如果用户名已存在，更新现有用户
                             const result = await tx
                               .update(users)
@@ -476,6 +495,13 @@ export default defineEventHandler(async (event) => {
                               .returning({ id: users.id })
                             createdUser = result[0]
                           } else {
+                            if (!shouldOverwriteSuperAdmin && record.role === 'SUPER_ADMIN') {
+                              restoreResults.details.warnings.push(
+                                `已跳过超级管理员账户 ${record.username || `#${record.id}`}`
+                              )
+                              break
+                            }
+                            assertCanRestoreUserRecord(user, record)
                             // 如果用户名不存在，尝试使用原始ID创建
                             try {
                               // 先检查原始ID是否已被占用
@@ -528,12 +554,12 @@ export default defineEventHandler(async (event) => {
                                 .limit(1)
                               if (existingProtectedUser.length > 0) {
                                 userIdMapping.set(record.id, existingProtectedUser[0]!.id)
-                                restoreResults.details.warnings.push(
-                                  `已保留超级管理员账户 ${record.username || `#${record.id}`}`
-                                )
-                                break
                               }
                             }
+                            restoreResults.details.warnings.push(
+                              `已保留超级管理员账户 ${record.username || `#${record.id}`}`
+                            )
+                            break
                           }
 
                           // 完全恢复模式，检查ID是否已存在
@@ -544,6 +570,9 @@ export default defineEventHandler(async (event) => {
                             .limit(1)
 
                           if (existingUserWithId.length > 0) {
+                            assertCanRestoreUserRecord(user, record, {
+                              existingTargetRole: existingUserWithId[0]!.role
+                            })
                             // ID已存在，使用upsert策略更新现有用户
                             console.warn(
                               `用户ID ${record.id} (${record.username}) 已存在，将更新现有用户`
@@ -575,6 +604,9 @@ export default defineEventHandler(async (event) => {
                                 break
                               }
 
+                              assertCanRestoreUserRecord(user, record, {
+                                existingTargetRole: targetUser.role
+                              })
                               // 用户名已存在（如保留的admin），更新该用户，并建立映射
                               console.warn(
                                 `用户 ${record.username} (ID ${record.id}) 的用户名已存在于 ID ${existingUserWithUsername[0]!.id}，将合并数据`
@@ -586,6 +618,7 @@ export default defineEventHandler(async (event) => {
                                 .returning({ id: users.id })
                               createdUser = result[0]
                             } else {
+                              assertCanRestoreUserRecord(user, record)
                               // ID不存在且用户名不冲突，使用原始ID创建
                               const result = await tx
                                 .insert(users)
@@ -1399,8 +1432,13 @@ export default defineEventHandler(async (event) => {
                         // 只添加备份数据中存在的字段
                         systemSettingsFields.forEach((field) => {
                           if (record.hasOwnProperty(field)) {
-                            systemSettingsData[field] = field === 'rolePermissionTemplates' && record[field] !== null
-                              ? normalizeSubmittedTemplates(record[field]) : record[field]
+                            if (field === 'rolePermissionTemplates' && record[field] !== null) {
+                              const normalizedTemplates = normalizeSubmittedTemplates(record[field])
+                              assertCanRestoreRoleTemplates(user, normalizedTemplates)
+                              systemSettingsData[field] = normalizedTemplates
+                            } else {
+                              systemSettingsData[field] = record[field]
+                            }
                           }
                         })
                         if (Object.prototype.hasOwnProperty.call(systemSettingsData, 'defaultTheme') || Object.prototype.hasOwnProperty.call(systemSettingsData, 'enabledThemes')) {

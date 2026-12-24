@@ -1,12 +1,14 @@
 import { apiKeyPermissions, apiKeys, db } from '~/drizzle/db'
 import { eq } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
 /**
  * 删除API Key
  * DELETE /api/admin/api-keys/[id]
  */
 export default defineEventHandler(async (event) => {
+  requireAdminRouteAccess(event)
   const apiKeyId = getRouterParam(event, 'id')
 
   if (!apiKeyId) {

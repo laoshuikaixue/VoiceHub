@@ -1,8 +1,10 @@
 import { databaseManager } from '~~/server/utils/database-manager'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { getServerDate } from '~~/server/utils/serverTime'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
 export default defineEventHandler(async (event) => {
+  requireAdminRouteAccess(event)
   try {
     const cleanedCount = await databaseManager.cleanupExpiredSessions()
 

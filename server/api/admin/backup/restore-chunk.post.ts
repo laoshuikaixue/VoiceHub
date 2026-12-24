@@ -48,10 +48,14 @@ import { syncAllSequences } from '~~/server/utils/sequence-sync'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { sanitizeRestoredStorageKey } from '~~/server/utils/storage/song-storage'
 import { normalizeRequestTimeAcceptMode, normalizeRequestTimePriority } from '~~/app/utils/requestTime'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
+import {
+  assertCanRestoreRoleTemplates,
+  assertCanRestoreUserRecord
+} from '~~/server/utils/backup-restore-policy'
 
 export default defineEventHandler(async (event) => {
-  const user = event.context.user
-  if (!user) throw createApiError(401, SERVER_ERROR_CODES.AUTH_UNAUTHORIZED, '需要登录')
+  const user = requireAdminRouteAccess(event)
 
   const body = await readBody(event)
   const {
@@ -214,6 +218,17 @@ export default defineEventHandler(async (event) => {
               })
 
               if (existingUser) {
+                const isProtectedTarget =
+                  existingUser.role === 'SUPER_ADMIN' ||
+                  preservedSuperAdminIds.has(Number(existingUser.id))
+                if (!shouldOverwriteSuperAdmin && isProtectedTarget) {
+                  if (record.id) newMappings.users[record.id] = existingUser.id
+                  stats.updated++
+                  break
+                }
+                assertCanRestoreUserRecord(user, record, {
+                  existingTargetRole: existingUser.role
+                })
                 createdUser = (
                   await tx
                     .update(users)
@@ -223,6 +238,11 @@ export default defineEventHandler(async (event) => {
                 )[0]
                 stats.updated++
               } else {
+                if (!shouldOverwriteSuperAdmin && record.role === 'SUPER_ADMIN') {
+                  stats.updated++
+                  break
+                }
+                assertCanRestoreUserRecord(user, record)
                 try {
                   const existingUserWithId = await tx.query.users.findFirst({
                     where: eq(users.id, record.id)
@@ -296,6 +316,9 @@ export default defineEventHandler(async (event) => {
               })
 
               if (existingUserWithId) {
+                assertCanRestoreUserRecord(user, record, {
+                  existingTargetRole: existingUserWithId.role
+                })
                 createdUser = (
                   await tx
                     .update(users)
@@ -305,6 +328,7 @@ export default defineEventHandler(async (event) => {
                 )[0]
                 stats.updated++
               } else {
+                assertCanRestoreUserRecord(user, record)
                 createdUser = (
                   await tx
                     .insert(users)
@@ -1041,8 +1065,13 @@ export default defineEventHandler(async (event) => {
             ]
             fields.forEach((field) => {
               if (record.hasOwnProperty(field)) {
-                systemSettingsData[field] = field === 'rolePermissionTemplates' && record[field] !== null
-                  ? normalizeSubmittedTemplates(record[field]) : record[field]
+                if (field === 'rolePermissionTemplates' && record[field] !== null) {
+                  const normalizedTemplates = normalizeSubmittedTemplates(record[field])
+                  assertCanRestoreRoleTemplates(user, normalizedTemplates)
+                  systemSettingsData[field] = normalizedTemplates
+                } else {
+                  systemSettingsData[field] = record[field]
+                }
               }
             })
             if (Object.prototype.hasOwnProperty.call(systemSettingsData, 'defaultTheme') || Object.prototype.hasOwnProperty.call(systemSettingsData, 'enabledThemes')) {

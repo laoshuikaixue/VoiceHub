@@ -38,10 +38,11 @@ import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { promises as fs } from 'fs'
 import path from 'path'
 import { getServerDate } from '~~/server/utils/serverTime'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
 export default defineEventHandler(async (event) => {
+  const user = requireAdminRouteAccess(event)
   try {
-    const user = event.context.user
 
     const body = await readBody(event)
     const { tables = 'all' } = body

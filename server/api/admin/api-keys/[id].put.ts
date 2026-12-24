@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { getBeijingTime } from '~/utils/timeUtils'
 import { apiPermissionSchema } from './permissions'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
 /**
  * 更新API Key
@@ -28,6 +29,7 @@ const updateApiKeySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
+  requireAdminRouteAccess(event)
   const apiKeyId = getRouterParam(event, 'id')
 
   if (!apiKeyId) {
