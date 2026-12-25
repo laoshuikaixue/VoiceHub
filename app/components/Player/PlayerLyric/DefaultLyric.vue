@@ -71,7 +71,7 @@
             >
               <!-- 逐字歌词 -->
               <template v-if="isYrcMode">
-                <div class="content">
+                <div :ref="(el) => setYrcContentEl(index, el)" class="content">
                   <div
                     v-for="(text, textIndex) in item.data.words"
                     :key="textIndex"
@@ -79,7 +79,6 @@
                       'content-text': true,
                       'end-with-space': text.word.endsWith(' ') || text.startTime === 0
                     }"
-                    :style="getYrcVars(text, index)"
                   >
                     <span class="yrc-word" :lang="lineLanguages[item.originalIndex]">
                       {{ text.word }}
@@ -132,6 +131,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import type { ComponentPublicInstance } from 'vue'
 import type { LyricWord, LyricLine } from '@applemusic-like-lyrics/lyric'
 import { useLyricManager } from '~/composables/useLyricManager'
 import { useLyricSettings } from '~/composables/useLyricSettings'
@@ -172,6 +172,26 @@ const currentLyricData = computed(() => lyricManager.lyrics.value)
 const lineLanguages = computed(() => detectLyricLanguages(currentLyricData.value || []))
 
 const isPlaying = computed(() => audioPlayer.getPlayingStatus().value)
+const pageVisible = ref(typeof document === 'undefined' ? true : document.visibilityState !== 'hidden')
+const countdownTimeMs = ref(props.currentTime * 1000)
+
+const getNowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now())
+
+/** 获取当前用于渲染歌词的时间（毫秒），播放中直读音频元素以逐帧平滑推进 */
+const getLiveTimeMs = (): number => {
+  const audio = audioPlayerControl.audioPlayer.value
+  if (
+    isPlaying.value &&
+    audio &&
+    !audio.paused &&
+    !audioPlayerControl.isDragging.value &&
+    !audioPlayerControl.isLoadingNewSong.value &&
+    Number.isFinite(audio.currentTime)
+  ) {
+    return audio.currentTime * 1000
+  }
+  return props.currentTime * 1000
+}
 
 /** 处理后的歌词项类型 */
 type ProcessedLyricItem =
@@ -226,16 +246,11 @@ const processedLyrics = computed<ProcessedLyricItem[]>(() => {
 /** 倒计时是否可见 */
 const isCountdownVisible = (item: ProcessedLyricItem): boolean => {
   if (item.type !== 'countdown') return false
-  // 计算实时时间 - 0.5s 是否小于开始 + 持续时间
-  // currentTime 是秒，转换为毫秒
-  return props.currentTime * 1000 + 500 < item.startTime + item.duration
+  return countdownTimeMs.value + 500 < item.startTime + item.duration
 }
 
-/** 计算当前活跃的歌词行索引列表 */
-const activeLineIndices = computed<number[]>(() => {
-  const lyrics = processedLyrics.value
+const computeActiveLineIndices = (lyrics: ProcessedLyricItem[], currentSeek: number): number[] => {
   if (!lyrics || lyrics.length === 0) return []
-  const currentSeek = props.currentTime * 1000 // 秒转毫秒
   const activeCandidates: number[] = []
 
   for (let i = 0; i < lyrics.length; i++) {
@@ -257,16 +272,28 @@ const activeLineIndices = computed<number[]>(() => {
   }
   // 如果没有活跃行，找最近的上一行
   if (activeCandidates.length === 0 && currentSeek > 0) {
-    // 找到第一个开始时间大于当前时间的行
     const nextIndex = lyrics.findIndex((item) => {
       const start = item.type === 'lyric' ? item.data.startTime : item.startTime
       return (start || 0) > currentSeek
     })
-    if (nextIndex === -1) return [lyrics.length - 1] // 都在后面，取最后一行
-    if (nextIndex > 0) return [nextIndex - 1] // 取前一行
+    if (nextIndex === -1) return [lyrics.length - 1]
+    if (nextIndex > 0) return [nextIndex - 1]
   }
   return activeCandidates
-})
+}
+
+const areIndicesEqual = (left: number[], right: number[]): boolean => {
+  if (left.length !== right.length) return false
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] !== right[i]) return false
+  }
+  return true
+}
+
+/** 当前活跃的歌词行索引列表 */
+const activeLineIndices = ref<number[]>(
+  computeActiveLineIndices(processedLyrics.value, props.currentTime * 1000)
+)
 
 /** 首个高亮行索引 */
 const firstActiveIndex = computed(() => {
@@ -284,7 +311,7 @@ const isLineActive = (index: number): boolean => {
 const getPointOpacity = (item: ProcessedLyricItem, index: number): number => {
   if (item.type !== 'countdown') return 0
   const perPointTime = item.duration / 3
-  const currentTime = props.currentTime * 1000 - item.startTime
+  const currentTime = countdownTimeMs.value - item.startTime
   if (currentTime <= 0) return 0
   if (currentTime < perPointTime * (index + 1)) {
     const percentage = (currentTime - perPointTime * index) / perPointTime
@@ -386,7 +413,16 @@ const lrcAllLeave = () => {
   lyricsScroll(firstActiveIndex.value)
 }
 
-type CssVars = Record<`--${string}`, string>
+const YRC_STYLE_KEYS = [
+  '--yrc-mask-x',
+  '--yrc-opacity',
+  '--yrc-bright-alpha',
+  '--yrc-dark-alpha',
+  '--yrc-transform'
+] as const
+
+type YrcStyleKey = (typeof YRC_STYLE_KEYS)[number]
+type YrcStyleVars = Record<YrcStyleKey, string>
 
 /** 逐字歌词淡入淡出因子 */
 const YRC_DIM_ALPHA = 0.3
@@ -397,29 +433,30 @@ const yrcFadingLineIndex = ref<number | null>(null)
 /** 淡入淡出结束时间 */
 const yrcFadingUntilAt = ref<number>(0)
 
-const getYrcFadeFactor = (index: number): number => {
+/** 逐字歌词行的 DOM 容器引用与样式缓存 */
+const yrcContentEls = new Map<number, HTMLElement>()
+const renderedYrcLines = new Set<number>()
+const wordStyleCache = new WeakMap<HTMLElement, Partial<YrcStyleVars>>()
+let frameAnimationId: number | null = null
+let hadActiveCountdown = false
+
+const getYrcFadeFactor = (index: number, now: number): number => {
   if (yrcFadingLineIndex.value !== index) return 1
-  const now = Date.now()
   if (now >= yrcFadingUntilAt.value) return 1
   const remain = yrcFadingUntilAt.value - now
   return Math.min(Math.max(remain / YRC_LINE_FADE_MS, 0), 1)
 }
 
-const getYrcVars = (wordData: LyricWord, lyricIndex: number): CssVars => {
-  const currentSeek = props.currentTime * 1000
-  const fadeFactor = getYrcFadeFactor(lyricIndex)
-  // 判断是否显示
-  const currentLineItem = processedLyrics.value[lyricIndex]
-  if (!currentLineItem || currentLineItem.type !== 'lyric') return {}
-
-  if (!isYrcLineOn(lyricIndex)) return {}
-  // 计算进度
+const computeYrcVars = (
+  wordData: LyricWord,
+  currentSeek: number,
+  fadeFactor: number
+): YrcStyleVars => {
   const duration = wordData.endTime - wordData.startTime
   const safeDuration = Math.max(duration, 1)
   const rawProgress = (currentSeek - wordData.startTime) / safeDuration
   const progress = Math.min(Math.max(rawProgress, 0), 1)
-  const maskX = `${(1 - Math.min(progress, 1)) * 100}%`
-  // 计算透明度
+  const maskX = `${(1 - progress) * 100}%`
   const hasStarted = currentSeek >= wordData.startTime
   const brightAlpha = hasStarted ? YRC_DIM_ALPHA + (1 - YRC_DIM_ALPHA) * fadeFactor : YRC_DIM_ALPHA
   const darkAlpha = YRC_DIM_ALPHA
@@ -440,10 +477,165 @@ const getYrcVars = (wordData: LyricWord, lyricIndex: number): CssVars => {
   }
 }
 
+const clearLineYrcStyles = (index: number) => {
+  const container = yrcContentEls.get(index)
+  if (container) {
+    const children = container.children
+    for (let i = 0; i < children.length; i++) {
+      const wordEl = children[i] as HTMLElement | undefined
+      if (!wordEl) continue
+      for (const key of YRC_STYLE_KEYS) {
+        wordEl.style.removeProperty(key)
+      }
+      wordStyleCache.delete(wordEl)
+    }
+  }
+  renderedYrcLines.delete(index)
+}
+
+const clearAllYrcStyles = () => {
+  for (const index of [...renderedYrcLines]) {
+    clearLineYrcStyles(index)
+  }
+}
+
+const applyLineYrcStyles = (index: number, currentSeek: number, now: number) => {
+  const item = processedLyrics.value[index]
+  const container = yrcContentEls.get(index)
+  if (!item || item.type !== 'lyric' || !container) return
+
+  const words = item.data.words
+  const children = container.children
+  const fadeFactor = getYrcFadeFactor(index, now)
+  const count = Math.min(words.length, children.length)
+
+  for (let i = 0; i < count; i++) {
+    const word = words[i]
+    const wordEl = children[i] as HTMLElement | undefined
+    if (!word || !wordEl) continue
+    const nextVars = computeYrcVars(word, currentSeek, fadeFactor)
+    let prevVars = wordStyleCache.get(wordEl)
+    if (!prevVars) {
+      prevVars = {}
+      wordStyleCache.set(wordEl, prevVars)
+    }
+    for (const key of YRC_STYLE_KEYS) {
+      const nextVal = nextVars[key]
+      if (prevVars[key] !== nextVal) {
+        wordEl.style.setProperty(key, nextVal)
+        prevVars[key] = nextVal
+      }
+    }
+  }
+  renderedYrcLines.add(index)
+}
+
 const isYrcLineOn = (index: number): boolean => {
-  const isActive = isLineActive(index)
-  const isFading = yrcFadingLineIndex.value === index && Date.now() < yrcFadingUntilAt.value
-  return isActive || isFading
+  return isLineActive(index) || yrcFadingLineIndex.value === index
+}
+
+const setYrcContentEl = (index: number, el: Element | ComponentPublicInstance | null) => {
+  if (
+    (typeof HTMLElement !== 'undefined' && el instanceof HTMLElement) ||
+    (el && typeof el === 'object' && 'children' in el)
+  ) {
+    const htmlEl = el as HTMLElement
+    yrcContentEls.set(index, htmlEl)
+    if (isYrcMode.value && isYrcLineOn(index)) {
+      applyLineYrcStyles(index, getLiveTimeMs(), getNowMs())
+    }
+  } else {
+    yrcContentEls.delete(index)
+    renderedYrcLines.delete(index)
+  }
+}
+
+/** 同步单帧的活跃行、倒计时及逐字样式 */
+const syncFrame = (currentSeek: number, forceCountdownSync = false) => {
+  const now = getNowMs()
+  const lyrics = processedLyrics.value
+  const prevFirst = activeLineIndices.value[0] ?? -1
+  const nextIndices = computeActiveLineIndices(lyrics, currentSeek)
+  const nextFirst = nextIndices[0] ?? -1
+
+  if (!areIndicesEqual(activeLineIndices.value, nextIndices)) {
+    // 换行时同步开启旧行淡出，避免换行首帧先清样式再淡出引起闪烁
+    if (
+      isPlaying.value &&
+      isYrcMode.value &&
+      prevFirst >= 0 &&
+      prevFirst !== nextFirst &&
+      lyrics[prevFirst]?.type === 'lyric'
+    ) {
+      yrcFadingLineIndex.value = prevFirst
+      yrcFadingUntilAt.value = now + YRC_LINE_FADE_MS
+    }
+    activeLineIndices.value = nextIndices
+  }
+
+  // 淡出到期后结束旧行高亮状态
+  if (yrcFadingLineIndex.value !== null && now >= yrcFadingUntilAt.value) {
+    yrcFadingLineIndex.value = null
+  }
+
+  const hasCountdown = nextIndices.some((idx) => lyrics[idx]?.type === 'countdown')
+  if (hasCountdown || hadActiveCountdown || forceCountdownSync) {
+    countdownTimeMs.value = currentSeek
+  }
+  hadActiveCountdown = hasCountdown
+
+  if (!isYrcMode.value) {
+    if (renderedYrcLines.size > 0) clearAllYrcStyles()
+    return
+  }
+
+  const onLines = new Set<number>()
+  for (const idx of nextIndices) {
+    if (lyrics[idx]?.type === 'lyric') onLines.add(idx)
+  }
+  if (yrcFadingLineIndex.value !== null && lyrics[yrcFadingLineIndex.value]?.type === 'lyric') {
+    onLines.add(yrcFadingLineIndex.value)
+  }
+
+  for (const idx of [...renderedYrcLines]) {
+    if (!onLines.has(idx)) clearLineYrcStyles(idx)
+  }
+  for (const idx of onLines) {
+    applyLineYrcStyles(idx, currentSeek, now)
+  }
+}
+
+const stopFrameLoop = () => {
+  if (frameAnimationId !== null) {
+    cancelAnimationFrame(frameAnimationId)
+    frameAnimationId = null
+  }
+}
+
+const shouldRunFrameLoop = computed(
+  () =>
+    isPlaying.value &&
+    pageVisible.value &&
+    !lyricManager.loading.value &&
+    processedLyrics.value.length > 0
+)
+
+const startFrameLoop = () => {
+  if (frameAnimationId !== null || typeof requestAnimationFrame !== 'function') return
+  const tick = () => {
+    if (!shouldRunFrameLoop.value) {
+      frameAnimationId = null
+      return
+    }
+    syncFrame(getLiveTimeMs())
+    frameAnimationId = requestAnimationFrame(tick)
+  }
+  syncFrame(getLiveTimeMs())
+  frameAnimationId = requestAnimationFrame(tick)
+}
+
+const syncPageVisibility = () => {
+  pageVisible.value = typeof document === 'undefined' ? true : document.visibilityState !== 'hidden'
 }
 
 const getLyricLineClass = (item: ProcessedLyricItem, index: number) => {
@@ -497,21 +689,57 @@ const getFontSize = (size: number, mode: string) => {
 }
 
 // Watchers
-watch(firstActiveIndex, (val, oldVal) => {
+watch(firstActiveIndex, (val) => {
   lyricsScroll(val)
-  if (typeof oldVal === 'number' && oldVal >= 0 && oldVal !== val) {
-    yrcFadingLineIndex.value = oldVal
-    yrcFadingUntilAt.value = Date.now() + YRC_LINE_FADE_MS
-  }
 })
 
-onMounted(() => {
+watch(
+  () => props.currentTime,
+  () => {
+    syncFrame(getLiveTimeMs(), !isPlaying.value)
+  }
+)
+
+watch([processedLyrics, isYrcMode], () => {
+  yrcFadingLineIndex.value = null
+  clearAllYrcStyles()
   nextTick().then(() => {
+    syncFrame(getLiveTimeMs(), true)
     lyricsScroll(firstActiveIndex.value)
   })
 })
 
+watch(shouldRunFrameLoop, (running) => {
+  if (running) {
+    startFrameLoop()
+  } else {
+    stopFrameLoop()
+    if (!isPlaying.value) {
+      yrcFadingLineIndex.value = null
+    }
+    syncFrame(getLiveTimeMs(), true)
+  }
+})
+
+onMounted(() => {
+  syncPageVisibility()
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', syncPageVisibility)
+  }
+  nextTick().then(() => {
+    syncFrame(getLiveTimeMs(), true)
+    lyricsScroll(firstActiveIndex.value)
+    if (shouldRunFrameLoop.value) startFrameLoop()
+  })
+})
+
 onBeforeUnmount(() => {
+  stopFrameLoop()
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', syncPageVisibility)
+  }
+  yrcContentEls.clear()
+  renderedYrcLines.clear()
   if (scrollAnimationId !== null) {
     cancelAnimationFrame(scrollAnimationId)
     scrollAnimationId = null
@@ -813,6 +1041,7 @@ onBeforeUnmount(() => {
         );
         -webkit-mask-size: 220% 100%;
         -webkit-mask-repeat: no-repeat;
+        mask-position-x: var(--yrc-mask-x, 0%);
         -webkit-mask-position-x: var(--yrc-mask-x, 0%);
         transition: none;
       }
