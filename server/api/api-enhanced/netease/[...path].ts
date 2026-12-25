@@ -49,6 +49,8 @@ const allowedEndpoints = new Map<string, Set<string>>([
   ['audio/match', new Set(['POST'])],
   // 评论
   ['comment/music', new Set(['GET'])],
+  ['comment/new', new Set(['GET'])],
+  ['comment/floor', new Set(['GET'])],
   ['comment/like', new Set(['GET'])],
   // 扫码登录
   ['login/qr/key', new Set(['GET'])],

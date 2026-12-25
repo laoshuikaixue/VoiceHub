@@ -203,7 +203,12 @@
               </div>
 
               <div v-show="activePanel === 'comments'" class="comments-display-area">
-                <SongComments ref="commentsRef" :song="currentSong" :visible="isVisible" />
+                <SongComments
+                  ref="commentsRef"
+                  :song="currentSong"
+                  :visible="isVisible"
+                  :panel-active="activePanel === 'comments'"
+                />
               </div>
 
               <!-- 歌词设置工具栏 -->

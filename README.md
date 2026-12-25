@@ -1041,6 +1041,7 @@ VoiceHub/
 │       ├── audio-upload.ts     # 音频上传扩展名/大小校验
 │       ├── bilibiliSource.ts  # 哔哩哔哩音源
 │       ├── broadcast-session.ts # 播出租约期限与连接监测
+│       ├── commentVoicePlayer.ts # 评论语音播放器
 │       ├── cover-theme.ts    # 封面取色与歌词主题色（AMLL 调色板）
 │       ├── debounce.ts       # 防抖工具
 │       ├── duration-backfill.ts # 补全歌曲时长范围筛选与失败重试口径
@@ -1071,6 +1072,7 @@ VoiceHub/
 │       ├── storageProviders.ts # 存储厂商展示副本
 │       ├── neteaseApi.ts      # 网易云音乐API
 │       ├── neteaseCatalog.ts  # 网易云曲库播放响应的歌曲、音质与试听标记核验
+│       ├── neteaseComments.ts # 网易云评论归一化（语音、主创说标签与楼中楼）
 │       ├── qqCookie.ts        # QQ音乐登录Cookie存取与续期广播
 │       ├── qqUserLibrary.ts   # QQ音乐用户资料库
 │       ├── oauth-register.ts  # OAuth注册工具

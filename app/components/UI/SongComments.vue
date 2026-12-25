@@ -67,13 +67,23 @@
             <div class="comment-meta">
               <div class="comment-user">
                 <span class="nickname">{{ item.user?.nickname || locale.neteaseUser }}</span>
+                <span v-if="item.isCreator" class="comment-badge creator-badge">
+                  {{ locale.creatorBadge }}
+                </span>
+                <span
+                  v-for="(badge, badgeIndex) in getExtraBadges(item)"
+                  :key="`badge-${badgeIndex}`"
+                  class="comment-badge"
+                >
+                  {{ badge }}
+                </span>
                 <span v-if="item.user?.location" class="comment-location">
                   {{ locale.locationLabel }} {{ item.user.location }}
                 </span>
               </div>
               <span class="comment-time">{{ formatCommentTime(item.time) }}</span>
             </div>
-            <div class="comment-content">
+            <div v-if="item.content || item.emojis?.length" class="comment-content">
               <span>{{ item.content }}</span>
               <img
                 v-for="(emoji, emojiIndex) in item.emojis"
@@ -85,6 +95,75 @@
                 referrerpolicy="no-referrer"
                 @error="handleCommentImageError($event, emoji)"
               >
+            </div>
+            <div v-if="item.voice" class="comment-voice">
+              <div class="voice-bar">
+                <button
+                  type="button"
+                  class="voice-toggle"
+                  :class="{ playing: isVoicePlaying(getVoiceKey('comment', item)) }"
+                  :aria-label="
+                    isVoicePlaying(getVoiceKey('comment', item))
+                      ? locale.pauseVoice
+                      : locale.playVoice
+                  "
+                  :title="
+                    isVoicePlaying(getVoiceKey('comment', item))
+                      ? locale.pauseVoice
+                      : locale.playVoice
+                  "
+                  @click="handleToggleVoice(getVoiceKey('comment', item), item.voice)"
+                >
+                  <Icon
+                    :name="isVoicePlaying(getVoiceKey('comment', item)) ? 'pause' : 'play'"
+                    size="13"
+                  />
+                </button>
+                <Icon name="mic" size="13" class="voice-mic-icon" />
+                <div
+                  class="voice-progress"
+                  role="slider"
+                  tabindex="0"
+                  :aria-label="locale.voiceComment"
+                  :aria-valuemin="0"
+                  :aria-valuemax="100"
+                  :aria-valuenow="Math.round(getVoiceProgress(getVoiceKey('comment', item), item.voice))"
+                  @click="handleSeekVoice($event, getVoiceKey('comment', item), item.voice)"
+                >
+                  <div
+                    class="voice-progress-fill"
+                    :style="{ width: `${getVoiceProgress(getVoiceKey('comment', item), item.voice)}%` }"
+                  />
+                </div>
+                <span class="voice-time">
+                  {{ getVoiceTimeLabel(getVoiceKey('comment', item), item.voice) }}
+                </span>
+              </div>
+              <div v-if="item.voice.tag" class="voice-tag">{{ item.voice.tag }}</div>
+              <div v-if="item.voice.transcript" class="voice-transcript">
+                <p
+                  class="voice-transcript-text"
+                  :class="{
+                    collapsed:
+                      isLongTranscript(item.voice.transcript) &&
+                      !isTranscriptExpanded(getVoiceKey('comment', item))
+                  }"
+                >
+                  {{ item.voice.transcript }}
+                </p>
+                <button
+                  v-if="isLongTranscript(item.voice.transcript)"
+                  type="button"
+                  class="voice-transcript-toggle"
+                  @click="toggleTranscript(getVoiceKey('comment', item))"
+                >
+                  {{
+                    isTranscriptExpanded(getVoiceKey('comment', item))
+                      ? locale.hideTranscript
+                      : locale.showTranscript
+                  }}
+                </button>
+              </div>
             </div>
             <div v-if="item.images?.length" class="comment-images">
               <img
@@ -105,12 +184,97 @@
             </div>
             <div v-if="item.beReplied?.length" class="reply-preview">
               <div class="reply-meta">
-                {{ item.beReplied[0]?.user?.nickname || locale.originalComment
-                }}<span v-if="item.beReplied[0]?.user?.location">
-                  · {{ locale.locationLabel }} {{ item.beReplied[0].user.location }}</span
-                >
+                <div class="reply-user">
+                  <span>{{ item.beReplied[0]?.user?.nickname || locale.originalComment }}</span>
+                  <span v-if="item.beReplied[0]?.isCreator" class="comment-badge creator-badge">
+                    {{ locale.creatorBadge }}
+                  </span>
+                  <span
+                    v-for="(badge, badgeIndex) in getExtraBadges(item.beReplied[0])"
+                    :key="`be-replied-badge-${badgeIndex}`"
+                    class="comment-badge"
+                  >
+                    {{ badge }}
+                  </span>
+                  <span v-if="item.beReplied[0]?.user?.location">
+                    · {{ locale.locationLabel }} {{ item.beReplied[0].user.location }}
+                  </span>
+                </div>
               </div>
-              <div>{{ item.beReplied[0]?.content }}</div>
+              <div v-if="item.beReplied[0]?.content">{{ item.beReplied[0].content }}</div>
+              <div v-if="item.beReplied[0]?.voice" class="comment-voice compact-voice">
+                <div class="voice-bar">
+                  <button
+                    type="button"
+                    class="voice-toggle"
+                    :class="{
+                      playing: isVoicePlaying(getVoiceKey('replied', item.beReplied[0], item.key))
+                    }"
+                    :aria-label="
+                      isVoicePlaying(getVoiceKey('replied', item.beReplied[0], item.key))
+                        ? locale.pauseVoice
+                        : locale.playVoice
+                    "
+                    @click="
+                      handleToggleVoice(
+                        getVoiceKey('replied', item.beReplied[0], item.key),
+                        item.beReplied[0].voice
+                      )
+                    "
+                  >
+                    <Icon
+                      :name="
+                        isVoicePlaying(getVoiceKey('replied', item.beReplied[0], item.key))
+                          ? 'pause'
+                          : 'play'
+                      "
+                      size="12"
+                    />
+                  </button>
+                  <Icon name="mic" size="12" class="voice-mic-icon" />
+                  <div
+                    class="voice-progress"
+                    role="slider"
+                    tabindex="0"
+                    :aria-label="locale.voiceComment"
+                    :aria-valuemin="0"
+                    :aria-valuemax="100"
+                    :aria-valuenow="
+                      Math.round(
+                        getVoiceProgress(
+                          getVoiceKey('replied', item.beReplied[0], item.key),
+                          item.beReplied[0].voice
+                        )
+                      )
+                    "
+                    @click="
+                      handleSeekVoice(
+                        $event,
+                        getVoiceKey('replied', item.beReplied[0], item.key),
+                        item.beReplied[0].voice
+                      )
+                    "
+                  >
+                    <div
+                      class="voice-progress-fill"
+                      :style="{
+                        width: `${getVoiceProgress(getVoiceKey('replied', item.beReplied[0], item.key), item.beReplied[0].voice)}%`
+                      }"
+                    />
+                  </div>
+                  <span class="voice-time">
+                    {{
+                      getVoiceTimeLabel(
+                        getVoiceKey('replied', item.beReplied[0], item.key),
+                        item.beReplied[0].voice
+                      )
+                    }}
+                  </span>
+                </div>
+                <p v-if="item.beReplied[0].voice.transcript" class="voice-transcript-text">
+                  {{ item.beReplied[0].voice.transcript }}
+                </p>
+              </div>
             </div>
             <div
               v-for="reply in getVisibleReplies(item)"
@@ -131,12 +295,22 @@
                     <Icon v-else name="user" size="12" />
                   </div>
                   <span>{{ reply.user?.nickname || locale.neteaseUser }}</span>
+                  <span v-if="reply.isCreator" class="comment-badge creator-badge">
+                    {{ locale.creatorBadge }}
+                  </span>
+                  <span
+                    v-for="(badge, badgeIndex) in getExtraBadges(reply)"
+                    :key="`reply-badge-${badgeIndex}`"
+                    class="comment-badge"
+                  >
+                    {{ badge }}
+                  </span>
                   <span v-if="reply.user?.location">
                     · {{ locale.locationLabel }} {{ reply.user.location }}</span
                   >
                 </div>
               </div>
-              <div class="reply-content">
+              <div v-if="reply.content || reply.emojis?.length" class="reply-content">
                 <span>{{ reply.content }}</span>
                 <img
                   v-for="(emoji, emojiIndex) in reply.emojis || []"
@@ -148,6 +322,56 @@
                   referrerpolicy="no-referrer"
                   @error="handleCommentImageError($event, emoji)"
                 >
+              </div>
+              <div v-if="reply.voice" class="comment-voice compact-voice">
+                <div class="voice-bar">
+                  <button
+                    type="button"
+                    class="voice-toggle"
+                    :class="{ playing: isVoicePlaying(getVoiceKey('reply', reply, item.key)) }"
+                    :aria-label="
+                      isVoicePlaying(getVoiceKey('reply', reply, item.key))
+                        ? locale.pauseVoice
+                        : locale.playVoice
+                    "
+                    @click="handleToggleVoice(getVoiceKey('reply', reply, item.key), reply.voice)"
+                  >
+                    <Icon
+                      :name="isVoicePlaying(getVoiceKey('reply', reply, item.key)) ? 'pause' : 'play'"
+                      size="12"
+                    />
+                  </button>
+                  <Icon name="mic" size="12" class="voice-mic-icon" />
+                  <div
+                    class="voice-progress"
+                    role="slider"
+                    tabindex="0"
+                    :aria-label="locale.voiceComment"
+                    :aria-valuemin="0"
+                    :aria-valuemax="100"
+                    :aria-valuenow="
+                      Math.round(
+                        getVoiceProgress(getVoiceKey('reply', reply, item.key), reply.voice)
+                      )
+                    "
+                    @click="
+                      handleSeekVoice($event, getVoiceKey('reply', reply, item.key), reply.voice)
+                    "
+                  >
+                    <div
+                      class="voice-progress-fill"
+                      :style="{
+                        width: `${getVoiceProgress(getVoiceKey('reply', reply, item.key), reply.voice)}%`
+                      }"
+                    />
+                  </div>
+                  <span class="voice-time">
+                    {{ getVoiceTimeLabel(getVoiceKey('reply', reply, item.key), reply.voice) }}
+                  </span>
+                </div>
+                <p v-if="reply.voice.transcript" class="voice-transcript-text">
+                  {{ reply.voice.transcript }}
+                </p>
               </div>
               <div v-if="reply.images?.length" class="comment-images reply-images">
                 <img
@@ -173,15 +397,42 @@
                 </span>
               </div>
             </div>
-            <button
-              v-if="!isTencent && item.displayReplies.length > 1"
-              class="replies-toggle"
-              type="button"
-              @click="toggleReplies(item.key)"
-            >
-              {{ isRepliesExpanded(item.key) ? locale.hideReplies : locale.showMoreReplies }}
-              ({{ item.displayReplies.length }})
-            </button>
+            <div v-if="!isTencent && getFloorError(item)" class="replies-error">
+              {{ getFloorError(item) }}
+            </div>
+            <div v-if="!isTencent && shouldShowReplyControls(item)" class="replies-controls">
+              <button
+                v-if="!isRepliesExpanded(item.key)"
+                class="replies-toggle"
+                type="button"
+                :disabled="isFloorLoading(item)"
+                @click="handleExpandReplies(item)"
+              >
+                {{
+                  isFloorLoading(item)
+                    ? locale.loadingReplies
+                    : `${locale.showMoreReplies} (${getDisplayReplyTotal(item)})`
+                }}
+              </button>
+              <template v-else>
+                <button
+                  v-if="hasMoreFloorReplies(item)"
+                  class="replies-toggle"
+                  type="button"
+                  :disabled="isFloorLoading(item)"
+                  @click="loadMoreFloorReplies(item)"
+                >
+                  {{ isFloorLoading(item) ? locale.loadingReplies : locale.loadMoreReplies }}
+                </button>
+                <button
+                  class="replies-toggle"
+                  type="button"
+                  @click="toggleReplies(item.key)"
+                >
+                  {{ locale.hideReplies }} ({{ getDisplayReplyTotal(item) }})
+                </button>
+              </template>
+            </div>
             <div class="comment-actions">
               <button
                 v-if="!isTencent"
@@ -241,6 +492,13 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from '~/components/UI/Icon.vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import { fetchNetease } from '~/utils/neteaseApi'
+import {
+  formatVoiceDuration,
+  normalizeNeteaseComment,
+  normalizeNeteaseCommentPage,
+  normalizeNeteaseFloorReplies
+} from '~/utils/neteaseComments'
+import { useCommentVoicePlayer } from '~/utils/commentVoicePlayer'
 import { convertToHttps, getNeteaseCookie } from '~/utils/url'
 import { useLocale } from '~/utils/locale'
 import { useServerErrors } from '~/composables/useLocaleText'
@@ -253,12 +511,19 @@ const props = defineProps({
   visible: {
     type: Boolean,
     default: false
+  },
+  panelActive: {
+    type: Boolean,
+    default: true
   }
 })
 
 const PAGE_SIZE = 20
+const FLOOR_PAGE_SIZE = 10
+const TRANSCRIPT_COLLAPSE_LENGTH = 60
 const { ui } = useLocale()
 const { localize: localizeServerError } = useServerErrors()
+const voicePlayer = useCommentVoicePlayer()
 const locale = computed(() => {
   const base = ui.value?.songComments || {}
   const emptyText = () => ''
@@ -280,6 +545,8 @@ const sortTotals = ref({ hot: 0, latest: 0 })
 const sortHasMore = ref({ hot: false, latest: false })
 const sortOffsets = ref({ hot: 0, latest: 0 })
 const sortCursors = ref({ hot: '', latest: '' })
+const neteasePages = ref({ hot: 0, latest: 0 })
+const neteaseUsingFallback = ref(false)
 const sortLoaded = ref({ hot: false, latest: false })
 const sortErrors = ref({ hot: '', latest: '' })
 const sortLoading = ref({ hot: false, latest: false })
@@ -289,14 +556,17 @@ const previewImageUrl = ref('')
 const requestId = ref(0)
 const commentSort = ref('hot')
 const expandedReplyKeys = ref(new Set())
+const expandedTranscriptKeys = ref(new Set())
+const floorStates = ref({})
 const pendingQqReplies = ref([])
 const isLoading = computed(() => loadingCount.value > 0)
 const error = computed(() => sortErrors.value[commentSort.value] || '')
 const totalCount = computed(() => sortTotals.value.latest || sortTotals.value.hot || 0)
 const hasMore = computed(() => {
   if (commentSort.value === 'hot') {
-    // 网易云热门评论是初始请求返回的固定集合，接口按最新流翻页，热门 Tab 不提供加载更多
-    if (!isTencent.value) return false
+    if (!isTencent.value) {
+      return !neteaseUsingFallback.value && Boolean(sortHasMore.value.hot)
+    }
     return Boolean(sortHasMore.value.hot || sortHasMore.value.latest)
   }
   return Boolean(sortHasMore.value[commentSort.value])
@@ -388,28 +658,90 @@ const uniqueComments = (items) => {
 
 const isPopularByLikes = (item) => Number(item.likedCount || 0) >= 10
 
-const normalizeNeteaseLocation = (item) => {
-  const source = item?.ipLocation
-  const fallback = String(item?.user?.location || '').trim()
-  if (typeof source === 'string') return source.trim()
-  if (!source || typeof source !== 'object') return fallback
-  return String(source.location || source.province || source.city || source.country || '').trim() || fallback
+const getExtraBadges = (item) => {
+  if (!Array.isArray(item?.badges) || !item.badges.length) return []
+  return item.badges.filter(
+    (badge) => !item.isCreator || (badge !== '主创说' && badge !== locale.value.creatorBadge)
+  )
 }
 
-const normalizeNeteaseComment = (item) => {
-  if (!item || typeof item !== 'object') return item
-  const user = item.user && typeof item.user === 'object' ? item.user : {}
-  return {
-    ...item,
-    user: {
-      ...user,
-      location: normalizeNeteaseLocation(item)
-    },
-    beReplied: Array.isArray(item.beReplied)
-      ? item.beReplied.map(normalizeNeteaseComment)
-      : item.beReplied,
-    replies: Array.isArray(item.replies) ? item.replies.map(normalizeNeteaseComment) : item.replies
+const getVoiceKey = (prefix, item, scope = '') => {
+  const id = item?.commentId ?? item?.displayKey ?? item?.time ?? 'voice'
+  return scope ? `${prefix}-${scope}-${id}` : `${prefix}-${id}`
+}
+
+const isVoiceActive = (voiceKey) => voicePlayer.activeVoiceId.value === voiceKey
+const isVoicePlaying = (voiceKey) => isVoiceActive(voiceKey) && voicePlayer.voicePlaying.value
+
+const getVoiceTotalDurationMs = (voiceKey, voice) => {
+  if (isVoiceActive(voiceKey) && voicePlayer.voiceDurationMs.value > 0) {
+    return voicePlayer.voiceDurationMs.value
   }
+  return Number(voice?.duration || 0)
+}
+
+const getVoiceProgress = (voiceKey, voice) => {
+  if (!isVoiceActive(voiceKey)) return 0
+  const total = getVoiceTotalDurationMs(voiceKey, voice)
+  if (total <= 0) return 0
+  return Math.max(0, Math.min(100, (voicePlayer.voiceCurrentTimeMs.value / total) * 100))
+}
+
+const getVoiceTimeLabel = (voiceKey, voice) => {
+  const total = getVoiceTotalDurationMs(voiceKey, voice)
+  if (isVoiceActive(voiceKey)) {
+    const current = formatVoiceDuration(voicePlayer.voiceCurrentTimeMs.value)
+    return total > 0 ? `${current} / ${formatVoiceDuration(total)}` : current
+  }
+  return total > 0 ? formatVoiceDuration(total) : locale.value.voiceComment
+}
+
+const notifyVoiceError = () => {
+  if (typeof window !== 'undefined' && window.$showNotification) {
+    window.$showNotification(locale.value.voicePlayFailed, 'error')
+  }
+}
+
+const handleToggleVoice = (voiceKey, voice) => {
+  if (!voice?.url) return
+  void voicePlayer.toggleVoice(voiceKey, voice.url, {
+    duration: voice.duration,
+    onError: notifyVoiceError
+  })
+}
+
+const handleSeekVoice = (event, voiceKey, voice) => {
+  if (!voice?.url) return
+  const bar = event.currentTarget
+  if (!bar) return
+  const rect = bar.getBoundingClientRect()
+  if (!rect || rect.width <= 0) return
+  const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
+  const total = getVoiceTotalDurationMs(voiceKey, voice)
+  if (total <= 0) {
+    handleToggleVoice(voiceKey, voice)
+    return
+  }
+  const targetMs = Math.round(ratio * total)
+  if (isVoiceActive(voiceKey)) {
+    voicePlayer.seekVoice(voiceKey, targetMs)
+  } else {
+    void voicePlayer.playVoice(
+      voiceKey,
+      voice.url,
+      { duration: voice.duration, onError: notifyVoiceError },
+      targetMs
+    )
+  }
+}
+
+const isLongTranscript = (text) => typeof text === 'string' && text.length > TRANSCRIPT_COLLAPSE_LENGTH
+const isTranscriptExpanded = (voiceKey) => expandedTranscriptKeys.value.has(voiceKey)
+const toggleTranscript = (voiceKey) => {
+  const next = new Set(expandedTranscriptKeys.value)
+  if (next.has(voiceKey)) next.delete(voiceKey)
+  else next.add(voiceKey)
+  expandedTranscriptKeys.value = next
 }
 
 const mergeHotComments = (...groups) =>
@@ -417,13 +749,41 @@ const mergeHotComments = (...groups) =>
     (left, right) => Number(right.likedCount || 0) - Number(left.likedCount || 0)
   )
 
+const getFloorState = (item) => {
+  const id = item?.commentId
+  if (id === undefined || id === null) return null
+  return floorStates.value[String(id)] || null
+}
+
+const mergeReplies = (embedded, loaded) => {
+  const list = []
+  const seen = new Set()
+  for (const group of [embedded, loaded]) {
+    if (!Array.isArray(group)) continue
+    for (const reply of group) {
+      if (!reply || typeof reply !== 'object') continue
+      const identity = getCommentIdentity(reply)
+      if (seen.has(identity)) continue
+      seen.add(identity)
+      list.push(reply)
+    }
+  }
+  return list
+}
+
 const commentItems = computed(() => {
   const source = commentSort.value === 'hot' ? hotComments.value : comments.value
-  return uniqueComments(source).map((item, index) => ({
-    ...item,
-    displayReplies: flattenCommentReplies(item.replies),
-    key: getCommentKey(item, index)
-  }))
+  return uniqueComments(source).map((item, index) => {
+    const floor = getFloorState(item)
+    const combinedReplies = floor?.replies?.length
+      ? mergeReplies(item.replies, floor.replies)
+      : item.replies
+    return {
+      ...item,
+      displayReplies: flattenCommentReplies(combinedReplies),
+      key: getCommentKey(item, index)
+    }
+  })
 })
 
 const isRepliesExpanded = (commentKey) => expandedReplyKeys.value.has(commentKey)
@@ -433,11 +793,103 @@ const getVisibleReplies = (item) => {
   return item.displayReplies.slice(0, 1)
 }
 
+const getDisplayReplyTotal = (item) => {
+  const floor = getFloorState(item)
+  return Math.max(
+    Number(item.replyTotal || 0),
+    Number(floor?.total || 0),
+    item.displayReplies.length
+  )
+}
+
+const hasMoreFloorReplies = (item) => {
+  if (isTencent.value || item.commentId === undefined || item.commentId === null) return false
+  const floor = getFloorState(item)
+  if (floor?.loaded) return Boolean(floor.hasMore)
+  return Boolean(item.hasMoreReplies)
+}
+
+const isFloorLoading = (item) => Boolean(getFloorState(item)?.loading)
+const getFloorError = (item) => getFloorState(item)?.error || ''
+
+const shouldShowReplyControls = (item) =>
+  item.displayReplies.length > 1 || hasMoreFloorReplies(item)
+
 const toggleReplies = (commentKey) => {
   const next = new Set(expandedReplyKeys.value)
   if (next.has(commentKey)) next.delete(commentKey)
   else next.add(commentKey)
   expandedReplyKeys.value = next
+}
+
+const loadMoreFloorReplies = async (item) => {
+  const songId = neteaseSongId.value
+  if (!songId || item.commentId === undefined || item.commentId === null) return
+
+  const key = String(item.commentId)
+  const prev = floorStates.value[key] || {
+    replies: [],
+    cursor: '',
+    hasMore: Boolean(item.hasMoreReplies),
+    loaded: false,
+    loading: false,
+    total: Number(item.replyTotal || 0),
+    error: ''
+  }
+  if (prev.loading) return
+
+  const currentRequestId = requestId.value
+  floorStates.value = {
+    ...floorStates.value,
+    [key]: { ...prev, loading: true, error: '' }
+  }
+
+  try {
+    const params = {
+      id: songId,
+      type: 0,
+      parentCommentId: key,
+      limit: FLOOR_PAGE_SIZE
+    }
+    if (prev.cursor) params.time = prev.cursor
+    const response = await fetchNetease('/comment/floor', params)
+    if (currentRequestId !== requestId.value) return
+    if (response.code !== 200) throw new Error(locale.value.repliesLoadFailed)
+
+    const page = normalizeNeteaseFloorReplies(response.body || response.data || {})
+    const merged = mergeReplies(prev.replies, page.replies)
+    floorStates.value = {
+      ...floorStates.value,
+      [key]: {
+        replies: merged,
+        cursor: page.nextCursor,
+        hasMore: page.hasMore,
+        loaded: true,
+        loading: false,
+        total: Math.max(prev.total, page.total, merged.length),
+        error: ''
+      }
+    }
+  } catch (err) {
+    if (currentRequestId !== requestId.value) return
+    floorStates.value = {
+      ...floorStates.value,
+      [key]: {
+        ...prev,
+        loading: false,
+        error: localizeServerError(err, locale.value.repliesLoadFailed)
+      }
+    }
+  }
+}
+
+const handleExpandReplies = (item) => {
+  if (!isRepliesExpanded(item.key)) {
+    toggleReplies(item.key)
+  }
+  if (hasMoreFloorReplies(item) && !getFloorState(item)?.loaded) {
+    void loadMoreFloorReplies(item)
+  }
 }
 
 function getCommentKey(item, index) {
@@ -499,11 +951,15 @@ const updateCommentLikeState = (commentId, liked, likedCount) => {
   }
 
   comments.value = comments.value.map(applyState)
-  hotComments.value = mergeHotComments(
-    hotComments.value.map(applyState),
-    comments.value.filter(isPopularByLikes)
-  )
-  sortTotals.value = { ...sortTotals.value, hot: hotComments.value.length }
+  if (neteaseUsingFallback.value || isTencent.value) {
+    hotComments.value = mergeHotComments(
+      hotComments.value.map(applyState),
+      comments.value.filter(isPopularByLikes)
+    )
+    sortTotals.value = { ...sortTotals.value, hot: hotComments.value.length }
+  } else {
+    hotComments.value = hotComments.value.map(applyState)
+  }
 }
 
 const attachPendingQqReplies = () => {
@@ -725,59 +1181,150 @@ const fetchTencentComments = async (append, sort, currentRequestId) => {
   }
 }
 
-const fetchNeteaseComments = async (append, currentRequestId) => {
-  if (!neteaseSongId.value || sortLoading.value.latest) return
-
+const fetchNeteaseV1Comments = async (append, currentRequestId) => {
   const nextOffset = append ? sortOffsets.value.latest : 0
   const lastCommentTime = append ? comments.value[comments.value.length - 1]?.time : undefined
   const params = { id: neteaseSongId.value, limit: PAGE_SIZE }
   if (append && nextOffset >= 5000 && lastCommentTime) params.before = lastCommentTime
   else params.offset = nextOffset
 
-  sortLoading.value = { hot: !append, latest: true }
-  sortErrors.value = { hot: '', latest: '' }
+  const response = await fetchNetease('/comment/music', params)
+  if (currentRequestId !== requestId.value) return
+  if (response.code !== 200) throw new Error(locale.value.loadFailed)
+
+  const body = response.body || response.data || {}
+  const nextComments = Array.isArray(body.comments)
+    ? body.comments.map(normalizeNeteaseComment).filter(Boolean)
+    : []
+  comments.value = uniqueComments(append ? [...comments.value, ...nextComments] : nextComments)
+  if (!append) {
+    hotComments.value = Array.isArray(body.hotComments)
+      ? body.hotComments.map(normalizeNeteaseComment).filter(Boolean)
+      : []
+  }
+  hotComments.value = mergeHotComments(
+    hotComments.value,
+    nextComments.filter(isPopularByLikes)
+  )
+
+  const latestTotal = Number(body.total) || comments.value.length
+  sortTotals.value = {
+    hot: hotComments.value.length,
+    latest: latestTotal
+  }
+  sortHasMore.value = {
+    hot: typeof body.more === 'boolean' ? body.more : comments.value.length < latestTotal,
+    latest: typeof body.more === 'boolean' ? body.more : comments.value.length < latestTotal
+  }
+  sortOffsets.value = { ...sortOffsets.value, latest: nextOffset + PAGE_SIZE }
+  sortLoaded.value = { hot: true, latest: true }
+}
+
+const fetchNeteaseComments = async (append, sort, currentRequestId) => {
+  if (!neteaseSongId.value || sortLoading.value[sort]) return
+
+  if (neteaseUsingFallback.value) {
+    sortLoading.value = { ...sortLoading.value, [sort]: true }
+    sortErrors.value = { ...sortErrors.value, [sort]: '' }
+    loadingCount.value += 1
+    try {
+      await fetchNeteaseV1Comments(append, currentRequestId)
+    } catch (err) {
+      if (currentRequestId !== requestId.value) return
+      sortErrors.value = {
+        ...sortErrors.value,
+        [sort]: localizeServerError(err, locale.value.loadFailed)
+      }
+    } finally {
+      if (currentRequestId === requestId.value) {
+        sortLoading.value = { ...sortLoading.value, [sort]: false }
+        loadingCount.value = Math.max(0, loadingCount.value - 1)
+      }
+    }
+    return
+  }
+
+  const nextPage = append ? neteasePages.value[sort] + 1 : 1
+  const params = {
+    id: neteaseSongId.value,
+    type: 0,
+    pageNo: nextPage,
+    pageSize: PAGE_SIZE,
+    sortType: sort === 'hot' ? 99 : 3,
+    showInner: true
+  }
+  if (sort === 'latest' && append && sortCursors.value.latest) {
+    params.cursor = sortCursors.value.latest
+  }
+
+  sortLoading.value = { ...sortLoading.value, [sort]: true }
+  sortErrors.value = { ...sortErrors.value, [sort]: '' }
   loadingCount.value += 1
 
   try {
-    const response = await fetchNetease('/comment/music', params)
+    const response = await fetchNetease('/comment/new', params)
     if (currentRequestId !== requestId.value) return
     if (response.code !== 200) throw new Error(locale.value.loadFailed)
 
-    const body = response.body || response.data || {}
-    const nextComments = Array.isArray(body.comments)
-      ? body.comments.map(normalizeNeteaseComment)
-      : []
-    comments.value = uniqueComments(append ? [...comments.value, ...nextComments] : nextComments)
-    if (!append) {
-      hotComments.value = Array.isArray(body.hotComments)
-        ? body.hotComments.map(normalizeNeteaseComment)
-        : []
-    }
-    hotComments.value = mergeHotComments(
-      hotComments.value,
-      nextComments.filter(isPopularByLikes)
+    const page = normalizeNeteaseCommentPage(
+      response.body || response.data || {},
+      `R_SO_4_${neteaseSongId.value}`
     )
+    if (sort === 'hot') {
+      hotComments.value = uniqueComments(
+        append ? [...hotComments.value, ...page.comments] : page.comments
+      )
+    } else {
+      comments.value = uniqueComments(
+        append ? [...comments.value, ...page.comments] : page.comments
+      )
+    }
 
-    const latestTotal = Number(body.total) || comments.value.length
+    const total = page.total || (sort === 'hot' ? hotComments.value.length : comments.value.length)
     sortTotals.value = {
-      hot: hotComments.value.length,
-      latest: latestTotal
+      hot: sort === 'hot' ? Math.max(hotComments.value.length, total) : sortTotals.value.hot || total,
+      latest: Math.max(sortTotals.value.latest, total)
     }
     sortHasMore.value = {
-      hot: typeof body.more === 'boolean' ? body.more : comments.value.length < latestTotal,
-      latest: typeof body.more === 'boolean' ? body.more : comments.value.length < latestTotal
+      ...sortHasMore.value,
+      [sort]: page.hasMore
     }
-    sortOffsets.value = { ...sortOffsets.value, latest: nextOffset + PAGE_SIZE }
-    sortLoaded.value = { hot: true, latest: true }
+    sortCursors.value = {
+      ...sortCursors.value,
+      [sort]: page.nextCursor
+    }
+    neteasePages.value = {
+      ...neteasePages.value,
+      [sort]: nextPage
+    }
+    sortLoaded.value = {
+      ...sortLoaded.value,
+      [sort]: true
+    }
   } catch (err) {
     if (currentRequestId !== requestId.value) return
-    const message = localizeServerError(err, locale.value.loadFailed)
-    sortErrors.value = append
-      ? { ...sortErrors.value, latest: message }
-      : { hot: message, latest: message }
+    // v2 评论接口首屏失败时自动回退 v1 接口
+    if (!append) {
+      try {
+        neteaseUsingFallback.value = true
+        await fetchNeteaseV1Comments(false, currentRequestId)
+        return
+      } catch (fallbackErr) {
+        if (currentRequestId !== requestId.value) return
+        sortErrors.value = {
+          ...sortErrors.value,
+          [sort]: localizeServerError(fallbackErr, locale.value.loadFailed)
+        }
+        return
+      }
+    }
+    sortErrors.value = {
+      ...sortErrors.value,
+      [sort]: localizeServerError(err, locale.value.loadFailed)
+    }
   } finally {
     if (currentRequestId === requestId.value) {
-      sortLoading.value = { hot: false, latest: false }
+      sortLoading.value = { ...sortLoading.value, [sort]: false }
       loadingCount.value = Math.max(0, loadingCount.value - 1)
     }
   }
@@ -789,7 +1336,7 @@ const fetchComments = async (append = false, sort = commentSort.value) => {
   if (isTencent.value) {
     await fetchTencentComments(append, sort, currentRequestId)
   } else {
-    await fetchNeteaseComments(append, currentRequestId)
+    await fetchNeteaseComments(append, sort, currentRequestId)
   }
 }
 
@@ -801,7 +1348,7 @@ const loadInitialComments = async () => {
       fetchTencentComments(false, 'latest', currentRequestId)
     ])
   } else {
-    await fetchNeteaseComments(false, currentRequestId)
+    await fetchNeteaseComments(false, commentSort.value, currentRequestId)
   }
 }
 
@@ -815,10 +1362,14 @@ const resetComments = (resetSort = false) => {
   sortHasMore.value = { hot: false, latest: false }
   sortOffsets.value = { hot: 0, latest: 0 }
   sortCursors.value = { hot: '', latest: '' }
+  neteasePages.value = { hot: 0, latest: 0 }
+  neteaseUsingFallback.value = false
   sortLoaded.value = { hot: false, latest: false }
   sortErrors.value = { hot: '', latest: '' }
   sortLoading.value = { hot: false, latest: false }
   expandedReplyKeys.value = new Set()
+  expandedTranscriptKeys.value = new Set()
+  floorStates.value = {}
   if (resetSort) commentSort.value = 'hot'
 }
 
@@ -837,20 +1388,31 @@ const loadMoreComments = () => {
 }
 
 watch(
-  () => [commentSourceKey.value, props.visible],
-  ([sourceKey, visible], oldValue) => {
+  () => [commentSourceKey.value, props.visible, props.panelActive],
+  ([sourceKey, visible, panelActive], oldValue) => {
     const oldSourceKey = oldValue?.[0]
 
-    if (sourceKey !== oldSourceKey) resetComments(true)
-    if (!visible) closeCommentImagePreview()
-    if (sourceKey && visible && !sortLoaded.value.hot && loadingCount.value === 0) {
+    if (sourceKey !== oldSourceKey) {
+      voicePlayer.stopVoice(false)
+      resetComments(true)
+    }
+    if (!visible) {
+      closeCommentImagePreview()
+      voicePlayer.stopVoice(true)
+    } else if (!panelActive) {
+      voicePlayer.stopVoice(true)
+    }
+    if (sourceKey && visible && !sortLoaded.value[commentSort.value] && loadingCount.value === 0) {
       loadInitialComments()
     }
   },
   { immediate: true }
 )
 
-onBeforeUnmount(closeCommentImagePreview)
+onBeforeUnmount(() => {
+  closeCommentImagePreview()
+  voicePlayer.stopVoice(true)
+})
 
 defineExpose({ totalCount })
 </script>
@@ -993,9 +1555,147 @@ defineExpose({ totalCount })
 
 .comment-user {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  flex-wrap: wrap;
   min-width: 0;
   gap: 0.4rem;
+}
+
+.comment-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--lyrics-modal-text-secondary);
+  background: var(--lyrics-modal-surface-strong);
+  border: 1px solid var(--lyrics-modal-surface-border);
+}
+
+.comment-badge.creator-badge {
+  color: var(--lyrics-modal-text);
+  background: var(--lyrics-modal-surface-strong);
+  border-color: var(--lyrics-modal-text-muted);
+}
+
+.comment-voice {
+  margin-top: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: var(--surface-card-bg-soft);
+  border: 1px solid var(--lyrics-modal-surface-border);
+}
+
+.comment-voice.compact-voice {
+  margin-top: 0.45rem;
+  padding: 0.42rem 0.55rem;
+}
+
+.voice-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.voice-toggle {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--lyrics-modal-text);
+  background: var(--lyrics-modal-surface-strong);
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    transform 0.15s ease;
+}
+
+.compact-voice .voice-toggle {
+  width: 24px;
+  height: 24px;
+}
+
+.voice-toggle:hover {
+  transform: scale(1.05);
+}
+
+.voice-mic-icon {
+  flex-shrink: 0;
+  color: var(--lyrics-modal-text-muted);
+}
+
+.voice-progress {
+  flex: 1;
+  min-width: 60px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--lyrics-modal-surface-strong);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.voice-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--lyrics-modal-text);
+  transition: width 0.08s linear;
+}
+
+.voice-time {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--lyrics-modal-text-secondary);
+}
+
+.voice-tag {
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--lyrics-modal-text-muted);
+}
+
+.voice-transcript {
+  margin-top: 0.4rem;
+}
+
+.voice-transcript-text {
+  margin: 0.3rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--lyrics-modal-text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.voice-transcript-text.collapsed {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.voice-transcript-toggle {
+  margin-top: 0.25rem;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--lyrics-modal-text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.voice-transcript-toggle:hover {
+  color: var(--lyrics-modal-text);
 }
 
 .nickname {
@@ -1140,6 +1840,7 @@ defineExpose({ totalCount })
 .reply-user {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.35rem;
 }
 
@@ -1174,9 +1875,22 @@ defineExpose({ totalCount })
   white-space: pre-wrap;
 }
 
-.replies-toggle {
+.replies-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
   margin-top: 0.55rem;
   margin-left: calc(var(--reply-depth, 0) * 0.75rem);
+}
+
+.replies-error {
+  margin-top: 0.45rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--lyrics-modal-text-muted);
+}
+
+.replies-toggle {
   border: 0;
   padding: 0;
   color: var(--lyrics-modal-text-secondary);
@@ -1184,6 +1898,11 @@ defineExpose({ totalCount })
   cursor: pointer;
   font-size: 0.76rem;
   font-weight: 700;
+}
+
+.replies-toggle:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .replies-toggle:hover {

@@ -16,7 +16,7 @@ const endpoints = [...routeSource.matchAll(/\['([^']+)', new Set\(\[([^\]]*)\]\)
 
 test('新网易云 SDK 导出全部代理接口、百科接口和配置初始化函数', async () => {
   const sdk = (await import('@mf-creations/neteasecloudmusicapi')).default as Record<string, unknown>
-  assert.equal(endpoints.length, 25)
+  assert.equal(endpoints.length, 27)
   for (const endpoint of endpoints) {
     assert.equal(typeof sdk[endpoint.path.replace(/[/-]/g, '_')], 'function', endpoint.path)
   }
@@ -104,7 +104,7 @@ test('代理沿用全部已登记方法，并保留响应体、Cookie 和状态�
       assert.equal((event.headers?.['set-cookie'] as string[])[0], 'test=1; Path=/')
     }
   }
-  assert.equal(state.calls.length, 26)
+  assert.equal(state.calls.length, 28)
   assert.equal(state.configCalls, 1)
 })
 
