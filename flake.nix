@@ -39,7 +39,7 @@
               inherit (finalAttrs) pname version src;
               inherit pnpm;
               fetcherVersion = 4;
-              hash = "sha256-koQmUUSomttbYyM0w8OU+MgEpm/qFicBnRXd+73WlVs=";
+              hash = "sha256-C96Xf8T3teDXQtzxRwS2SdKF4KQrNWYkuYLz80BKS/g=";
             };
 
             nativeBuildInputs = [
