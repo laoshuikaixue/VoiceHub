@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs'
 import { db, eq, users, userIdentities, systemSettings } from '~/drizzle/db'
 import { JWTEnhanced } from '~~/server/utils/jwt-enhanced'
-import { createAuthSession } from '~~/server/utils/auth-session'
+import { createAuthSession, revokeReplacedAuthSession } from '~~/server/utils/auth-session'
 import { verifyBindingToken } from '~~/server/utils/oauth-token'
 import {
   getIPBlockRemainingTime,
@@ -237,6 +237,7 @@ export default defineEventHandler(async (event) => {
 
   // 登录
   const { token } = await createAuthSession(event, user, payload.provider || 'oauth')
+  await revokeReplacedAuthSession(event)
   const isSecure = isSecureRequest(event)
   setCookie(event, 'auth-token', token, {
     httpOnly: true,

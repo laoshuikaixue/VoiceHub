@@ -111,6 +111,8 @@ const loginWith = (provider) => {
   const query = new URLSearchParams()
   if (provider.loginType) query.set('type', provider.loginType)
   if (safeRedirect) query.set('redirect', safeRedirect)
+  // 登录页发起第三方登录按登录处理，已登录时也不走账号绑定
+  query.set('intent', 'login')
   const queryString = query.toString()
   const routeProvider = provider.routeProvider || provider.key
   // 外部导航到 API 端点

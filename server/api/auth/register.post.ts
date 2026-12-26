@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs'
 import { eq, inArray } from 'drizzle-orm'
 import { db, users } from '~/drizzle/db'
 import { JWTEnhanced } from '~~/server/utils/jwt-enhanced'
+import { revokeReplacedAuthSession } from '~~/server/utils/auth-session'
 import { validateOAuthRegisterCredentials } from '~/utils/oauth-register'
 import { isSecureRequest } from '~~/server/utils/request-utils'
 import { verifyEsaCaptchaPass } from '~~/server/utils/esa-captcha-pass'
@@ -219,6 +220,7 @@ export default defineEventHandler(async (event) => {
 
     // 无需审核：直接登录
     const token = JWTEnhanced.generateToken(insertedUser.id, 'USER', insertedUser.tokenVersion)
+    await revokeReplacedAuthSession(event)
     const isSecure = isSecureRequest(event)
 
     setCookie(event, 'auth-token', token, {

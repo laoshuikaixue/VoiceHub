@@ -1122,6 +1122,13 @@ export const pages = {
         `即将绑定 ${providerName} 账号: ${providerUsername}`,
       createWithProvider: (providerName: string) => `通过 ${providerName} 创建新账户`,
       loginSubtitle: '登录您的VoiceHub账户',
+      alreadyLoggedIn: (name: string, username: string) => {
+        const label = name && username && name !== username ? `${name}（${username}）` : name || username
+        return `当前已登录：${label}`
+      },
+      alreadyLoggedInHint: '继续登录其他账号将切换本浏览器的登录账号，原账号将在本浏览器退出。',
+      backToHome: '返回首页',
+      sessionExpired: '登录状态已失效，请重新登录',
       setUsername: '设置用户名',
       accountName: '账号名',
       usernamePlaceholder: '请输入账号名',

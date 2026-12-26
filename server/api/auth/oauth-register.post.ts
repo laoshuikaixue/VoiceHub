@@ -5,7 +5,7 @@ import { getServerDate } from '~~/server/utils/serverTime'
 import { validateOAuthRegisterCredentials } from '~/utils/oauth-register'
 import { isSecureRequest } from '~~/server/utils/request-utils'
 import { createApiError } from '~~/server/utils/apiError'
-import { createAuthSession } from '~~/server/utils/auth-session'
+import { createAuthSession, revokeReplacedAuthSession } from '~~/server/utils/auth-session'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { resolveGradeClassError, REMARK_MAX_LENGTH } from '~~/server/utils/register-validation'
 import { isGradeClassValid } from '~~/server/utils/grade-class-options'
@@ -194,6 +194,7 @@ export default defineEventHandler(async (event) => {
 
     // 生成JWT令牌
     const { token } = await createAuthSession(event, { id: result.id, role: 'USER', tokenVersion: result.tokenVersion }, payload.provider || 'oauth')
+    await revokeReplacedAuthSession(event)
 
     // 自动判断是否需要secure
     const isSecure = isSecureRequest(event)

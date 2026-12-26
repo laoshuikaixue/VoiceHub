@@ -1,6 +1,6 @@
 import { db, userIdentities, eq, and, users, systemSettings } from '~/drizzle/db'
 import { JWTEnhanced } from '~~/server/utils/jwt-enhanced'
-import { createAuthSession } from '~~/server/utils/auth-session'
+import { createAuthSession, revokeReplacedAuthSession } from '~~/server/utils/auth-session'
 import { getClientIP } from '~~/server/utils/ip-utils'
 import { getServerTimestamp } from '~~/server/utils/serverTime'
 import { getBeijingTime } from '~/utils/timeUtils'
@@ -254,6 +254,7 @@ export default defineEventHandler(async (event) => {
 
   // 生成Token
   const { token: authToken } = await createAuthSession(event, user, '2fa')
+  await revokeReplacedAuthSession(event)
 
   const isSecure = isSecureRequest(event)
 

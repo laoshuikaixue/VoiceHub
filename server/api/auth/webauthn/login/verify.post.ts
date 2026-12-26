@@ -3,7 +3,7 @@ import { getWebAuthnChallenge, clearWebAuthnChallenge } from '~~/server/utils/we
 import { getWebAuthnConfig } from '~~/server/utils/webauthn-config'
 import { db, eq, and, userIdentities } from '~/drizzle/db'
 import { defineEventHandler, setCookie } from 'h3'
-import { createAuthSession } from '~~/server/utils/auth-session'
+import { createAuthSession, revokeReplacedAuthSession } from '~~/server/utils/auth-session'
 import { createApiError } from '~~/server/utils/apiError'
 
 export default defineEventHandler(async (event) => {
@@ -98,6 +98,7 @@ export default defineEventHandler(async (event) => {
 
       // 签发登录 Token
       const { token } = await createAuthSession(event, identity.user, 'webauthn')
+      await revokeReplacedAuthSession(event)
       setCookie(event, 'auth-token', token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',

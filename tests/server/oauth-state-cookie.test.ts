@@ -5,7 +5,8 @@ import {
   decodeOAuthStateCookie,
   encodeOAuthStateCookie,
   generateState,
-  parseState
+  parseState,
+  resolveOAuthCallbackMode
 } from '../../server/utils/oauth.ts'
 
 test('OAuth state Cookie 可以安全保存标准 Base64 特殊字符', () => {
@@ -47,4 +48,30 @@ test('生成的 OAuth state 经过 Cookie 编解码后仍可验证', () => {
   assert.equal(parsed?.provider, 'aggregate')
   assert.equal(parsed?.returnTo, '/account')
   assert.equal(parsed?.loginType, 'qq')
+})
+
+test('登录入口发起的 OAuth state 保留 login intent', () => {
+  const origin = 'https://voicehub.example.com'
+  const secret = 'oauth-state-cookie-test-secret'
+  const { state, csrf } = generateState(origin, 'github', secret, '/', undefined, 'login')
+  const restoredState = decodeOAuthStateCookie(encodeOAuthStateCookie(state))
+  const parsed = parseState(restoredState, origin, csrf, secret)
+
+  assert.equal(parsed?.intent, 'login')
+
+  const normal = generateState(origin, 'github', secret, '/')
+  const normalParsed = parseState(
+    decodeOAuthStateCookie(encodeOAuthStateCookie(normal.state)),
+    origin,
+    normal.csrf,
+    secret
+  )
+  assert.equal(normalParsed?.intent, undefined)
+})
+
+test('OAuth 回调仅在已登录且非登录入口发起时执行绑定', () => {
+  assert.equal(resolveOAuthCallbackMode(true, 'login'), 'login')
+  assert.equal(resolveOAuthCallbackMode(true), 'bind')
+  assert.equal(resolveOAuthCallbackMode(false, 'login'), 'login')
+  assert.equal(resolveOAuthCallbackMode(false), 'login')
 })
