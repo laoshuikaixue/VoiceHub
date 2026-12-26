@@ -160,12 +160,12 @@ async function resolveH5V24Url(contentId: string, toneFlag: string): Promise<{ u
     'Referer': 'https://y.migu.cn/',
     'location-data': '30.6698676660,104.1229614820',
     'location-info': '',
-  }, baseUrl = 'http://c.musicapp.migu.cn', strategyU = '/listen-url/h5',
+  },
   // 匿名请求上游仅提供基础音质，固定以 PQ 取链后再本地升级路径
   encodedContentId = encodeURIComponent(contentId),
   params = `contentId=${encodedContentId}&copyrightId=&resourceType=2&netType=01&toneFlag=PQ&scene=&lowerQualityContentId=${encodedContentId}`;
   const res = await requestNetwork(
-    `${baseUrl}/strategy${strategyU}/v2.4?${params}`,
+    `http://c.musicapp.migu.cn/strategy/listen-url/h5/v2.4?${params}`,
     { headers, signal: AbortSignal.timeout(STRATEGY_TIMEOUT_MS) },
     STRATEGY_MAX_BYTES
   )
@@ -205,7 +205,11 @@ export default defineEventHandler(async (event) => {
       }
       try {
         const baseUrl = await resolveListenSongUrl(contentId, copyrightId, '2')
-        const normalized = baseUrl.split('?')[0]!.replace(/^http:\/\//, 'https://')
+        const [pathPart, queryPart] = baseUrl.split('?')
+        const decodedPath = decodeURIComponent(pathPart!)
+        const normalized = (
+          queryPart ? `${decodedPath}?${queryPart}` : decodedPath
+        ).replace(/^http:\/\//, 'https://')
         const resolved = await resolveAvailableUrl(normalized, toneFlag)
         return {
           success: true,
@@ -229,11 +233,15 @@ export default defineEventHandler(async (event) => {
     if (!location.isInChina) {
       try {
         const ringUrl = await resolveListenSongUrl(ringToneId || contentId, copyrightId, '0')
-        const baseUrl = decodeURIComponent(ringUrl.split('?')[0]!).replace(/^http:\/\//, 'https://')
-        // 彩铃/振铃路径转为普通音质路径后再按目标音质升级
-        const pqUrl = baseUrl
+        const [pathPart, queryPart] = ringUrl.split('?')
+        const decodedPath = decodeURIComponent(pathPart!)
+        // 彩铃/振铃路径转为普通音质路径，保留签名查询参数后再按目标音质升级
+        const pqPath = decodedPath
           .replace('彩铃/6_mp3-128kbps', '标清高清/MP3_128_16_Stero')
           .replace('振铃/3_mp3-128kbps', '标清高清/MP3_128_16_Stero')
+        const pqUrl = (
+          queryPart ? `${pqPath}?${queryPart}` : pqPath
+        ).replace(/^http:\/\//, 'https://')
         const resolved = await resolveAvailableUrl(pqUrl, toneFlag)
         return {
           success: true,
