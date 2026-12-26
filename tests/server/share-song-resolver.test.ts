@@ -101,7 +101,7 @@ test('网易云分享链接：归一化为投稿结果', async () => {
   assert.equal(result.title, '晴天')
   assert.equal(result.artist, '周杰伦')
   assert.equal(result.cover, 'https://img.example/cover.jpg')
-  assert.equal(result.duration, 269)
+  assert.equal(result.duration, 269000)
   assert.equal(result.musicPlatform, 'netease')
   assert.equal(result.sourceInfo.source, 'netease-backup')
   assert.equal(g.__wyCalls[0].data.ids, '[186016]')

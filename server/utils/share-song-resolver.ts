@@ -74,7 +74,8 @@ async function fetchNeteaseSong(songId: string): Promise<ShareSongResult> {
     cover: song.al?.picUrl || '',
     album: song.al?.name || '',
     albumId: song.al?.id,
-    duration: song.dt ? song.dt / 1000 : 0,
+    // 网易云详情时长为毫秒，由前端 normalizeDurationToSeconds 按平台换算
+    duration: song.dt || 0,
     musicPlatform: 'netease',
     actualMusicPlatform: 'netease',
     sourceInfo: {
@@ -121,7 +122,9 @@ async function fetchBilibiliSong(bvid: string): Promise<ShareSongResult> {
   const response: any = await $fetch('https://api.bilibili.com/x/web-interface/view', {
     method: 'GET',
     params: { bvid },
-    headers: { Referer: 'https://www.bilibili.com/', Cookie: 'buvid3=0' }
+    headers: { Referer: 'https://www.bilibili.com/', Cookie: 'buvid3=0' },
+    timeout: 8000,
+    retry: false
   })
   const data = response?.data
   if (!data?.bvid) {
@@ -156,7 +159,8 @@ async function fetchBilibiliSong(bvid: string): Promise<ShareSongResult> {
 async function fetchMiguSong(songId: string): Promise<ShareSongResult> {
   const response: any = await $fetch('https://app.c.nf.migu.cn/resource/song/by-contentids/v2.0', {
     params: { contentId: songId },
-    timeout: 10000
+    timeout: 10000,
+    retry: false
   })
   const song = Array.isArray(response?.data) ? response.data[0] : response?.data
   if (!song?.contentId && !song?.songName && !song?.name) {

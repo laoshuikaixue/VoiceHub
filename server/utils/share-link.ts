@@ -14,6 +14,7 @@ export type SharePlatform = 'netease' | 'tencent' | 'bilibili' | 'migu'
 const SHARE_LINK_HOSTS: { domain: string; platform: SharePlatform }[] = [
   { domain: 'music.163.com', platform: 'netease' },
   { domain: '163cn.tv', platform: 'netease' },
+  { domain: 'c6.y.qq.com', platform: 'tencent' },
   { domain: 'y.qq.com', platform: 'tencent' },
   { domain: 'b23.tv', platform: 'bilibili' },
   { domain: 'bilibili.com', platform: 'bilibili' },
