@@ -122,7 +122,8 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    // 开事务创建用户和关联身份
+    const requiresApproval = Boolean(config?.oauthRegisterRequiresApproval)
+    // 开事务创建用户和关联身份；无需审核时同事务撤销被替换的旧会话，撤销失败回滚建号
     const result = await db.transaction(async (tx) => {
       // 加密密码
       const hashedPassword = await bcrypt.hash(password, 10)
@@ -144,7 +145,7 @@ export default defineEventHandler(async (event) => {
           class: selectedClass || null,
           password: hashedPassword,
           role: 'USER',
-          status: config?.oauthRegisterRequiresApproval ? 'pending' : 'active',
+          status: requiresApproval ? 'pending' : 'active',
           remark: remark || null,
           email: email || null,
           emailVerified: !!email,
@@ -175,6 +176,10 @@ export default defineEventHandler(async (event) => {
         createdAt: now,
       })
 
+      if (!requiresApproval) {
+        await revokeReplacedAuthSession(event, 'replaced_by_login', tx)
+      }
+
       return insertedUser
     })
 
@@ -182,17 +187,16 @@ export default defineEventHandler(async (event) => {
     deleteCookie(event, 'binding-token')
 
     // 注册通知（站内通知管理员 + 邮件；失败不影响主流程）
-    await notifyRegistration(username, name, email, Boolean(config?.oauthRegisterRequiresApproval), { grade: selectedGrade, class: selectedClass })
+    await notifyRegistration(username, name, email, requiresApproval, { grade: selectedGrade, class: selectedClass })
 
     // 需要审核时：不签发登录态，等待管理员审核
-    if (config?.oauthRegisterRequiresApproval) {
+    if (requiresApproval) {
       return {
         success: true,
         pendingApproval: true
       }
     }
 
-    await revokeReplacedAuthSession(event)
     const { token } = await createAuthSession(event, { id: result.id, role: 'USER', tokenVersion: result.tokenVersion }, payload.provider || 'oauth')
 
     const isSecure = isSecureRequest(event)

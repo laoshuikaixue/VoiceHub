@@ -138,8 +138,15 @@ export async function touchAuthSession(sessionId: string, extendExpiry = false) 
     .where(and(eq(authSessions.id, sessionId), isNull(authSessions.revokedAt)))
 }
 
-export async function revokeAuthSession(userId: number, sessionId: string, reason = 'user') {
-  const result = await db.update(authSessions)
+type AuthSessionExecutor = Pick<typeof db, 'update'>
+
+export async function revokeAuthSession(
+  userId: number,
+  sessionId: string,
+  reason = 'user',
+  executor: AuthSessionExecutor = db
+) {
+  const result = await executor.update(authSessions)
     .set({ revokedAt: getServerDate(), revokedReason: reason })
     .where(and(eq(authSessions.id, sessionId), eq(authSessions.userId, userId), isNull(authSessions.revokedAt)))
     .returning({ id: authSessions.id })
@@ -148,12 +155,17 @@ export async function revokeAuthSession(userId: number, sessionId: string, reaso
 
 /**
  * 撤销登录前浏览器 Cookie 对应的会话；无旧登录态返回 false，数据库失败向上抛出以中止登录。
+ * 传入事务执行器时与调用方写入同事务提交或回滚。
  */
-export async function revokeReplacedAuthSession(event: H3Event, reason = 'replaced_by_login') {
+export async function revokeReplacedAuthSession(
+  event: H3Event,
+  reason = 'replaced_by_login',
+  executor: AuthSessionExecutor = db
+) {
   const userId = event.context?.user?.id
   const sessionId = event.context?.authSessionId
   if (typeof userId !== 'number' || typeof sessionId !== 'string') return false
-  return revokeAuthSession(userId, sessionId, reason)
+  return revokeAuthSession(userId, sessionId, reason, executor)
 }
 
 export async function revokeOtherAuthSessions(userId: number, currentSessionId: string | null, reason = 'logout_others') {

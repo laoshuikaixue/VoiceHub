@@ -317,10 +317,10 @@ const SAME_SESSION_ENDPOINTS = [
 test('静态接线：覆盖登录 Cookie 的入口都在签发 Cookie 前撤销被替换会话', () => {
   for (const file of LOGIN_ENTRYPOINTS) {
     const source = read(file)
-    const revokeIndex = source.indexOf('revokeReplacedAuthSession(event)')
+    const revokeMatch = source.match(/revokeReplacedAuthSession\(\s*event\b/)
     const cookieIndex = source.indexOf("setCookie(event, 'auth-token'")
-    assert.ok(revokeIndex > -1, `${file} 未调用被替换会话撤销`)
-    assert.ok(cookieIndex > -1 && revokeIndex < cookieIndex, `${file} 应在设置新 Cookie 前完成旧会话撤销`)
+    assert.ok(revokeMatch, `${file} 未调用被替换会话撤销`)
+    assert.ok(cookieIndex > -1 && revokeMatch.index! < cookieIndex, `${file} 应在设置新 Cookie 前完成旧会话撤销`)
   }
 })
 
@@ -328,4 +328,19 @@ test('静态接线：沿用当前会话的接口不调用被替换会话撤销',
   for (const file of SAME_SESSION_ENDPOINTS) {
     assert.doesNotMatch(read(file), /revokeReplacedAuthSession/, file)
   }
+})
+
+test('OAuth 回调仅在实际登录分支撤销被替换会话，绑定分支保留当前会话', () => {
+  const source = read('../../server/api/auth/[provider]/callback.get.ts')
+  const bindStart = source.indexOf("if (callbackMode === 'bind' && currentUser)")
+  const loginStart = source.indexOf('// 未登录，则是登录或新绑定流程')
+  assert.ok(bindStart > -1 && loginStart > bindStart, '回调应包含绑定分支与登录分支')
+
+  const bindBranch = source.slice(bindStart, loginStart)
+  assert.doesNotMatch(bindBranch, /revokeReplacedAuthSession/, '绑定分支不得撤销当前登录会话')
+
+  const loginBranch = source.slice(loginStart)
+  const revokeIndex = loginBranch.indexOf('revokeReplacedAuthSession(event)')
+  const cookieIndex = loginBranch.indexOf("setCookie(event, 'auth-token'")
+  assert.ok(revokeIndex > -1 && revokeIndex < cookieIndex, '登录分支应在签发 Cookie 前撤销旧会话')
 })
