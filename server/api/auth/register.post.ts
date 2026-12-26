@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs'
 import { eq, inArray } from 'drizzle-orm'
 import { db, users } from '~/drizzle/db'
 import { JWTEnhanced } from '~~/server/utils/jwt-enhanced'
+import { revokeReplacedAuthSession } from '~~/server/utils/auth-session'
 import { validateOAuthRegisterCredentials } from '~/utils/oauth-register'
 import { isSecureRequest } from '~~/server/utils/request-utils'
 import { verifyEsaCaptchaPass } from '~~/server/utils/esa-captcha-pass'
@@ -177,36 +178,43 @@ export default defineEventHandler(async (event) => {
     const hashedPassword = await bcrypt.hash(password, 10)
     const now = getServerDate()
 
-    // 创建用户
-    const insertedUser = (await db
-      .insert(users)
-      .values({
-        username,
-        name,
-        grade: selectedGrade || null,
-        class: selectedClass || null,
-        password: hashedPassword,
-        role: 'USER',
-        status: requiresApproval ? 'pending' : 'active',
-        remark: remark || null,
-        email: email || null,
-        emailVerified: !!email,
-        createdAt: now,
-        updatedAt: now,
-        passwordChangedAt: now,
-        lastLogin: now,
-        forcePasswordChange: false,
-        legalConsentVersion: legalConsentVersion || null,
-        legalConsentAt: legalConsentVersion ? now : null
-      })
-      .onConflictDoNothing()
-      .returning({ id: users.id, tokenVersion: users.tokenVersion }))[0]
+    // 创建用户；无需审核时在同一事务内撤销被替换的旧会话，撤销失败回滚建号
+    const insertedUser = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(users)
+        .values({
+          username,
+          name,
+          grade: selectedGrade || null,
+          class: selectedClass || null,
+          password: hashedPassword,
+          role: 'USER',
+          status: requiresApproval ? 'pending' : 'active',
+          remark: remark || null,
+          email: email || null,
+          emailVerified: !!email,
+          createdAt: now,
+          updatedAt: now,
+          passwordChangedAt: now,
+          lastLogin: now,
+          forcePasswordChange: false,
+          legalConsentVersion: legalConsentVersion || null,
+          legalConsentAt: legalConsentVersion ? now : null
+        })
+        .onConflictDoNothing()
+        .returning({ id: users.id, tokenVersion: users.tokenVersion })
 
-    if (!insertedUser) {
-      throw createApiError(409, SERVER_ERROR_CODES.AUTH_USERNAME_TAKEN, '用户名已存在，请使用其他用户名')
-    }
+      if (!row) {
+        throw createApiError(409, SERVER_ERROR_CODES.AUTH_USERNAME_TAKEN, '用户名已存在，请使用其他用户名')
+      }
 
-    // 需要审核：不签发登录态，等待管理员审核
+      if (!requiresApproval) {
+        await revokeReplacedAuthSession(event, 'replaced_by_login', tx)
+      }
+
+      return row
+    })
+
     // 注册通知：待审核时通知管理员，失败不影响注册结果
     await notifyRegistration(username, name, email, requiresApproval, { grade: selectedGrade, class: selectedClass })
 
@@ -217,7 +225,7 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // 无需审核：直接登录
+    // 无需审核：直接登录（旧会话已在建号事务内撤销）
     const token = JWTEnhanced.generateToken(insertedUser.id, 'USER', insertedUser.tokenVersion)
     const isSecure = isSecureRequest(event)
 

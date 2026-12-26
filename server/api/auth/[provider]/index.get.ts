@@ -73,7 +73,15 @@ export default defineEventHandler(async (event) => {
   }
 
   const returnTo = getSafeOAuthReturnPath(query.redirect)
-  const { state, csrf } = generateState(origin, provider, stateSecret, returnTo, aggregateLoginType)
+  const loginIntent = query.intent === 'login' ? 'login' : undefined
+  const { state, csrf } = generateState(
+    origin,
+    provider,
+    stateSecret,
+    returnTo,
+    aggregateLoginType,
+    loginIntent
+  )
 
   // 在开发环境 (HTTP) 中，必须将 secure 设置为 false，否则浏览器会拒绝设置 cookie
   const isHttps = protocol === 'https'

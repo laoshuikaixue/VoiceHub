@@ -77,6 +77,8 @@ const loginWith = (loginType) => {
   // type 是聚合登录必传参，缺失会被服务端 400 拒绝，必须在生成 query 前写入
   query.set('type', loginType)
   if (safeRedirect) query.set('redirect', safeRedirect)
+  // 登录入口标记登录意图，避免已登录时误走绑定
+  query.set('intent', 'login')
   navigateTo(`/api/auth/aggregate?${query.toString()}`, { external: true })
 }
 </script>

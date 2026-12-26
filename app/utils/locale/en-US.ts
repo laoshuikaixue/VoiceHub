@@ -1145,6 +1145,14 @@ export const pages = {
         `Binding ${providerName} account: ${providerUsername}`,
       createWithProvider: (providerName: string) => `Create a new account with ${providerName}`,
       loginSubtitle: 'Sign in to your VoiceHub account',
+      alreadyLoggedIn: (name: string, username: string) => {
+        const label = name && username && name !== username ? `${name} (${username})` : name || username
+        return `Signed in as ${label}`
+      },
+      alreadyLoggedInHint:
+        'Signing in with another account switches this browser to that account and signs the current one out here.',
+      backToHome: 'Back to Home',
+      sessionExpired: 'Your session has expired. Please sign in again.',
       setUsername: 'Set Username',
       accountName: 'Username',
       usernamePlaceholder: 'Enter username',

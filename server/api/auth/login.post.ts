@@ -23,7 +23,7 @@ import { getPasswordSetupState } from '~~/server/utils/initial-password-policy'
 // 导入验证码校验函数
 import { verifyAndConsumeCaptcha } from '~~/server/utils/captcha'
 import { createApiError } from '~~/server/utils/apiError'
-import { createAuthSession } from '~~/server/utils/auth-session'
+import { createAuthSession, revokeReplacedAuthSession } from '~~/server/utils/auth-session'
 import { getServerTimestamp } from '~~/server/utils/serverTime'
 
 export default defineEventHandler(async (event) => {
@@ -227,7 +227,7 @@ export default defineEventHandler(async (event) => {
       .where(eq(users.id, user.id))
       .catch((err) => console.error('Error updating user login info:', err))
 
-    // 生成JWT
+    await revokeReplacedAuthSession(event)
     const { token } = await createAuthSession(event, user, 'password')
 
     // 自动判断是否需要secure

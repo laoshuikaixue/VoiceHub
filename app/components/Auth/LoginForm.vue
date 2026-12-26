@@ -8,6 +8,26 @@
       <p v-else>{{ locale.loginSubtitle }}</p>
     </div>
 
+    <div v-if="showLoggedInNotice" class="logged-in-notice" role="status">
+      <div class="logged-in-notice-body">
+        <svg
+          class="logged-in-notice-icon"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+        <div class="logged-in-notice-text">
+          <p class="logged-in-notice-title">{{ loggedInAccountLabel }}</p>
+          <p class="logged-in-notice-hint">{{ locale.alreadyLoggedInHint }}</p>
+        </div>
+      </div>
+    </div>
+
     <!-- OAuth 账号创建/绑定模式选择器 -->
     <div v-if="isBindMode && allowOAuthRegistration" class="mode-selector">
       <button
@@ -693,6 +713,25 @@ const auth = useAuth()
 const { canAccessAdmin } = usePermissions()
 const { ensureLegalConsent, ensureLegalConsentForRegister } = useLegalConsentPrompt()
 
+const showLoggedInNotice = computed(
+  () =>
+    auth.isAuthenticated.value &&
+    !!auth.user.value &&
+    !isBindMode.value &&
+    !showRegisterMode.value &&
+    !show2FA.value
+)
+
+const loggedInAccountLabel = computed(() => {
+  const currentUser = auth.user.value
+  if (!currentUser) return ''
+  return formatLocale(
+    locale.value.alreadyLoggedIn,
+    (currentUser.name || '').trim(),
+    (currentUser.username || '').trim()
+  )
+})
+
 // 只允许站内绝对路径，避免登录参数被用于开放重定向。
 const getSafeRedirect = (fallback = '/') => {
   const queryRedirect = route.query.redirect
@@ -764,9 +803,9 @@ const redirectAfterLogin = async () => {
   // 弹窗模式：登录成功后按账号校验是否需要确认当前条款，由全局 LegalConsentModal 弹窗处理，确认后才进入系统
   if (!(await ensureLegalConsent())) return
   if (auth.user.value?.requirePasswordChange) {
-    return navigateTo('/change-password')
+    return navigateTo('/change-password', { replace: true })
   }
-  return navigateTo(getSafeRedirect(canAccessAdmin.value ? '/dashboard' : '/'))
+  return navigateTo(getSafeRedirect(canAccessAdmin.value ? '/dashboard' : '/'), { replace: true })
 }
 
 const handle2FASuccess = async () => {
@@ -789,7 +828,18 @@ const recordLegalConsent = async () => {
   await postLegalConsent(legalConsentVersion.value)
 }
 
+// 仅映射受控错误码并清理 URL 参数
+const consumeQueryError = async () => {
+  const queryError = Array.isArray(route.query.error) ? route.query.error[0] : route.query.error
+  if (queryError !== 'SessionExpired') return
+  error.value = locale.value.sessionExpired
+  const restQuery = { ...route.query }
+  delete restQuery.error
+  await router.replace({ path: route.path, query: restQuery }).catch(() => {})
+}
+
 onMounted(async () => {
+  await consumeQueryError()
   const isApiSupported = browserSupportsWebAuthn()
   isWebAuthnSupported.value = isApiSupported
 
@@ -1450,6 +1500,50 @@ const handleWebAuthnLogin = async () => {
   font-size: 16px;
   color: var(--text-tertiary);
   margin: 0;
+}
+
+.logged-in-notice {
+  margin-bottom: 24px;
+  padding: 16px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-lg);
+}
+
+.logged-in-notice-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.logged-in-notice-icon {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  color: var(--primary);
+}
+
+.logged-in-notice-text {
+  min-width: 0;
+}
+
+.logged-in-notice-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.logged-in-notice-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  line-height: 1.5;
 }
 
 .auth-form {

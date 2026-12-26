@@ -3,6 +3,9 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { createError } from 'h3'
 import { getServerTimestamp } from './serverTime.ts'
 
+export type OAuthLoginIntent = 'login'
+export type OAuthCallbackMode = 'login' | 'bind'
+
 export interface OAuthState {
   target: string
   csrf: string
@@ -10,7 +13,13 @@ export interface OAuthState {
   provider?: string
   returnTo?: string
   loginType?: string
+  intent?: OAuthLoginIntent
 }
+
+export const resolveOAuthCallbackMode = (
+  hasCurrentUser: boolean,
+  intent?: string
+): OAuthCallbackMode => (hasCurrentUser && intent !== 'login' ? 'bind' : 'login')
 
 export const getSafeOAuthReturnPath = (value: unknown): string | undefined => {
   const path = Array.isArray(value) ? value[0] : value
@@ -85,7 +94,8 @@ export const generateState = (
   provider?: string,
   secretKey?: string,
   returnTo?: string,
-  loginType?: string
+  loginType?: string,
+  intent?: OAuthLoginIntent
 ): { state: string; csrf: string } => {
   if (!secretKey) {
     throw createError({
@@ -101,7 +111,8 @@ export const generateState = (
     timestamp: getServerTimestamp(),
     provider,
     returnTo: getSafeOAuthReturnPath(returnTo),
-    loginType
+    loginType,
+    intent
   }
   const json = JSON.stringify(payload)
   const state = CryptoJS.AES.encrypt(json, secretKey).toString()
@@ -279,6 +290,7 @@ export const parseState = (
     }
 
     payload.returnTo = getSafeOAuthReturnPath(payload.returnTo)
+    payload.intent = payload.intent === 'login' ? 'login' : undefined
     return payload
   } catch {
     // 解密失败通常来自密钥不一致或客户端状态损坏，不应作为服务端异常上报。
