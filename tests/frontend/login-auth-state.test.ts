@@ -126,19 +126,21 @@ test('登录页忽略未知错误参数且不改动 URL', async () => {
   assert.deepEqual(replaced, [])
 })
 
-test('返回首页固定在登录页并始终可见，不放在已登录提示条里', () => {
-  const loginPageSource = readFileSync(new URL('../../app/pages/login.vue', import.meta.url), 'utf8')
-  const { descriptor: loginDescriptor } = parse(loginPageSource)
-  const loginTemplate = loginDescriptor.template?.content || ''
+test('返回首页固定在登录卡片底部且不放在已登录提示条内', () => {
   const formTemplate = descriptor.template?.content || ''
 
-  assert.ok(loginTemplate.includes('class="login-home-link"'), 'login.vue 应包含页面级首页入口')
-  assert.ok(/<NuxtLink\s+to="\/"/.test(loginTemplate), '首页入口应指向 /')
-  const homeLinkIndex = loginTemplate.indexOf('login-home-link')
-  const clientOnlyIndex = loginTemplate.indexOf('<ClientOnly')
-  assert.ok(homeLinkIndex > -1 && homeLinkIndex < clientOnlyIndex, '首页入口应位于登录表单之外，不受表单状态控制')
-  assert.ok(!/<NuxtLink[^>]*login-home-link[^>]*v-if=/.test(loginTemplate), '首页入口不应带条件渲染')
+  const footerMatch = formTemplate.match(/<div class="form-footer">[\s\S]*?<\/div>/)
+  assert.ok(footerMatch, 'LoginForm 应包含 form-footer 底部区域')
+  const footer = footerMatch[0]
+  const noteIndex = footer.indexOf('locale.platformNote')
+  const linkIndex = footer.indexOf('class="login-home-link"')
+  assert.ok(noteIndex > -1 && linkIndex > noteIndex, '返回首页入口应位于账号不互通提示下方')
+  assert.ok(/<NuxtLink to="\/"/.test(footer), '返回首页入口应指向 /')
+  assert.ok(!/<NuxtLink[^>]*v-if=/.test(footer), '返回首页入口不应带条件渲染')
+  assert.ok(!/<div[^>]*form-footer[^>]*v-if=/.test(footer), '底部区域不应整体条件渲染')
+  assert.ok(formTemplate.indexOf('class="login-home-link"') > formTemplate.indexOf('<div class="form-section">') || !formTemplate.includes('<div class="form-section">'))
 
-  assert.ok(!formTemplate.includes('back-home-link'), '已登录提示条中不应再包含返回首页按钮')
-  assert.ok(!/<NuxtLink[^>]*to="\/"/.test(formTemplate), 'LoginForm 中不应包含返回首页链接')
+  const noticeMatch = formTemplate.match(/<div v-if="showLoggedInNotice" class="logged-in-notice"[\s\S]*?<!-- OAuth/)
+  assert.ok(noticeMatch, '应存在已登录提示条')
+  assert.ok(!noticeMatch[0].includes('NuxtLink') && !noticeMatch[0].includes('login-home-link'), '已登录提示条中不应再包含返回首页按钮')
 })

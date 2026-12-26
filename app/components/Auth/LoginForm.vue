@@ -493,6 +493,10 @@
 
     <div class="form-footer">
       <p class="help-text">{{ locale.platformNote }}</p>
+      <NuxtLink to="/" class="login-home-link">
+        <Home :size="14" aria-hidden="true" />
+        {{ locale.backToHome }}
+      </NuxtLink>
     </div>
 
     <AuthTwoFactorVerify
@@ -537,7 +541,7 @@ import {
   signalUnknownWebAuthnCredential,
   startWebAuthnAuthentication
 } from '~/utils/webauthn'
-import { Fingerprint } from '@lucide/vue'
+import { Fingerprint, Home } from '@lucide/vue'
 import { usePasswordStrength } from '~/composables/usePasswordStrength'
 import CustomSelect from '~/components/UI/Common/CustomSelect.vue'
 import CaptchaInput from './CaptchaInput.vue'
@@ -1886,6 +1890,24 @@ const handleWebAuthnLogin = async () => {
 .form-footer {
   margin-top: 24px;
   text-align: center;
+}
+
+.login-home-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: var(--font-medium);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.login-home-link:hover {
+  color: var(--primary);
+  text-decoration: underline;
 }
 
 .mode-switch {
