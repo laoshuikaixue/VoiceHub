@@ -4,12 +4,13 @@ import test from 'node:test'
 import {
   detectSharePlatform,
   extractBilibiliBvid,
+  extractMiguSongId,
   extractNeteaseSongId,
   extractShareUrl,
   extractTencentSongId,
   isShortLink,
   isTrustedShareHost
-} from '../../server/utils/astrbot-share-link.ts'
+} from '../../server/utils/share-link.ts'
 
 test('网易云分享文本：域名识别 + song?id 提取', () => {
   const text = '分享周杰伦的单曲《晴天》 https://music.163.com/song?id=186016&userid=1 快来听听'
@@ -20,6 +21,11 @@ test('网易云分享文本：域名识别 + song?id 提取', () => {
 
 test('网易云路径形式 /song/<id> 也能提取', () => {
   assert.equal(extractNeteaseSongId('https://music.163.com/song/186016/'), '186016')
+})
+
+test('网易云 outchain 与 hash 路由形式也能提取', () => {
+  assert.equal(extractNeteaseSongId('https://music.163.com/outchain/2/186016'), '186016')
+  assert.equal(extractNeteaseSongId('https://music.163.com/#/song?id=186016'), '186016')
 })
 
 test('163cn.tv 短链识别为网易云且标记需跳转', () => {
@@ -50,6 +56,19 @@ test('b23.tv 短链识别为B站且标记需跳转', () => {
   assert.ok(isShortLink('https://b23.tv/abc123'))
   // 短链本身没有 BV 号
   assert.equal(extractBilibiliBvid('https://b23.tv/abc123'), null)
+})
+
+test('咪咕 H5 歌曲链接：域名识别 + id 提取', () => {
+  const text = 'https://h5.nf.migu.cn/song-new/?id=600911000012345678'
+  assert.equal(detectSharePlatform(text), 'migu')
+  assert.equal(extractMiguSongId(text), '600911000012345678')
+  assert.equal(extractMiguSongId('https://h5.nf.migu.cn/song-new/?targetUserName=abc'), null)
+  assert.equal(extractMiguSongId('https://h5.nf.migu.cn/other/?id=1'), null)
+})
+
+test('c.migu.cn 短链识别为咪咕且标记需跳转', () => {
+  assert.equal(detectSharePlatform('https://c.migu.cn/abc123'), 'migu')
+  assert.ok(isShortLink('https://c.migu.cn/abc123'))
 })
 
 test('普通文本与未知域名返回 null', () => {
