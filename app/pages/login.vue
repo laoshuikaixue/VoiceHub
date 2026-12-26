@@ -2,9 +2,14 @@
   <div class="auth-layout">
     <div class="auth-container">
       <div class="form-section">
+        <NuxtLink to="/" class="login-corner-home" :aria-label="homeLabel" :title="homeLabel">
+          <Home :size="18" aria-hidden="true" />
+        </NuxtLink>
         <div class="form-header">
           <div class="logo-row">
-            <img :src="brandLogoSrc" alt="Brand Logo" class="brand-logo-center" />
+            <NuxtLink to="/" class="brand-logo-link" :aria-label="homeLabel" :title="homeLabel">
+              <img :src="brandLogoSrc" alt="Brand Logo" class="brand-logo-center" />
+            </NuxtLink>
             <div v-if="schoolLogoHomeDisplayUrl" class="logo-divider" />
             <img
               v-if="schoolLogoHomeDisplayUrl"
@@ -28,6 +33,7 @@
 
 <script setup>
 import { onMounted, computed, ref } from 'vue'
+import { Home } from '@lucide/vue'
 import LoginForm from '~/components/Auth/LoginForm.vue'
 import { useLocale } from '~/utils/locale'
 import { useThemeImage } from '~/composables/useThemeImage'
@@ -40,8 +46,9 @@ const {
   schoolLogoHomeDisplayUrl,
   icp: icpNumber
 } = useSiteConfig()
-const { pages } = useLocale()
+const { pages, auth } = useLocale()
 const locale = computed(() => pages.value?.login || {})
+const homeLabel = computed(() => auth.value?.loginForm?.backToHome || '返回首页')
 // 主品牌Logo优先使用SVG，其次使用站点配置中非ICO的地址
 const { getLogo } = useThemeImage()
 const brandLogoSrc = computed(() => {
@@ -196,12 +203,42 @@ onMounted(async () => {
 }
 
 .form-section {
+  position: relative;
   padding: 40px 32px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   background: var(--bg-secondary);
+}
+
+.login-corner-home {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--text-secondary);
+  background: transparent;
+  text-decoration: none;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.login-corner-home:hover {
+  background: var(--bg-tertiary);
+  color: var(--primary);
+}
+
+.login-corner-home:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .form-header {
@@ -231,6 +268,27 @@ onMounted(async () => {
   max-width: 100%;
   max-height: 100%;
   filter: drop-shadow(0 2px 8px var(--mask-15));
+}
+
+.brand-logo-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  text-decoration: none;
+  transition:
+    transform var(--transition-fast),
+    opacity var(--transition-fast);
+}
+
+.brand-logo-link:hover {
+  transform: translateY(-1px) scale(1.03);
+  opacity: 0.92;
+}
+
+.brand-logo-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
 }
 
 .school-logo {
@@ -290,6 +348,11 @@ onMounted(async () => {
   }
   .form-section {
     padding: 30px 20px;
+  }
+
+  .login-corner-home {
+    top: 12px;
+    right: 12px;
   }
 
   .feature-list {

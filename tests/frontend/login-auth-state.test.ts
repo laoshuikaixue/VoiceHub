@@ -126,21 +126,54 @@ test('登录页忽略未知错误参数且不改动 URL', async () => {
   assert.deepEqual(replaced, [])
 })
 
-test('返回首页固定在登录卡片底部且不放在已登录提示条内', () => {
+test('返回首页固定在登录卡片右上角，且仅品牌 Logo 可点击返回首页', () => {
   const formTemplate = descriptor.template?.content || ''
+  const loginSource = readFileSync(new URL('../../app/pages/login.vue', import.meta.url), 'utf8')
+  const { descriptor: loginDescriptor } = parse(loginSource)
+  const loginTemplate = loginDescriptor.template?.content || ''
 
+  // 卡片右上角固定首页入口
+  const cornerMatch = loginTemplate.match(/<NuxtLink\s+to="\/"\s+class="login-corner-home"[^>]*>/)
+  assert.ok(cornerMatch, 'login.vue 应包含右上角返回首页入口')
+  assert.ok(
+    /:aria-label="homeLabel"/.test(cornerMatch[0]) && /:title="homeLabel"/.test(cornerMatch[0]),
+    '首页入口应带可读名称'
+  )
+  assert.ok(!/v-if=/.test(cornerMatch[0]), '首页入口不应条件渲染')
+  const cornerIndex = loginTemplate.indexOf('class="login-corner-home"')
+  const clientOnlyIndex = loginTemplate.indexOf('<ClientOnly')
+  assert.ok(cornerIndex > -1 && cornerIndex < clientOnlyIndex, '首页入口位于登录表单外，不受表单状态控制')
+
+  // 底部只保留不互通提示
   const footerMatch = formTemplate.match(/<div class="form-footer">[\s\S]*?<\/div>/)
   assert.ok(footerMatch, 'LoginForm 应包含 form-footer 底部区域')
-  const footer = footerMatch[0]
-  const noteIndex = footer.indexOf('locale.platformNote')
-  const linkIndex = footer.indexOf('class="login-home-link"')
-  assert.ok(noteIndex > -1 && linkIndex > noteIndex, '返回首页入口应位于账号不互通提示下方')
-  assert.ok(/<NuxtLink to="\/"/.test(footer), '返回首页入口应指向 /')
-  assert.ok(!/<NuxtLink[^>]*v-if=/.test(footer), '返回首页入口不应带条件渲染')
-  assert.ok(!/<div[^>]*form-footer[^>]*v-if=/.test(footer), '底部区域不应整体条件渲染')
-  assert.ok(formTemplate.indexOf('class="login-home-link"') > formTemplate.indexOf('<div class="form-section">') || !formTemplate.includes('<div class="form-section">'))
+  assert.ok(footerMatch[0].includes('locale.platformNote'), '底部页脚应保留账号不互通提示')
+  assert.ok(
+    !footerMatch[0].includes('NuxtLink') && !footerMatch[0].includes('login-home-link'),
+    '底部不再包含返回首页入口'
+  )
+
+  // 仅品牌 Logo 可点击返回首页，学校 Logo 保持独立展示
+  const brandMatch = loginTemplate.match(
+    /<NuxtLink\s+to="\/"\s+class="brand-logo-link"[^>]*>([\s\S]*?)<\/NuxtLink>/
+  )
+  assert.ok(brandMatch, '品牌 Logo 应包成返回首页链接')
+  assert.ok(brandMatch[1].includes('class="brand-logo-center"'), '链接内应为品牌 Logo')
+  assert.ok(!brandMatch[1].includes('school-logo'), '学校 Logo 不应包进返回首页链接')
+  const afterBrand = loginTemplate.slice(
+    loginTemplate.indexOf(brandMatch[0]) + brandMatch[0].length
+  )
+  const schoolMatch = afterBrand.match(/<img[^>]*class="school-logo"[^>]*\/?>/)
+  assert.ok(schoolMatch, '学校 Logo 保持独立 img')
+  assert.ok(
+    !afterBrand.slice(0, schoolMatch.index).includes('<NuxtLink'),
+    '学校 Logo 与返回首页链接相互独立'
+  )
 
   const noticeMatch = formTemplate.match(/<div v-if="showLoggedInNotice" class="logged-in-notice"[\s\S]*?<!-- OAuth/)
   assert.ok(noticeMatch, '应存在已登录提示条')
-  assert.ok(!noticeMatch[0].includes('NuxtLink') && !noticeMatch[0].includes('login-home-link'), '已登录提示条中不应再包含返回首页按钮')
+  assert.ok(
+    !noticeMatch[0].includes('NuxtLink') && !noticeMatch[0].includes('login-home-link'),
+    '已登录提示条中不应再包含返回首页按钮'
+  )
 })
