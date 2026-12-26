@@ -1,5 +1,11 @@
 <template>
   <div class="auth-layout">
+    <nav class="auth-topbar">
+      <NuxtLink to="/" class="login-home-link">
+        <Home :size="16" aria-hidden="true" />
+        {{ homeLabel }}
+      </NuxtLink>
+    </nav>
     <div class="auth-container">
       <div class="form-section">
         <div class="form-header">
@@ -28,6 +34,7 @@
 
 <script setup>
 import { onMounted, computed, ref } from 'vue'
+import { Home } from '@lucide/vue'
 import LoginForm from '~/components/Auth/LoginForm.vue'
 import { useLocale } from '~/utils/locale'
 import { useThemeImage } from '~/composables/useThemeImage'
@@ -40,8 +47,9 @@ const {
   schoolLogoHomeDisplayUrl,
   icp: icpNumber
 } = useSiteConfig()
-const { pages } = useLocale()
+const { pages, auth } = useLocale()
 const locale = computed(() => pages.value?.login || {})
+const homeLabel = computed(() => auth.value?.loginForm?.backToHome || '返回首页')
 // 主品牌Logo优先使用SVG，其次使用站点配置中非ICO的地址
 const { getLogo } = useThemeImage()
 const brandLogoSrc = computed(() => {
@@ -77,6 +85,40 @@ onMounted(async () => {
   --logo-gap: clamp(12px, 2vw, 24px);
   --divider-height: clamp(32px, 10vw, 96px);
   --content-footer-gap: clamp(16px, 4vh, 40px);
+}
+
+.auth-topbar {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  justify-content: flex-start;
+  padding: 4px 0;
+  margin-bottom: 8px;
+}
+
+.login-home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  font-size: 14px;
+  font-weight: var(--font-medium);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.login-home-link:hover {
+  background: var(--bg-tertiary);
+  border-color: var(--border-secondary);
+  color: var(--text-primary);
 }
 
 .auth-container {

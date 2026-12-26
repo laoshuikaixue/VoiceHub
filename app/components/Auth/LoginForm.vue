@@ -27,7 +27,6 @@
           <p class="logged-in-notice-hint">{{ locale.alreadyLoggedInHint }}</p>
         </div>
       </div>
-      <NuxtLink to="/" class="back-home-link">{{ locale.backToHome }}</NuxtLink>
     </div>
 
     <!-- OAuth 账号创建/绑定模式选择器 -->
@@ -1505,9 +1504,6 @@ const handleWebAuthnLogin = async () => {
 }
 
 .logged-in-notice {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   margin-bottom: 24px;
   padding: 16px;
   background: var(--bg-tertiary);
@@ -1549,30 +1545,6 @@ const handleWebAuthnLogin = async () => {
   font-size: 12px;
   color: var(--text-tertiary);
   line-height: 1.5;
-}
-
-.back-home-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  padding: 10px 14px;
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  border: 1px solid var(--input-border);
-  border-radius: var(--radius-lg);
-  font-size: 14px;
-  font-weight: var(--font-medium);
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background var(--transition-fast),
-    border-color var(--transition-fast);
-}
-
-.back-home-link:hover {
-  background: var(--bg-quaternary);
-  border-color: var(--input-border-focus);
 }
 
 .auth-form {
@@ -2021,15 +1993,6 @@ const handleWebAuthnLogin = async () => {
 
   .form-header p {
     font-size: 14px;
-  }
-
-  .logged-in-notice {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .back-home-link {
-    width: 100%;
   }
 
   .input-wrapper input {

@@ -125,3 +125,20 @@ test('登录页忽略未知错误参数且不改动 URL', async () => {
   assert.equal(context.error.value, '')
   assert.deepEqual(replaced, [])
 })
+
+test('返回首页固定在登录页并始终可见，不放在已登录提示条里', () => {
+  const loginPageSource = readFileSync(new URL('../../app/pages/login.vue', import.meta.url), 'utf8')
+  const { descriptor: loginDescriptor } = parse(loginPageSource)
+  const loginTemplate = loginDescriptor.template?.content || ''
+  const formTemplate = descriptor.template?.content || ''
+
+  assert.ok(loginTemplate.includes('class="login-home-link"'), 'login.vue 应包含页面级首页入口')
+  assert.ok(/<NuxtLink\s+to="\/"/.test(loginTemplate), '首页入口应指向 /')
+  const homeLinkIndex = loginTemplate.indexOf('login-home-link')
+  const clientOnlyIndex = loginTemplate.indexOf('<ClientOnly')
+  assert.ok(homeLinkIndex > -1 && homeLinkIndex < clientOnlyIndex, '首页入口应位于登录表单之外，不受表单状态控制')
+  assert.ok(!/<NuxtLink[^>]*login-home-link[^>]*v-if=/.test(loginTemplate), '首页入口不应带条件渲染')
+
+  assert.ok(!formTemplate.includes('back-home-link'), '已登录提示条中不应再包含返回首页按钮')
+  assert.ok(!/<NuxtLink[^>]*to="\/"/.test(formTemplate), 'LoginForm 中不应包含返回首页链接')
+})
