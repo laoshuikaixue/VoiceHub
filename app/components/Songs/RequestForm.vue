@@ -85,7 +85,7 @@
                 class="audio-match-btn"
                 :title="locale.shareLink"
                 type="button"
-                @click="showShareLinkModal = true"
+                @click="openShareLinkModal"
               >
                 <Icon :size="16" name="link" />
                 <span class="btn-text">{{ locale.shareLink }}</span>
@@ -3435,8 +3435,29 @@ const handleSearch = async () => {
   }
 }
 
+// 分享链接投稿需要登录：未登录时提示并阻止打开导入弹窗
+const openShareLinkModal = () => {
+  if (!user.value) {
+    const message = locale.value.shareLinkLoginRequired
+    if (window.$showNotification) {
+      window.$showNotification(message, 'warning')
+    }
+    return
+  }
+  showShareLinkModal.value = true
+}
+
 // 分享链接解析成功：直接写入单条搜索结果，后续由用户点击投稿
 const handleShareResolved = async ({ platform: targetPlatform, result }) => {
+  if (!user.value) {
+    const message = locale.value.shareLinkLoginRequired
+    error.value = message
+    if (window.$showNotification) {
+      window.$showNotification(message, 'warning')
+    }
+    return
+  }
+
   if (!availablePlatforms.value.includes(targetPlatform)) {
     const message = localizeServerError({ data: { code: 'SHARE_LINK_PLATFORM_DISABLED' } })
     error.value = message

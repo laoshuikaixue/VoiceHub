@@ -1989,6 +1989,7 @@ export const pages = {
       shareLinkConfirm: 'Resolve',
       shareLinkResolving: 'Resolving...',
       shareLinkEmpty: 'Paste a share link first',
+      shareLinkLoginRequired: 'Log in before submitting via share link',
       importFromPast: 'Import Prev',
       collaborators: 'Collaborators',
       add: 'Add',

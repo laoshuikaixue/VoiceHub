@@ -1942,6 +1942,7 @@ export const pages = {
       shareLinkConfirm: '解析',
       shareLinkResolving: '解析中...',
       shareLinkEmpty: '请先粘贴分享链接',
+      shareLinkLoginRequired: '请先登录后再使用分享链接投稿',
       importFromPast: '从往期导入',
       collaborators: '联合投稿',
       add: '添加',
