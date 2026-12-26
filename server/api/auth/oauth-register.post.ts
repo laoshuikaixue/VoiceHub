@@ -192,14 +192,10 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // 生成JWT令牌
-    const { token } = await createAuthSession(event, { id: result.id, role: 'USER', tokenVersion: result.tokenVersion }, payload.provider || 'oauth')
     await revokeReplacedAuthSession(event)
+    const { token } = await createAuthSession(event, { id: result.id, role: 'USER', tokenVersion: result.tokenVersion }, payload.provider || 'oauth')
 
-    // 自动判断是否需要secure
     const isSecure = isSecureRequest(event)
-
-    // 设置cookie
     setCookie(event, 'auth-token', token, {
       httpOnly: true,
       secure: isSecure,

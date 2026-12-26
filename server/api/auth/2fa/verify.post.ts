@@ -252,9 +252,8 @@ export default defineEventHandler(async (event) => {
     .where(eq(users.id, user.id))
     .catch((err) => console.error('Error updating user login info:', err))
 
-  // 生成Token
-  const { token: authToken } = await createAuthSession(event, user, '2fa')
   await revokeReplacedAuthSession(event)
+  const { token: authToken } = await createAuthSession(event, user, '2fa')
 
   const isSecure = isSecureRequest(event)
 

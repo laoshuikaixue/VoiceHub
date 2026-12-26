@@ -96,9 +96,8 @@ export default defineEventHandler(async (event) => {
         .set({ providerUsername: JSON.stringify(credentialData) })
         .where(eq(userIdentities.id, identity.id))
 
-      // 签发登录 Token
-      const { token } = await createAuthSession(event, identity.user, 'webauthn')
       await revokeReplacedAuthSession(event)
+      const { token } = await createAuthSession(event, identity.user, 'webauthn')
       setCookie(event, 'auth-token', token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',

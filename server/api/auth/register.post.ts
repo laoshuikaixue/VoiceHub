@@ -219,8 +219,8 @@ export default defineEventHandler(async (event) => {
     }
 
     // 无需审核：直接登录
-    const token = JWTEnhanced.generateToken(insertedUser.id, 'USER', insertedUser.tokenVersion)
     await revokeReplacedAuthSession(event)
+    const token = JWTEnhanced.generateToken(insertedUser.id, 'USER', insertedUser.tokenVersion)
     const isSecure = isSecureRequest(event)
 
     setCookie(event, 'auth-token', token, {

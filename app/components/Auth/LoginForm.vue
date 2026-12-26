@@ -8,7 +8,6 @@
       <p v-else>{{ locale.loginSubtitle }}</p>
     </div>
 
-    <!-- 已登录提示：保留表单以支持覆盖式切换账号 -->
     <div v-if="showLoggedInNotice" class="logged-in-notice" role="status">
       <div class="logged-in-notice-body">
         <svg
@@ -829,7 +828,7 @@ const recordLegalConsent = async () => {
   await postLegalConsent(legalConsentVersion.value)
 }
 
-// 读取跳转携带的已知登录失效错误并清理参数，避免刷新后重复提示
+// 仅映射受控错误码并清理 URL 参数
 const consumeQueryError = async () => {
   const queryError = Array.isArray(route.query.error) ? route.query.error[0] : route.query.error
   if (queryError !== 'SessionExpired') return

@@ -132,7 +132,6 @@ test('返回首页固定在登录卡片右上角，且仅品牌 Logo 可点击�
   const { descriptor: loginDescriptor } = parse(loginSource)
   const loginTemplate = loginDescriptor.template?.content || ''
 
-  // 卡片右上角固定首页入口
   const cornerMatch = loginTemplate.match(/<NuxtLink\s+to="\/"\s+class="login-corner-home"[^>]*>/)
   assert.ok(cornerMatch, 'login.vue 应包含右上角返回首页入口')
   assert.ok(
@@ -144,7 +143,6 @@ test('返回首页固定在登录卡片右上角，且仅品牌 Logo 可点击�
   const clientOnlyIndex = loginTemplate.indexOf('<ClientOnly')
   assert.ok(cornerIndex > -1 && cornerIndex < clientOnlyIndex, '首页入口位于登录表单外，不受表单状态控制')
 
-  // 底部只保留不互通提示
   const footerMatch = formTemplate.match(/<div class="form-footer">[\s\S]*?<\/div>/)
   assert.ok(footerMatch, 'LoginForm 应包含 form-footer 底部区域')
   assert.ok(footerMatch[0].includes('locale.platformNote'), '底部页脚应保留账号不互通提示')
@@ -153,7 +151,6 @@ test('返回首页固定在登录卡片右上角，且仅品牌 Logo 可点击�
     '底部不再包含返回首页入口'
   )
 
-  // 仅品牌 Logo 可点击返回首页，学校 Logo 保持独立展示
   const brandMatch = loginTemplate.match(
     /<NuxtLink\s+to="\/"\s+class="brand-logo-link"[^>]*>([\s\S]*?)<\/NuxtLink>/
   )

@@ -16,7 +16,6 @@ export interface OAuthState {
   intent?: OAuthLoginIntent
 }
 
-// 登录入口发起的 OAuth 在已登录态下仍按登录处理，其余已登录回调按绑定处理
 export const resolveOAuthCallbackMode = (
   hasCurrentUser: boolean,
   intent?: string

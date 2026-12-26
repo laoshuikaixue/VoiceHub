@@ -235,7 +235,7 @@ async function handleUserLoginOrBind(
     with: { user: true }
   })
 
-  // 已登录且非登录入口发起时执行绑定；登录入口发起的请求按切换登录处理
+  // 仅已登录且非登录入口发起的回调走绑定
   const callbackMode = resolveOAuthCallbackMode(Boolean(currentUser), intent)
   if (callbackMode === 'bind' && currentUser) {
     let bindingResult:
@@ -426,8 +426,8 @@ async function handleUserLoginOrBind(
         .where(eq(users.id, user.id))
     })
 
-    const { token } = await createAuthSession(event, existingIdentity.user, provider)
     await revokeReplacedAuthSession(event)
+    const { token } = await createAuthSession(event, existingIdentity.user, provider)
     setCookie(event, 'auth-token', token, {
       httpOnly: true,
       secure: isSecure,

@@ -147,20 +147,13 @@ export async function revokeAuthSession(userId: number, sessionId: string, reaso
 }
 
 /**
- * 撤销本次登录前浏览器 Cookie 对应的会话。
- * 依赖全局认证中间件解析出的旧登录态，新登录覆盖 Cookie 后旧令牌立即失效。
+ * 撤销登录前浏览器 Cookie 对应的会话；无旧登录态返回 false，数据库失败向上抛出以中止登录。
  */
 export async function revokeReplacedAuthSession(event: H3Event, reason = 'replaced_by_login') {
   const userId = event.context?.user?.id
   const sessionId = event.context?.authSessionId
   if (typeof userId !== 'number' || typeof sessionId !== 'string') return false
-
-  try {
-    return await revokeAuthSession(userId, sessionId, reason)
-  } catch (error) {
-    console.error('[Auth] 撤销被替换的登录会话失败:', error)
-    return false
-  }
+  return revokeAuthSession(userId, sessionId, reason)
 }
 
 export async function revokeOtherAuthSessions(userId: number, currentSessionId: string | null, reason = 'logout_others') {

@@ -227,9 +227,8 @@ export default defineEventHandler(async (event) => {
       .where(eq(users.id, user.id))
       .catch((err) => console.error('Error updating user login info:', err))
 
-    // 生成JWT
-    const { token } = await createAuthSession(event, user, 'password')
     await revokeReplacedAuthSession(event)
+    const { token } = await createAuthSession(event, user, 'password')
 
     // 自动判断是否需要secure
     const isSecure =
