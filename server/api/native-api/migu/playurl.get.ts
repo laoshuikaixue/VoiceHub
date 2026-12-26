@@ -1,4 +1,4 @@
-import { requestNetwork } from '~~/server/utils/music-source-plugins/network'
+import { openNetwork, requestNetwork } from '~~/server/utils/music-source-plugins/network'
 import { getServerLocation } from '~~/server/utils/geo'
 
 const STRATEGY_TIMEOUT_MS = 8000
@@ -9,7 +9,6 @@ const PROBE_MAX_BYTES = 64 * 1024
 // 咪咕 listenSong 302 接口：非 VIP 直接返回跳转链接，VIP 境外用 ringToneId 取链
 const LISTEN_SONG_BASE = 'https://app.pd.nf.migu.cn/MIGUM2.0/v1.0/content/sub/listenSong.do'
 const LISTEN_SONG_TIMEOUT_MS = 8000
-const LISTEN_SONG_MAX_BYTES = 64 * 1024
 
 // 将 PQ 基础链接的路径替换为高音质资源路径
 function upgradeUrl(url: string, quality: string) {
@@ -93,32 +92,30 @@ function buildListenSongUrl(contentId: string, copyrightId: string, resourceType
   return `${LISTEN_SONG_BASE}?${params.toString()}`
 }
 
+/** 不跟随重定向地请求 listenSong，读取原始 Location 跳转地址 */
+async function requestListenSongLocation(listenUrl: string, method: 'HEAD' | 'GET') {
+  const response = await openNetwork(listenUrl, {
+    method,
+    signal: AbortSignal.timeout(LISTEN_SONG_TIMEOUT_MS),
+    followRedirects: false
+  })
+  const status = response.statusCode || 0
+  const raw = response.headers.location
+  const location = Array.isArray(raw) ? raw[0] : raw
+  response.destroy()
+  if (typeof location === 'string' && location) return new URL(location, listenUrl).toString()
+  throw new Error(`listenSong 未返回播放地址（HTTP ${status}）`)
+}
+
 /** 请求 listenSong 接口并取出跳转后的真实地址 */
 async function resolveListenSongUrl(contentId: string, copyrightId: string, resourceType: string) {
   const listenUrl = buildListenSongUrl(contentId, copyrightId, resourceType)
-  const pickLocation = (headers: Record<string, any>) => {
-    const raw = headers.location
-    const location = Array.isArray(raw) ? raw[0] : raw
-    return typeof location === 'string' && location ? new URL(location, listenUrl).toString() : ''
+  try {
+    return await requestListenSongLocation(listenUrl, 'HEAD')
+  } catch (err) {
+    // 部分节点 HEAD 不返回跳转头，回退 GET 再取一次
+    return await requestListenSongLocation(listenUrl, 'GET')
   }
-
-  const res = await requestNetwork(
-    listenUrl,
-    { method: 'HEAD', signal: AbortSignal.timeout(LISTEN_SONG_TIMEOUT_MS) },
-    LISTEN_SONG_MAX_BYTES
-  )
-  const location = pickLocation(res.headers)
-  if (location) return location
-
-  // 部分节点 HEAD 不返回跳转头，回退 GET 再取一次
-  const getRes = await requestNetwork(
-    listenUrl,
-    { method: 'GET', signal: AbortSignal.timeout(LISTEN_SONG_TIMEOUT_MS) },
-    LISTEN_SONG_MAX_BYTES
-  )
-  const getLocation = pickLocation(getRes.headers)
-  if (getLocation) return getLocation
-  throw new Error(`listenSong 未返回播放地址（HTTP ${getRes.status}）`)
 }
 
 function strToUtf8Bytes(str: string): Uint8Array {
@@ -195,13 +192,35 @@ export default defineEventHandler(async (event) => {
   if (!contentId) throw createError({ statusCode: 400, message: 'Missing contentId' });
 
   try {
-    // 非 VIP：直接返回 listenSong 302 地址，由客户端跟随重定向
+    // 非 VIP：标准音质直接返回 listenSong 302 地址由客户端重定向；
+    // 高音质先取普通音质链接，再按降级链升级路径
     if (!isVip) {
-      return {
-        success: true,
-        url: buildListenSongUrl(contentId, copyrightId, '2'),
-        quality: 'PQ',
-        source: 'migu'
+      if (toneFlag === 'PQ') {
+        return {
+          success: true,
+          url: buildListenSongUrl(contentId, copyrightId, '2'),
+          quality: 'PQ',
+          source: 'migu'
+        }
+      }
+      try {
+        const baseUrl = await resolveListenSongUrl(contentId, copyrightId, '2')
+        const normalized = baseUrl.split('?')[0]!.replace(/^http:\/\//, 'https://')
+        const resolved = await resolveAvailableUrl(normalized, toneFlag)
+        return {
+          success: true,
+          url: resolved.url,
+          quality: resolved.quality,
+          source: 'migu'
+        }
+      } catch (err) {
+        console.warn('[migu/playurl.get] 非 VIP 高音质升级失败，回退为 302 标准音质链接:', err)
+        return {
+          success: true,
+          url: buildListenSongUrl(contentId, copyrightId, '2'),
+          quality: 'PQ',
+          source: 'migu'
+        }
       }
     }
 

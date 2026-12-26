@@ -77,6 +77,8 @@ export interface NetworkOptions {
   headers?: Record<string, unknown>
   body?: string | Uint8Array
   signal: AbortSignal
+  /** 为 false 时不跟随重定向，直接返回首个响应供调用方读取 Location */
+  followRedirects?: boolean
 }
 
 declare module 'node:http' {
@@ -112,6 +114,10 @@ export async function openNetwork(input: string, options: NetworkOptions): Promi
       request.on('error', reject)
       request.end(body)
     })
+    if (options.followRedirects === false) {
+      response.finalUrl = url.href
+      return response
+    }
     if (![301, 302, 303, 307, 308].includes(response.statusCode || 0) || !response.headers.location) {
       response.finalUrl = url.href
       return response
