@@ -641,52 +641,8 @@ export async function getMusicUrlResult(
     throw new Error('不支持的音乐平台')
   }
 
-  // 咪咕音乐特殊处理
+  // 咪咕音乐特殊处理：官方/302 链路已在 getSongUrl 中尝试，失败后回退星海音源
   if (platform === 'migu') {
-    // 服务器位于海外时直接使用星海音源（咪咕官方接口屏蔽海外 IP）
-    const { isServerInChina, checkServerLocation } = useMusicSources()
-    if (isServerInChina.value === null) {
-      await checkServerLocation()
-    }
-    if (isServerInChina.value === false) {
-      const xinghaiUrl = await fetchXinghaiMiguUrl(String(musicId), options?.musicInfo, quality)
-      if (xinghaiUrl) {
-        rememberMusicUrlSource(xinghaiUrl, 'xinghai')
-        return {
-          url: xinghaiUrl,
-          source: 'xinghai'
-        }
-      }
-      throw new Error('咪咕音乐播放链接获取失败（星海音源不可用）')
-    }
-
-    try {
-      // 服务端以 PQ 取链后按 toneFlag 升级音质路径，客户端不再二次处理
-      const miguResponse: any = await $fetch('/api/native-api/migu/playurl', {
-        params: {
-          contentId: String(musicId),
-          toneFlag: miguQuality.flagMap[quality as number] || 'PQ'
-        },
-        timeout: 10000
-      })
-
-      if (miguResponse?.success && miguResponse?.url) {
-        let miguUrl = miguResponse.url
-        // 与星海分支保持一致，避免 http 链接在 https 部署下被混合内容策略拦截
-        if (miguUrl.startsWith('http://')) {
-          miguUrl = miguUrl.replace('http://', 'https://')
-        }
-        rememberMusicUrlSource(miguUrl, 'migu')
-        return {
-          url: miguUrl,
-          source: 'migu'
-        }
-      }
-    } catch (error) {
-      console.error('[musicUrl] 咪咕播放链接获取失败:', error)
-    }
-
-    // 官方接口失败时回退星海音源
     const xinghaiUrl = await fetchXinghaiMiguUrl(String(musicId), options?.musicInfo, quality)
     if (xinghaiUrl) {
       const accepted = acceptResult(xinghaiUrl, 'xinghai')

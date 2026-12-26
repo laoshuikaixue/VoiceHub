@@ -1,9 +1,15 @@
 import { requestNetwork } from '~~/server/utils/music-source-plugins/network'
+import { getServerLocation } from '~~/server/utils/geo'
 
 const STRATEGY_TIMEOUT_MS = 8000
 const STRATEGY_MAX_BYTES = 1024 * 1024
 const PROBE_TIMEOUT_MS = 5000
 const PROBE_MAX_BYTES = 64 * 1024
+
+// 咪咕 listenSong 302 接口：非 VIP 直接返回跳转链接，VIP 境外用 ringToneId 取链
+const LISTEN_SONG_BASE = 'https://app.pd.nf.migu.cn/MIGUM2.0/v1.0/content/sub/listenSong.do'
+const LISTEN_SONG_TIMEOUT_MS = 8000
+const LISTEN_SONG_MAX_BYTES = 64 * 1024
 
 // 将 PQ 基础链接的路径替换为高音质资源路径
 function upgradeUrl(url: string, quality: string) {
@@ -75,6 +81,46 @@ async function resolveAvailableUrl(baseUrl: string, toneFlag: string): Promise<{
   return { url: baseUrl, quality: 'PQ' }
 }
 
+/** 构造咪咕 listenSong 跳转链接 */
+function buildListenSongUrl(contentId: string, copyrightId: string, resourceType: string) {
+  const params = new URLSearchParams({
+    toneFlag: 'PQ',
+    channel: '0146921',
+    copyrightId: copyrightId || '0',
+    contentId,
+    resourceType
+  })
+  return `${LISTEN_SONG_BASE}?${params.toString()}`
+}
+
+/** 请求 listenSong 接口并取出跳转后的真实地址 */
+async function resolveListenSongUrl(contentId: string, copyrightId: string, resourceType: string) {
+  const listenUrl = buildListenSongUrl(contentId, copyrightId, resourceType)
+  const pickLocation = (headers: Record<string, any>) => {
+    const raw = headers.location
+    const location = Array.isArray(raw) ? raw[0] : raw
+    return typeof location === 'string' && location ? new URL(location, listenUrl).toString() : ''
+  }
+
+  const res = await requestNetwork(
+    listenUrl,
+    { method: 'HEAD', signal: AbortSignal.timeout(LISTEN_SONG_TIMEOUT_MS) },
+    LISTEN_SONG_MAX_BYTES
+  )
+  const location = pickLocation(res.headers)
+  if (location) return location
+
+  // 部分节点 HEAD 不返回跳转头，回退 GET 再取一次
+  const getRes = await requestNetwork(
+    listenUrl,
+    { method: 'GET', signal: AbortSignal.timeout(LISTEN_SONG_TIMEOUT_MS) },
+    LISTEN_SONG_MAX_BYTES
+  )
+  const getLocation = pickLocation(getRes.headers)
+  if (getLocation) return getLocation
+  throw new Error(`listenSong 未返回播放地址（HTTP ${getRes.status}）`)
+}
+
 function strToUtf8Bytes(str: string): Uint8Array {
   return new TextEncoder().encode(str)
 }
@@ -109,51 +155,92 @@ async function mr(ab: ArrayBuffer): Promise<any> {
   return JSON.parse(j)
 }
 
+/** 国内走 H5 v2.4 取链，再按降级链升级音质 */
+async function resolveH5V24Url(contentId: string, toneFlag: string): Promise<{ url: string; quality: string } | null> {
+  const headers = {
+    'birth': 'h5page',
+    'channel': '014X031',
+    'Referer': 'https://y.migu.cn/',
+    'location-data': '30.6698676660,104.1229614820',
+    'location-info': '',
+  }, baseUrl = 'http://c.musicapp.migu.cn', strategyU = '/listen-url/h5',
+  // 匿名请求上游仅提供基础音质，固定以 PQ 取链后再本地升级路径
+  encodedContentId = encodeURIComponent(contentId),
+  params = `contentId=${encodedContentId}&copyrightId=&resourceType=2&netType=01&toneFlag=PQ&scene=&lowerQualityContentId=${encodedContentId}`;
+  const res = await requestNetwork(
+    `${baseUrl}/strategy${strategyU}/v2.4?${params}`,
+    { headers, signal: AbortSignal.timeout(STRATEGY_TIMEOUT_MS) },
+    STRATEGY_MAX_BYTES
+  )
+  if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`)
+
+  const data = await mr(res.bytes.buffer.slice(res.bytes.byteOffset, res.bytes.byteOffset + res.bytes.byteLength));
+  let url = decodeURIComponent(data?.data?.url ?? '');
+  if (!url) return null
+  // 移除查询参数后统一为 https 避免混合内容拦截，再按降级链升级并探测可用性
+  url = (url.split('?')[0] as string).replace(/^http:\/\//, 'https://');
+  return await resolveAvailableUrl(url, toneFlag)
+}
+
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const contentId = query.contentId as string;
   // 白名单校验，非法值回退为基础音质
   const VALID_TONE_FLAGS = ['PQ', 'HQ', 'SQ', 'ZQ', 'ZQ24']
   const toneFlag = VALID_TONE_FLAGS.includes(query.toneFlag as string) ? (query.toneFlag as string) : 'PQ';
+  const isVip = ['1', 'true'].includes(String(query.isVip ?? '').toLowerCase())
+  const copyrightId = typeof query.copyrightId === 'string' ? query.copyrightId.trim() : ''
+  const ringToneId = typeof query.ringToneId === 'string' ? query.ringToneId.trim() : ''
 
   if (!contentId) throw createError({ statusCode: 400, message: 'Missing contentId' });
 
   try {
-    const headers = {
-      'birth': 'h5page',
-      'channel': '014X031',
-      'Referer': 'https://y.migu.cn/',
-      'location-data': '30.6698676660,104.1229614820',
-      'location-info': '',
-    }, baseUrl = 'http://c.musicapp.migu.cn', strategyU = '/listen-url/h5',
-    // 匿名请求上游仅提供基础音质，固定以 PQ 取链后再本地升级路径
-    encodedContentId = encodeURIComponent(contentId),
-    params = `contentId=${encodedContentId}&copyrightId=&resourceType=2&netType=01&toneFlag=PQ&scene=&lowerQualityContentId=${encodedContentId}`;
-    const res = await requestNetwork(
-      `${baseUrl}/strategy${strategyU}/v2.4?${params}`,
-      { headers, signal: AbortSignal.timeout(STRATEGY_TIMEOUT_MS) },
-      STRATEGY_MAX_BYTES
-    )
-    if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`)
+    // 非 VIP：直接返回 listenSong 302 地址，由客户端跟随重定向
+    if (!isVip) {
+      return {
+        success: true,
+        url: buildListenSongUrl(contentId, copyrightId, '2'),
+        quality: 'PQ',
+        source: 'migu'
+      }
+    }
 
-    const data = await mr(res.bytes.buffer.slice(res.bytes.byteOffset, res.bytes.byteOffset + res.bytes.byteLength));
-    let url = decodeURIComponent(data?.data?.url ?? '');
-    if (!url) {
+    // VIP：国内走 H5 v2.4，境外改用 listenSong 的 ringToneId 取链
+    const location = await getServerLocation()
+    if (!location.isInChina) {
+      const listenContentId = ringToneId || contentId
+      try {
+        const url = await resolveListenSongUrl(listenContentId, copyrightId, '0')
+        return {
+          success: true,
+          url,
+          quality: 'PQ',
+          source: 'migu'
+        }
+      } catch (err) {
+        console.warn('[migu/playurl.get] 境外 VIP 通过 listenSong 取链失败，交由上层回退第三方音源:', err)
+        return {
+          success: false,
+          url: '',
+          source: 'migu'
+        }
+      }
+    }
+
+    const resolved = await resolveH5V24Url(contentId, toneFlag)
+    if (!resolved) {
       return {
         success: false,
         url: '',
         source: 'migu'
       }
     }
-    // 移除查询参数后统一为 https 避免混合内容拦截，再按降级链升级并探测可用性
-    url = (url.split('?')[0] as string).replace(/^http:\/\//, 'https://');
-    const { url: finalUrl, quality: actualQuality } = await resolveAvailableUrl(url, toneFlag)
 
     return {
       success: true,
-      url: finalUrl,
+      url: resolved.url,
       // 实际提供的音质（高音质资源缺失时会低于请求值）
-      quality: actualQuality,
+      quality: resolved.quality,
       source: 'migu'
     }
   } catch (err: any) {
