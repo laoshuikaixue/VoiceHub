@@ -1605,6 +1605,7 @@ VoiceHub/
 │   │   │   ├── store.ts     # 配置读写、名称解析、产物落盘与刷新
 │   │   │   ├── tickets.ts   # 加密凭证签发与校验
 │   │   │   └── types.ts     # 插件类型定义
+│   │   ├── migu-song-meta.ts # 咪咕歌曲 VIP 元数据查询、缓存与播放链接路径转换
 │   │   ├── native_common.ts # 原生API通用工具
 │   │   ├── music-resolve-rate-limit.ts # 匿名播放取链共享限流
 │   │   ├── native_tx.ts    # 腾讯音乐原生API

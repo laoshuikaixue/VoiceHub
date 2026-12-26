@@ -2068,6 +2068,7 @@ export const useMusicSources = () => {
 
               if (miguResponse?.success && miguResponse?.url) {
                 url = miguResponse.url
+                actualQuality = miguResponse.quality || undefined
               }
             } catch (miguErr) {
               console.warn('[getSongUrl] 咪咕播放链接获取失败:', miguErr)

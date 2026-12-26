@@ -1,5 +1,10 @@
 import { openNetwork, requestNetwork } from '~~/server/utils/music-source-plugins/network'
 import { getServerLocation } from '~~/server/utils/geo'
+import {
+  convertMiguRingtoneUrlToSongUrl,
+  getMiguSongMeta,
+  normalizeMiguCdnUrl
+} from '~~/server/utils/migu-song-meta'
 
 const STRATEGY_TIMEOUT_MS = 8000
 const STRATEGY_MAX_BYTES = 1024 * 1024
@@ -8,11 +13,11 @@ const PROBE_MAX_BYTES = 64 * 1024
 
 // 咪咕 listenSong 302 接口：非 VIP 普通音质直接返回跳转链接，高音质解析后升级
 const LISTEN_SONG_BASE = 'https://app.pd.nf.migu.cn/MIGUM2.0/v1.0/content/sub/listenSong.do'
-const LISTEN_SONG_TIMEOUT_MS = 8000
+const LISTEN_SONG_TIMEOUT_MS = 4000
 
 // 将 PQ 基础链接的路径替换为高音质资源路径
 function upgradeUrl(url: string, quality: string) {
-  let upgraded = url
+  let upgraded: string
   switch (quality) {
     case 'HQ':
       upgraded = url.replace('MP3_128_16_Stero', 'MP3_320_16_Stero')
@@ -64,20 +69,30 @@ async function isUrlAvailable(url: string): Promise<boolean> {
 
 /**
  * 按降级链逐级升级并探测，返回第一个可用的链接与实际音质
+ * probePq 为 true 时兜底 PQ 也需探测，全部不可用返回 null
  */
-async function resolveAvailableUrl(baseUrl: string, toneFlag: string): Promise<{ url: string; quality: string }> {
+async function resolveAvailableUrl(
+  baseUrl: string,
+  toneFlag: string,
+  probePq = false
+): Promise<{ url: string; quality: string } | null> {
   const chain = QUALITY_FALLBACK_CHAIN[toneFlag] || ['PQ']
   for (const level of chain) {
     const candidate = upgradeUrl(baseUrl, level)
-    // PQ 为官方接口直出链接，无需探测
-    if (level === 'PQ' || (await isUrlAvailable(candidate))) {
+    if (level === 'PQ' && !probePq) {
+      if (level !== toneFlag) {
+        console.warn(`[migu/playurl.get] ${toneFlag} 音质链接不可用，已降级为 ${level}`)
+      }
+      return { url: candidate, quality: level }
+    }
+    if (await isUrlAvailable(candidate)) {
       if (level !== toneFlag) {
         console.warn(`[migu/playurl.get] ${toneFlag} 音质链接不可用，已降级为 ${level}`)
       }
       return { url: candidate, quality: level }
     }
   }
-  return { url: baseUrl, quality: 'PQ' }
+  return probePq ? null : { url: baseUrl, quality: 'PQ' }
 }
 
 /** 构造咪咕 listenSong 跳转链接 */
@@ -93,9 +108,9 @@ function buildListenSongUrl(contentId: string, copyrightId: string, resourceType
 }
 
 /** 不跟随重定向地请求 listenSong，读取原始 Location 跳转地址 */
-async function requestListenSongLocation(listenUrl: string, method: 'HEAD' | 'GET') {
+async function requestListenSongLocation(listenUrl: string) {
   const response = await openNetwork(listenUrl, {
-    method,
+    method: 'GET',
     signal: AbortSignal.timeout(LISTEN_SONG_TIMEOUT_MS),
     followRedirects: false
   })
@@ -110,12 +125,7 @@ async function requestListenSongLocation(listenUrl: string, method: 'HEAD' | 'GE
 /** 请求 listenSong 接口并取出跳转后的真实地址 */
 async function resolveListenSongUrl(contentId: string, copyrightId: string, resourceType: string) {
   const listenUrl = buildListenSongUrl(contentId, copyrightId, resourceType)
-  try {
-    return await requestListenSongLocation(listenUrl, 'HEAD')
-  } catch (err) {
-    // 部分节点 HEAD 不返回跳转头，回退 GET 再取一次
-    return await requestListenSongLocation(listenUrl, 'GET')
-  }
+  return await requestListenSongLocation(listenUrl)
 }
 
 function strToUtf8Bytes(str: string): Uint8Array {
@@ -135,13 +145,16 @@ function utf8Bytes2str(bs: Uint8Array): string {
 
 function decode(e: Uint8Array, t: string) {
   if (0 == t.length) return null;
-  var n = e.length;
+  const n = e.length;
   if (n < 4) return null;
   if (171 != e[0] || 205 != e[1]) return null;
   if (1 != e[2]) return null;
-  for (var r = e[3], o = strToUtf8Bytes(t), a = o.length, i = new Uint8Array(n - 4), s = 0, c = 4; c < n; c++, s++) 
-    // @ts-ignore
-    i[s] = e[c] + r - o[s % a];
+  const r = e[3]!
+  const o = strToUtf8Bytes(t)
+  const a = o.length
+  const i = new Uint8Array(n - 4)
+  for (let c = 4, s = 0; c < n; c++, s++)
+    i[s] = e[c]! + r - o[s % a]!
   return i
 }
 
@@ -181,15 +194,25 @@ async function resolveH5V24Url(contentId: string, toneFlag: string): Promise<{ u
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
-  const contentId = query.contentId as string;
+  const contentId = typeof query.contentId === 'string' ? query.contentId.trim() : ''
   // 白名单校验，非法值回退为基础音质
   const VALID_TONE_FLAGS = ['PQ', 'HQ', 'SQ', 'ZQ', 'ZQ24']
   const toneFlag = VALID_TONE_FLAGS.includes(query.toneFlag as string) ? (query.toneFlag as string) : 'PQ';
-  const isVip = ['1', 'true'].includes(String(query.isVip ?? '').toLowerCase())
-  const copyrightId = typeof query.copyrightId === 'string' ? query.copyrightId.trim() : ''
-  const ringToneId = typeof query.ringToneId === 'string' ? query.ringToneId.trim() : ''
+  let isVip = ['1', 'true'].includes(String(query.isVip ?? '').toLowerCase())
+  let copyrightId = typeof query.copyrightId === 'string' ? query.copyrightId.trim() : ''
+  let ringToneId = typeof query.ringToneId === 'string' ? query.ringToneId.trim() : ''
 
   if (!contentId) throw createError({ statusCode: 400, message: 'Missing contentId' });
+
+  // 曲库歌曲不带 VIP 元数据，缺少字段时向上游补查
+  if (!copyrightId || !ringToneId) {
+    const meta = await getMiguSongMeta(contentId)
+    if (meta) {
+      isVip = isVip || meta.isVip
+      copyrightId = copyrightId || meta.copyrightId
+      ringToneId = ringToneId || meta.ringToneId
+    }
+  }
 
   try {
     // 非 VIP：标准音质直接返回 listenSong 302 地址由客户端重定向；
@@ -205,12 +228,8 @@ export default defineEventHandler(async (event) => {
       }
       try {
         const baseUrl = await resolveListenSongUrl(contentId, copyrightId, '2')
-        const [pathPart, queryPart] = baseUrl.split('?')
-        const decodedPath = decodeURIComponent(pathPart!)
-        const normalized = (
-          queryPart ? `${decodedPath}?${queryPart}` : decodedPath
-        ).replace(/^http:\/\//, 'https://')
-        const resolved = await resolveAvailableUrl(normalized, toneFlag)
+        const resolved = await resolveAvailableUrl(normalizeMiguCdnUrl(baseUrl), toneFlag, true)
+        if (!resolved) throw new Error('高音质链接均不可用')
         return {
           success: true,
           url: resolved.url,
@@ -233,16 +252,16 @@ export default defineEventHandler(async (event) => {
     if (!location.isInChina) {
       try {
         const ringUrl = await resolveListenSongUrl(ringToneId || contentId, copyrightId, '0')
-        const [pathPart, queryPart] = ringUrl.split('?')
-        const decodedPath = decodeURIComponent(pathPart!)
-        // 彩铃/振铃路径转为普通音质路径，保留签名查询参数后再按目标音质升级
-        const pqPath = decodedPath
-          .replace('彩铃/6_mp3-128kbps', '标清高清/MP3_128_16_Stero')
-          .replace('振铃/3_mp3-128kbps', '标清高清/MP3_128_16_Stero')
-        const pqUrl = (
-          queryPart ? `${pqPath}?${queryPart}` : pqPath
-        ).replace(/^http:\/\//, 'https://')
-        const resolved = await resolveAvailableUrl(pqUrl, toneFlag)
+        const pqUrl = convertMiguRingtoneUrlToSongUrl(ringUrl)
+        const resolved = await resolveAvailableUrl(pqUrl, toneFlag, true)
+        if (!resolved) {
+          console.warn('[migu/playurl.get] 境外 VIP 彩铃转换后的链接不可用，交由上层回退第三方音源')
+          return {
+            success: false,
+            url: '',
+            source: 'migu'
+          }
+        }
         return {
           success: true,
           url: resolved.url,
