@@ -25,17 +25,15 @@ import {
 import {
   detectSharePlatform,
   extractBilibiliBvid,
+  extractMiguSongId,
   extractNeteaseSongId,
   extractShareUrl,
   extractTencentSongId,
-  isShortLink,
-  isTrustedShareHost
-} from '~~/server/utils/astrbot-share-link'
+  followShortLink,
+  isShortLink
+} from '~~/server/utils/share-link'
 import { seal } from '~~/server/utils/music-source-plugins/tickets'
 import { enabledCatalog } from '~~/server/utils/music-source-plugins/resolver'
-
-/** 短链跟随跳转的最大次数（163cn.tv、b23.tv 都是一次跳转）。 */
-const SHORT_LINK_MAX_REDIRECTS = 3
 
 /**
  * 按 ID 取单曲原始条目，结构与对应搜索条目一致，交给
@@ -83,6 +81,28 @@ async function fetchSongRaw(platform: AstrbotSongSource, songId: string): Promis
     }]
   }
 
+  if (platform === 'migu') {
+    const resp: any = await $fetch('https://app.c.nf.migu.cn/resource/song/by-contentids/v2.0', {
+      params: { contentId: songId },
+      timeout: 10000
+    })
+    const song = Array.isArray(resp?.data) ? resp.data[0] : resp?.data
+    if (!song?.contentId && !song?.songName) return []
+    const img = song.img2 || song.img3 || song.img1 || ''
+    return [{
+      singer: Array.isArray(song.singerList) ? song.singerList.map((s: any) => s.name).join('、') : '',
+      name: song.songName || '',
+      albumName: song.album || '',
+      albumId: song.albumId || '',
+      source: 'mg',
+      duration: Number(song.duration || 0),
+      songmid: song.contentId || songId,
+      img: typeof img === 'string' && img
+        ? (/^https?:/.test(img) ? img : `https://d.musicapp.migu.cn${img}`)
+        : ''
+    }]
+  }
+
   if (platform === 'bilibili') {
     const { $fetch } = await import('~~/server/utils/native_bilibili').then((mod) => ({ $fetch: (mod as any).$fetch ?? globalThis.$fetch }))
     const { biConvertSong } = await import('~~/server/utils/native_bilibili')
@@ -112,33 +132,6 @@ async function fetchSongRaw(platform: AstrbotSongSource, songId: string): Promis
 function formatBilibiliDuration(seconds: unknown): string {
   const total = typeof seconds === 'number' && seconds > 0 ? Math.floor(seconds) : 0
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-}
-
-/** 跟随短链跳转拿到最终 URL（手动逐跳，只允许跳往已知音源域名，防 SSRF）。 */
-async function followShortLink(url: string): Promise<string> {
-  let current = url
-  for (let hop = 0; hop < SHORT_LINK_MAX_REDIRECTS && isShortLink(current); hop += 1) {
-    let response: Response
-    try {
-      response = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(8000) })
-    } catch {
-      // DNS 失败/超时/连接重置：按已得到的 URL 继续，交给 ID 提取与关键词兜底
-      break
-    }
-    const location = response.headers.get('location')
-    // 3xx 响应体不会被消费，取消以释放连接资源
-    void response.body?.cancel().catch(() => {})
-    if (!location) break
-    let next: string
-    try {
-      next = new URL(location, current).toString()
-    } catch {
-      break
-    }
-    if (!isTrustedShareHost(next) || next === current) break
-    current = next
-  }
-  return current
 }
 
 /**
@@ -202,6 +195,8 @@ export default defineEventHandler(async (event) => {
     songId = extractNeteaseSongId(finalUrl)
   } else if (platform === 'tencent') {
     songId = extractTencentSongId(finalUrl)
+  } else if (platform === 'migu') {
+    songId = extractMiguSongId(finalUrl)
   } else {
     songId = extractBilibiliBvid(finalUrl)
   }

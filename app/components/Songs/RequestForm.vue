@@ -79,6 +79,17 @@
                 <Icon :size="16" name="mic" />
                 <span class="btn-text">{{ locale.audioMatchShort }}</span>
               </button>
+              <button
+                :disabled="loading || searching"
+                :aria-label="locale.shareLink"
+                class="audio-match-btn"
+                :title="locale.shareLink"
+                type="button"
+                @click="showShareLinkModal = true"
+              >
+                <Icon :size="16" name="link" />
+                <span class="btn-text">{{ locale.shareLink }}</span>
+              </button>
             </div>
             <button
               v-if="showImportSemesterBtn"
@@ -821,6 +832,13 @@
       @select="handleUserSelect"
     />
 
+    <!-- 分享链接导入弹窗 -->
+    <ShareLinkModal
+      :show="showShareLinkModal"
+      @close="showShareLinkModal = false"
+      @resolved="handleShareResolved"
+    />
+
     <Teleport to="body">
       <Transition
         enter-active-class="transition duration-300 ease-out"
@@ -1262,6 +1280,7 @@ import RecentSongsModal from './RecentSongsModal.vue'
 import PlaylistSelectionModal from './PlaylistSelectionModal.vue'
 import UserSearchModal from '../Common/UserSearchModal.vue'
 import NeteaseUploadDialog from './NeteaseUploadDialog.vue'
+import ShareLinkModal from './ShareLinkModal.vue'
 
 const props = defineProps({
   loading: {
@@ -1402,6 +1421,7 @@ const openPlaylistModal = (platform) => {
   showPlaylistModal.value = true
 }
 const showUserSearchModal = ref(false)
+const showShareLinkModal = ref(false)
 const collaborators = ref([])
 
 const songService = useSongs({ compact: true })
@@ -2779,9 +2799,12 @@ const handleImportDataQQ = async (event) => {
   event.target.value = ''
 }
 
+const suppressSearchTypeResearch = ref(false)
+
 watch(
   () => searchType.value,
   () => {
+    if (suppressSearchTypeResearch.value) return
     if (platform.value !== 'netease') return
 
     // 记录当前状态，判断是否需要重新搜索
@@ -3410,6 +3433,54 @@ const handleSearch = async () => {
       searchAbortController.value = null
     }
   }
+}
+
+// 分享链接解析成功：直接写入单条搜索结果，后续由用户点击投稿
+const handleShareResolved = async ({ platform: targetPlatform, result }) => {
+  if (!availablePlatforms.value.includes(targetPlatform)) {
+    const message = localizeServerError({ data: { code: 'SHARE_LINK_PLATFORM_DISABLED' } })
+    error.value = message
+    if (window.$showNotification) {
+      window.$showNotification(message, 'error')
+    }
+    return
+  }
+
+  if (searchAbortController.value) {
+    searchAbortController.value.abort()
+    searchAbortController.value = null
+  }
+  searching.value = false
+  error.value = ''
+  success.value = ''
+  searchError.value = ''
+
+  const previousSearchType = searchType.value
+  suppressSearchTypeResearch.value = true
+  searchType.value = 1
+  if (previousSearchType !== 1) {
+    await nextTick()
+  }
+  suppressSearchTypeResearch.value = false
+
+  platformTouched.value = true
+  platform.value = targetPlatform
+
+  const item = {
+    ...result,
+    musicId: result.musicId || result.id,
+    song: result.title || result.song,
+    singer: result.artist || result.singer,
+    hasUrl: false,
+    actualSource: result.sourceInfo?.source || targetPlatform,
+    musicPlatform: result.musicPlatform || targetPlatform,
+    actualMusicPlatform: result.actualMusicPlatform || targetPlatform
+  }
+
+  title.value = item.song || ''
+  searchResults.value = [item]
+  hasSearched.value = true
+  fetchRestrictionChecks()
 }
 
 // 获取音乐播放URL
