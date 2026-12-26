@@ -11,7 +11,7 @@ import {
   txRequest,
   TX_MUSICU_URL
 } from '~~/server/utils/native_tx'
-import { biConvertSong } from '~~/server/utils/native_bilibili'
+import { biConvertSong, type BilibiliVideoPage } from '~~/server/utils/native_bilibili'
 import { isVipSong } from '~~/server/utils/migu-song-meta'
 import {
   detectSharePlatform,
@@ -38,7 +38,7 @@ export interface ShareSongResult {
   musicPlatform: SharePlatform
   actualMusicPlatform: SharePlatform
   sourceInfo: Record<string, unknown>
-  pages?: unknown[]
+  pages?: BilibiliVideoPage[]
   isVip?: boolean
   copyrightId?: string
   ringToneId?: string
@@ -239,7 +239,8 @@ export async function resolveShareSong(text: string): Promise<ResolvedShareSong>
     }
     return { platform, result }
   } catch (error: any) {
-    if (error?.code === SERVER_ERROR_CODES.SHARE_LINK_RESOLVE_FAILED) throw error
+    const code = error?.data?.code || error?.statusMessage || error?.code
+    if (code === SERVER_ERROR_CODES.SHARE_LINK_RESOLVE_FAILED) throw error
     throw createApiError(502, SERVER_ERROR_CODES.SHARE_LINK_RESOLVE_FAILED, '歌曲信息获取失败')
   }
 }

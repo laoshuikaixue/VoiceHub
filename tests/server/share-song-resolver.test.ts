@@ -14,7 +14,7 @@ const shareLinkSource = await (await import('node:fs/promises')).readFile(
 )
 
 const modules: Record<string, string> = {
-  '~~/server/utils/apiError': `export const createApiError = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });`,
+  '~~/server/utils/apiError': `export const createApiError = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, statusMessage: code, data: { code } });`,
   '~~/server/config/constants': `export const SERVER_ERROR_CODES = {
     SHARE_LINK_INVALID: 'SHARE_LINK_INVALID',
     SHARE_LINK_PLATFORM_DISABLED: 'SHARE_LINK_PLATFORM_DISABLED',
@@ -200,7 +200,7 @@ test('音源停用时拒绝导入', async () => {
   ;(globalThis as any).__enabledCatalogs = ['tencent']
   await assert.rejects(
     () => resolveShareSong('https://music.163.com/song?id=1'),
-    (error: any) => error.code === 'SHARE_LINK_PLATFORM_DISABLED'
+    (error: any) => error.data.code === 'SHARE_LINK_PLATFORM_DISABLED'
   )
 })
 
@@ -208,11 +208,11 @@ test('无法识别链接或缺少歌曲标识时返回 SHARE_LINK_INVALID', asyn
   reset()
   await assert.rejects(
     () => resolveShareSong('https://example.com/song?id=1'),
-    (error: any) => error.code === 'SHARE_LINK_INVALID'
+    (error: any) => error.data.code === 'SHARE_LINK_INVALID'
   )
   await assert.rejects(
     () => resolveShareSong('https://music.163.com/playlist?id=1'),
-    (error: any) => error.code === 'SHARE_LINK_INVALID'
+    (error: any) => error.data.code === 'SHARE_LINK_INVALID'
   )
 })
 
@@ -221,13 +221,13 @@ test('上游异常或未返回歌曲时返回 SHARE_LINK_RESOLVE_FAILED', async 
   ;(globalThis as any).__wyThrows = true
   await assert.rejects(
     () => resolveShareSong('https://music.163.com/song?id=1'),
-    (error: any) => error.code === 'SHARE_LINK_RESOLVE_FAILED'
+    (error: any) => error.data.code === 'SHARE_LINK_RESOLVE_FAILED'
   )
 
   reset()
   ;(globalThis as any).__wyResponse = { code: 200, songs: [] }
   await assert.rejects(
     () => resolveShareSong('https://music.163.com/song?id=1'),
-    (error: any) => error.code === 'SHARE_LINK_RESOLVE_FAILED'
+    (error: any) => error.data.code === 'SHARE_LINK_RESOLVE_FAILED'
   )
 })
