@@ -6,7 +6,7 @@ const STRATEGY_MAX_BYTES = 1024 * 1024
 const PROBE_TIMEOUT_MS = 5000
 const PROBE_MAX_BYTES = 64 * 1024
 
-// 咪咕 listenSong 302 接口：非 VIP 直接返回跳转链接，VIP 境外用 ringToneId 取链
+// 咪咕 listenSong 302 接口：非 VIP 普通音质直接返回跳转链接，高音质解析后升级
 const LISTEN_SONG_BASE = 'https://app.pd.nf.migu.cn/MIGUM2.0/v1.0/content/sub/listenSong.do'
 const LISTEN_SONG_TIMEOUT_MS = 8000
 
@@ -224,20 +224,25 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // VIP：国内走 H5 v2.4，境外改用 listenSong 的 ringToneId 取链
+    // VIP：国内走 H5 v2.4；境外用 ringToneId 取彩铃链接并转换为目标歌曲音质路径
     const location = await getServerLocation()
     if (!location.isInChina) {
-      const listenContentId = ringToneId || contentId
       try {
-        const url = await resolveListenSongUrl(listenContentId, copyrightId, '0')
+        const ringUrl = await resolveListenSongUrl(ringToneId || contentId, copyrightId, '0')
+        const baseUrl = decodeURIComponent(ringUrl.split('?')[0]!).replace(/^http:\/\//, 'https://')
+        // 彩铃/振铃路径转为普通音质路径后再按目标音质升级
+        const pqUrl = baseUrl
+          .replace('彩铃/6_mp3-128kbps', '标清高清/MP3_128_16_Stero')
+          .replace('振铃/3_mp3-128kbps', '标清高清/MP3_128_16_Stero')
+        const resolved = await resolveAvailableUrl(pqUrl, toneFlag)
         return {
           success: true,
-          url,
-          quality: 'PQ',
+          url: resolved.url,
+          quality: resolved.quality,
           source: 'migu'
         }
       } catch (err) {
-        console.warn('[migu/playurl.get] 境外 VIP 通过 listenSong 取链失败，交由上层回退第三方音源:', err)
+        console.warn('[migu/playurl.get] 境外 VIP 彩铃转换取链失败，交由上层回退第三方音源:', err)
         return {
           success: false,
           url: '',
