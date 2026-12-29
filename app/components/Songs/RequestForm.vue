@@ -90,17 +90,18 @@
                 <Icon :size="16" name="link" />
                 <span class="btn-text">{{ locale.shareLink }}</span>
               </button>
+              <button
+                v-if="showImportSemesterBtn"
+                :disabled="loading || searching"
+                class="audio-match-btn"
+                :aria-label="locale.importFromPast"
+                :title="locale.importFromPast"
+                type="button"
+                @click="showImportSongsModal = true"
+              >
+                <Icon :size="16" name="history" />
+              </button>
             </div>
-            <button
-              v-if="showImportSemesterBtn"
-              class="import-semester-btn"
-              type="button"
-              :title="locale.importFromPast"
-              @click="showImportSongsModal = true"
-            >
-              <Icon :size="16" name="history" />
-              <span class="btn-text">{{ locale.importFromPast }}</span>
-            </button>
           </div>
 
           <!-- 联合投稿人区域 -->
@@ -7775,38 +7776,6 @@ defineExpose({
 .form-input.error {
   border-color: var(--color-error);
   box-shadow: 0 0 0 1px var(--color-error);
-}
-
-.import-semester-btn {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  background: var(--overlay-8);
-  border: 1px solid var(--overlay-12);
-  border-radius: 8px;
-  padding: 0.6rem 0.8rem;
-  color: var(--overlay-80);
-  font-family: 'MiSans', sans-serif;
-  font-weight: 500;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-  height: 42px; /* 使匹配搜索输入框的大致高度 */
-  flex-shrink: 0;
-}
-
-.import-semester-btn:hover {
-  background: var(--overlay-15);
-  color: var(--text-primary);
-  border-color: var(--overlay-20);
-}
-
-@media (max-width: 768px) {
-  .import-semester-btn {
-    width: 100%;
-    justify-content: center;
-  }
 }
 
 .bilibili-episodes-container {

@@ -1,5 +1,5 @@
 /**
- * 分享链接解析：把用户粘贴的网易云/QQ音乐/B站分享文本解析为平台与歌曲标识。
+ * 分享链接解析：把用户粘贴的网易云/QQ音乐/B站/咪咕分享文本解析为平台与歌曲标识。
  *
  * 解析规则（纯函数，无网络）：
  * - 从文本中提取 URL（含短链域名）；
@@ -19,6 +19,7 @@ const SHARE_LINK_HOSTS: { domain: string; platform: SharePlatform }[] = [
   { domain: 'b23.tv', platform: 'bilibili' },
   { domain: 'bilibili.com', platform: 'bilibili' },
   { domain: 'h5.nf.migu.cn', platform: 'migu' },
+  { domain: 'music.migu.cn', platform: 'migu' },
   { domain: 'c.migu.cn', platform: 'migu' }
 ]
 
@@ -85,14 +86,19 @@ export function extractBilibiliBvid(url: string): string | null {
     null
 }
 
-/** 从咪咕 H5 歌曲分享链接提取歌曲 ID（h5.nf.migu.cn/song-new/?id=xxx）。 */
+/** 从咪咕分享链接提取歌曲 ID（h5.nf.migu.cn/song-new/?id=xxx 或 music.migu.cn 歌曲路径）。 */
 export function extractMiguSongId(url: string): string | null {
   try {
     const parsed = new URL(url)
-    if (parsed.hostname.toLowerCase() !== 'h5.nf.migu.cn') return null
-    if (!parsed.pathname.includes('/song-new/')) return null
-    const id = parsed.searchParams.get('id')
-    return id && /^\d+$/.test(id) ? id : null
+    const hostname = parsed.hostname.toLowerCase()
+    if (hostname !== 'h5.nf.migu.cn' && hostname !== 'music.migu.cn') return null
+    const pathId = parsed.pathname.match(/\/(?:music\/)?song\/(\d+)/)?.[1]
+    if (pathId) return pathId
+    if (parsed.pathname.includes('/song-new/')) {
+      const id = parsed.searchParams.get('id') || parsed.searchParams.get('contentId')
+      return id && /^\d+$/.test(id) ? id : null
+    }
+    return null
   } catch {
     return null
   }

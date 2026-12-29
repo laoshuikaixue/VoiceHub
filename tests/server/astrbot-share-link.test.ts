@@ -62,8 +62,18 @@ test('咪咕 H5 歌曲链接：域名识别 + id 提取', () => {
   const text = 'https://h5.nf.migu.cn/song-new/?id=600911000012345678'
   assert.equal(detectSharePlatform(text), 'migu')
   assert.equal(extractMiguSongId(text), '600911000012345678')
+  assert.equal(extractMiguSongId('https://h5.nf.migu.cn/song-new/?contentId=600911000012345678'), '600911000012345678')
   assert.equal(extractMiguSongId('https://h5.nf.migu.cn/song-new/?targetUserName=abc'), null)
   assert.equal(extractMiguSongId('https://h5.nf.migu.cn/other/?id=1'), null)
+})
+
+test('咪咕网页歌曲链接：路径形式提取 id 且拒绝非白名单域名', () => {
+  const url = 'https://music.migu.cn/v3/music/song/600911000012345678'
+  assert.equal(detectSharePlatform(url), 'migu')
+  assert.equal(extractMiguSongId(url), '600911000012345678')
+  assert.equal(extractMiguSongId('https://music.migu.cn/v3/music/song/abc'), null)
+  assert.equal(extractMiguSongId('https://music.migu.cn/playlist/123'), null)
+  assert.equal(extractMiguSongId('https://music.migu.cn.evil.com/v3/music/song/123'), null)
 })
 
 test('c.migu.cn 短链识别为咪咕且标记需跳转', () => {

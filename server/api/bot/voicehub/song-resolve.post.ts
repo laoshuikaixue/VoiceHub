@@ -84,7 +84,8 @@ async function fetchSongRaw(platform: AstrbotSongSource, songId: string): Promis
   if (platform === 'migu') {
     const resp: any = await $fetch('https://app.c.nf.migu.cn/resource/song/by-contentids/v2.0', {
       params: { contentId: songId },
-      timeout: 10000
+      timeout: 10000,
+      retry: false
     })
     const song = Array.isArray(resp?.data) ? resp.data[0] : resp?.data
     if (!song?.contentId && !song?.songName) return []
@@ -135,7 +136,7 @@ function formatBilibiliDuration(seconds: unknown): string {
 }
 
 /**
- * 机器人点歌的分享链接解析：识别网易云/QQ音乐/B站分享文本，
+ * 机器人点歌的分享链接解析：识别网易云/QQ音乐/B站/咪咕分享文本，
  * 解析出单曲候选并密封为与搜索同形的票据。确认投稿走既有 song-request。
  */
 export default defineEventHandler(async (event) => {
@@ -177,7 +178,7 @@ export default defineEventHandler(async (event) => {
 
   const platform = detectSharePlatform(text)
   if (!platform) {
-    throw createApiError(400, SERVER_ERROR_CODES.ASTRBOT_SONG_PLATFORM_INVALID, '无法识别的分享链接，支持网易云音乐、QQ音乐、哔哩哔哩')
+    throw createApiError(400, SERVER_ERROR_CODES.ASTRBOT_SONG_PLATFORM_INVALID, '无法识别的分享链接，支持网易云音乐、QQ音乐、哔哩哔哩、咪咕音乐')
   }
 
   // 站点平台管理停用的音源不接受分享解析（与 song-search 同口径）
@@ -187,7 +188,7 @@ export default defineEventHandler(async (event) => {
 
   const url = extractShareUrl(text) ?? ''
 
-  // 短链入口（163cn.tv/b23.tv/c6.y.qq.com）先跟随跳转拿到可解析的最终 URL
+  // 短链入口（163cn.tv/b23.tv/c6.y.qq.com/c.migu.cn）先跟随跳转拿到可解析的最终 URL
   const finalUrl = isShortLink(url) ? await followShortLink(url) : url
   let songId: string | null
 
