@@ -864,6 +864,7 @@ VoiceHub/
 │   │   │   ├── RequestForm.vue        # 点歌表单
 │   │   │   ├── RequestTimePickerModal.vue # 投稿计划选择弹窗（优先级/属性/名额与快捷引导）
 │   │   │   ├── ScheduleList.vue       # 排期列表展示
+│   │   │   ├── ShareLinkModal.vue     # 分享链接导入弹窗
 │   │   │   ├── SongList.vue           # 歌曲列表
 │   │   │   └── SubmissionOptionsModal.vue # 投稿选项弹窗
 │   │   ├── UI/                # 通用UI组件
@@ -1345,6 +1346,7 @@ VoiceHub/
 │   │   │   ├── bind.post.ts         # 绑定MeoW账号
 │   │   │   └── unbind.post.ts       # 解绑MeoW账号
 │   │   ├── music/          # 音乐相关API
+│   │   │   ├── resolve-share.post.ts # 分享链接解析导入歌曲
 │   │   │   ├── resolve-url.post.ts # 音乐播放链接统一解析
 │   │   │   ├── state.post.ts        # 音乐状态管理
 │   │   │   └── websocket.ts         # 音乐WebSocket连接
@@ -1553,7 +1555,8 @@ VoiceHub/
 │   │   ├── astrbot-group.ts # 群广播目标与群事件配置规范化
 │   │   ├── astrbot-payload.ts # 推送请求体预算与分块
 │   │   ├── astrbot-pull.ts # pull 模式判定、取件序列化与回执校验
-│   │   ├── astrbot-share-link.ts # 点歌分享链接识别与 ID 提取
+│   │   ├── share-link.ts # 分享链接识别、ID 提取与短链跳转
+│   │   ├── share-song-resolver.ts # 分享链接按平台取歌曲详情并归一化
 │   │   ├── astrbot-song-search.ts # 机器人点歌统一音源搜索与候选归一化
 │   │   ├── astrbot-song-sources.ts # 机器人点歌各音源原始搜索取数
 │   │   ├── astrbot-weekly-config.ts # 本周歌单显示配置与排版归一化

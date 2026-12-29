@@ -73,7 +73,7 @@ const modules: Record<string, string> = {
       searchCalls.push({ platform, keyword });
       return searchResults;
     }`,
-  '~~/server/utils/astrbot-share-link': `void 0;`,
+  '~~/server/utils/share-link': `void 0;`,
   '~~/server/utils/music-source-plugins/tickets': `export const seal = value => 'sealed:' + JSON.stringify(value).length;`,
   '~~/server/utils/music-source-plugins/resolver': `export const enabledCatalog = async catalog => globalThis.__enabledCatalogs.includes(catalog);`,
   '~~/server/utils/native_wy': `export const wyEapiRequest = async (url, data) => {
@@ -85,11 +85,11 @@ const modules: Record<string, string> = {
   '~~/server/utils/native_bilibili': `export const biConvertSong = info => ({ id: info.bvid, title: info.title, artist: info.author, cover: info.pic, duration: 0 });`
 }
 
-// astrbot-share-link 用真实现（测试其真实解析逻辑通过端点生效）
+// share-link 用真实现（测试其真实解析逻辑通过端点生效）
 const shareLinkSource = await (await import('node:fs/promises')).readFile(
-  fileURLToPath(new URL('../../server/utils/astrbot-share-link.ts', import.meta.url)), 'utf8'
+  fileURLToPath(new URL('../../server/utils/share-link.ts', import.meta.url)), 'utf8'
 )
-modules['~~/server/utils/astrbot-share-link'] = shareLinkSource
+modules['~~/server/utils/share-link'] = shareLinkSource
 
 Object.assign(globalThis as any, {
   __resolveDb: {},
