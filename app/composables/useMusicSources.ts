@@ -1428,6 +1428,8 @@ export const useMusicSources = () => {
         console.log('网易云音乐平台搜索，优先使用内置接口，失败回退 GD Studio')
       }
 
+      let emptyResult: { source: string; data: any[] } | null = null
+
       // 按选定的顺序尝试每个音源
       for (const source of sourcesToTry) {
         // 在每次尝试前检查请求是否已被取消
@@ -1439,10 +1441,18 @@ export const useMusicSources = () => {
           console.log(`尝试使用音源: ${source.name} (${source.id})`)
           const result = await searchWithSource(source, params, signal)
 
-          // 更新状态
+          updateSourceStatus(source.id, 'online')
+
+          // 空列表继续尝试同平台备用源
+          if (Array.isArray(result) && result.length === 0) {
+            if (!emptyResult) {
+              emptyResult = { source: source.id, data: result }
+            }
+            continue
+          }
+
           currentSource.value = source.id
           lastUsedSource.value = source.id
-          updateSourceStatus(source.id, 'online')
 
           return {
             success: true,
@@ -1459,6 +1469,16 @@ export const useMusicSources = () => {
           if (source !== sourcesToTry[sourcesToTry.length - 1]) {
             console.log(`继续尝试下一个音源...`)
           }
+        }
+      }
+
+      // 同平台音源正常返回空列表时视为无匹配，仅在全部请求失败时才跨平台回退
+      if (emptyResult) {
+        return {
+          success: true,
+          source: emptyResult.source,
+          data: emptyResult.data,
+          error: undefined
         }
       }
 
